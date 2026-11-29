@@ -44,6 +44,7 @@ def main():
     p.add_argument('--bt-runtime',type=Path)
     p.add_argument('--require-wifi-station',action='store_true',help='Require a qualified Wi-Fi station profile when packaging a connectivity test')
     p.add_argument('--wifi-bluetooth',action='store_true',help='Enable Bluetooth on the qualified radio-only station boot entry')
+    p.add_argument('--pd-charge',action='store_true',help='Enable epd=2 and elden-ucsi-pdos on the qualified station boot entry')
     p.add_argument('--pd-gui',action='store_true',help='Use the existing GUI brightness branch of a qualified PD integration kernel')
     p.add_argument('--early-stall',action='store_true',help='Controlled pre-UFS interrupt-masked watchdog qualification')
     p.add_argument('--bootshim',type=Path,help='Reuse the exact source-pinned 128-byte BootShim binary')
@@ -115,7 +116,7 @@ def main():
     if bt:template=bt_runtime_boot.menu(bt)
     if a.wifi_bluetooth:
         from wifi_station_menu import with_bluetooth
-        template=with_bluetooth(template,bt)
+        template=with_bluetooth(template,bt,pd_charge=a.pd_charge)
     wait_sample=None
     if a.wait_sample:
         if not hid or hid['profile']!='v106-rt-memory':raise ValueError('Wait capture requires v106')

@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-29",
+  "baseline": "wifi-station-r98",
+  "source_commit": "d6f8bdaa940c8424e2714019f44c9de47f2b1a8c",
+  "source_commit_short": "d6f8bda",
+  "source_file": "drivers/EldenWifi/portable/station/StationOemEapolCritical.py",
+  "image_path": "edl_work/live-station-r98-20261129/boot-signed-r98.img",
+  "image_sha256": "8058d2edffb617f513cb23a4790918f982dba88504f1e64801cd4e73f2966d6d",
+  "session": "df7ebf17fc46d426",
+  "boot_nonce": "dc1f6f0adfe8b231",
+  "audit_path": "edl_work/live-station-r98-20261129/audit-r98.json",
+  "audit_sha256": "4de820b42961165321152511c8a83284dec76415d31a91dd75066798dacfa7ac",
+  "accepted_static": true,
+  "rollback_index": 1738713600,
+  "footer_location": 0,
+  "parent_boot_chain_location": 3,
+  "full_asset_source_closure": false,
+  "build_provenance": {
+    "environment": "WSL Ubuntu-22.04 incremental pipeline (/opt/unixnu-linux + /root/llvm-20/bin/clang)",
+    "stages": [
+      "build_wifi_station_runtime.py",
+      "build_wifi_station_kernel.py",
+      "prepare_v91_entry.py",
+      "build_v91_boot.py --require-wifi-station --wifi-bluetooth --portable-fat",
+      "audit_v91_boot.py --wifi-bluetooth"
+    ],
+    "provenance_boundary": "WSL Linux 2-minute incremental rebuild reusing pinned parent kernel/native/core objects and prebuilt boot assets; not a full clean-from-zero source closure."
+  },
+  "raw_path": "edl_work/live-r98-20261129-run1/usb/20261129-015233.bin",
+  "raw_sha256": "85a49a4b7d5b979ff92a0927280980ae847ebcebe397edd7978218576847bb37",
+  "raw_bytes": 207435,
+  "hardware_tested": true,
+  "edl_cold_boot_first_pass": true,
+  "station_summary": {
+    "port": 1,
+    "keys": 2,
+    "rx": 112,
+    "tx": 71,
+    "eapol_rx": 4,
+    "eapol_tx": 2,
+    "done": 42,
+    "ack": 14,
+    "dhcp_dora_ip": "192.168.68.50",
+    "l3_protocols_verified": ["DHCP DORA", "ARP", "IGMPv3", "mDNS", "SSDP"]
+  },
+  "full_readback_stock_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890"
+}

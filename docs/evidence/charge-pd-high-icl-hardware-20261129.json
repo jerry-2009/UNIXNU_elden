@@ -1,0 +1,80 @@
+{
+  "date": "2026-11-29",
+  "stage": "Stage 2 (Dual-Port 9V PD Arbitration & High-ICL Hardware Diagnosis)",
+  "base_wifi_baseline_commit": "d6f8bdaa940c8424e2714019f44c9de47f2b1a8c",
+  "build_host": "DESKTOP-QXZH WSL Ubuntu-22.04 incremental pipeline (CiscoMac offline)",
+  "physical_ports": {
+    "port1_long_side": "PC USB 2.0 SDP (5V / 500mA, CDC ELDEN-XNU)",
+    "port2_short_side": "PD charger physically connected (7 PDOs including PPS APDO 3.3-11V / 5A)"
+  },
+  "rounds": {
+    "pd_r1": {
+      "image_path": "edl_work/live-pd-charge-r1-20261129/boot-signed-pd-r1.img",
+      "image_sha256": "840bdd48cb24cf13129677d26e0601902f9781da54ab69b61fae459134242a61",
+      "audit_sha256": "2bf7c1c4ed719b6b2b7e31fb49878853ebbfcb57b3d93ac6aa6597c78a52e1d7",
+      "session": "4b2ea750227788bf",
+      "floor": [1738713600, 0, 3],
+      "accepted_static": true,
+      "raw_path": "edl_work/live-pd-charge-r1-20261129/usb/20261129-025411.bin",
+      "hardware_tested": true,
+      "finding": "Thermal pulse negotiated PPS APDO type=3 (9000mV / 5000mA = 45W, wlsV=9.032V), but existing PmicClient.cpp only accepted Fixed PDO (type==0), causing PdBootstrap timeout phase=7 error=2.",
+      "wifi_observed": "scan=2 (32 BSS, 95 mgmt), ELDEN_STATION stage=714 start=1 auth=1 assoc=1 EAPOL=3/1 (keys=0, no DHCP 192.168.68.50)"
+    },
+    "pd_r2": {
+      "image_path": "edl_work/live-pd-charge-r2-20261129/boot-signed-pd-r2.img",
+      "image_sha256": "8cb4e93b2ec712a564ee0dd61de230e320c45587cd9e03a0e4d3773635364461",
+      "audit_sha256": "324dfc97f444acc6138aa17634b472b9a4ae35dba3bfc1356baf07b94b8caf61",
+      "session": "a809b41f7e05bb55",
+      "boot_nonce": "a63947a0591ebc3c",
+      "floor": [1738713600, 0, 3],
+      "accepted_static": true,
+      "raw_path": "edl_work/live-pd-charge-r2-20261129/usb/20261129-025944.bin",
+      "raw_sha256": "f38d374ecd74be01bc8d94a4537bdffb93bb211027631ecaa8a9ddd5edf2f806",
+      "raw_bytes": 354195,
+      "hardware_tested": true,
+      "pd_bootstrap_pps_passed": true,
+      "pd_bootstrap_phase": 6,
+      "pd_bootstrap_error": 0,
+      "pd_high_icl_requested_ua": 1500000,
+      "pd_high_icl_ack_ret": 0,
+      "iusb0_tot_voters_observed": {
+        "USB_ICL_ma": 1500,
+        "i_sdp_ma": 500,
+        "winner": "i_sdp",
+        "effective_ma": 500,
+        "mask_hex": "18"
+      },
+      "post_handoff_input_telemetry": {
+        "wls_online": 1,
+        "wls_voltage_v": [8.936, 8.965],
+        "wls_current_ma": [494, 506],
+        "wls_icl_ma": 500,
+        "approx_input_power_w": [4.42, 4.53]
+      },
+      "post_handoff_battery_net_current_ma_charge_positive": {
+        "soc_pct": 98,
+        "cycles_31_to_35": [-83, -74, -96, -30, -140],
+        "cycles_40_to_49": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "sustained_positive_net_charging_verified": false
+      },
+      "charge_sequence": {
+        "modes": ["bypass", "80", "40-60", "stock"],
+        "generations": [1, 2, 3, 4],
+        "errors": [],
+        "bypass_charging_enable_readback": 0,
+        "bypass_battery_current_ma": [-577, -712]
+      },
+      "wifi_coexistence_verified": false,
+      "wifi_observed": "scan=1 completed=1 htt=6 CE=22/300/19 stalled at state=628 on warm fastboot-to-EDL reboot (no DHCP 192.168.68.50); clean WCN/PCIe shutdown passed"
+    }
+  },
+  "physical_fastboot_return": true,
+  "full_readback_stock_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+  "stock_android_restored": {
+    "boot_completed": 1,
+    "verifiedbootstate": "green",
+    "battery_level_pct": 98,
+    "battery_voltage_mv": 4394,
+    "battery_temp_c": 29.1
+  }
+}

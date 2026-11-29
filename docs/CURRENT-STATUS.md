@@ -1,31 +1,37 @@
-# Elden 当前状态 · 2026-11-23
+# Elden 当前状态 · 2026-11-29
 
-56 字节 HTT 配置已在 `b0d308f0` 和 `dc553008` 实测通过第二轮扫描和关联。两份均有 TCL 消费 3 个 EAPOL message 2，WBM、密钥和端口开放均为 0。`b0d308f0` 读回 bank `0x0a04`；`dc553008` 读 bank 时 UMAC 超时。[index-bank 实录](evidence/wifi-station-index-bank-hardware-20261122.json)
+## 已固化基线：Wi-Fi r98（Stage 1 完成）
 
-充电断链恢复 profile 的完整 28 阶段空目录 clean build 也已通过。BaseCrypto 994 个固定输入逐件校验并以包路径复制到临时 EDK II workspace，signed boot 通过静态 AVB/rollback 审核。它没有刷入设备，不能视为充电功能验收。
-Mac本周整理已完成，137项旧产物及18项临时内容仅入Trash，未清空。
+Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、受控端口开放、DHCP DORA 及 `en0` L3 双向收发，固化为后续所有阶段的唯一主线联网基线：[r98 实机实录](evidence/wifi-station-r98-hardware-20261129.json)。
 
-Wi-Fi 已从长期首次WMI阻塞推进到真实扫描、认证与关联。尚未完成WPA2／DHCP／可用流量。
-这份文档只列当前事实；逐轮旧记录已原样保存在[历史快照](archive/20261121/CURRENT-STATUS.md)，
-源码／构建与实机日志各自保持原SHA。
+- **源码 commit**：`d6f8bda`（`d6f8bdaa940c8424e2714019f44c9de47f2b1a8c`，核心文件 `drivers/EldenWifi/portable/station/StationOemEapolCritical.py`）。
+- **成功镜像**：`D:\Desktop\Git\Patch\Y700-Elden\edl_work\live-station-r98-20261129\boot-signed-r98.img`，SHA256 `8058d2edffb617f513cb23a4790918f982dba88504f1e64801cd4e73f2966d6d`，session `df7ebf17fc46d426`（`boot_nonce` `dc1f6f0adfe8b231`）。
+- **严格静态审计**：`D:\Desktop\Git\Patch\Y700-Elden\edl_work\live-station-r98-20261129\audit-r98.json`，SHA256 `4de820b42961165321152511c8a83284dec76415d31a91dd75066798dacfa7ac`（`accepted_static=true`、`rollback_index=1738713600`、`footer_location=0`、`parent_boot_chain_location=3`）。溯源边界：`full_asset_source_closure=false`，本镜像采用 WSL `Ubuntu-22.04` 增量重建，复用已固定的父级内核/原生/核心对象及预构建启动资产，不冒称从零完整源码闭环。
+- **WSL 2 分钟增量构建要点**：在 WSL `Ubuntu-22.04` 中使用 `/opt/unixnu-linux` 工具链与 `/root/llvm-20/bin/clang`，同步 `StationOemEapolCritical.py` 后依次执行 `build_wifi_station_runtime.py` → `build_wifi_station_kernel.py` → `prepare_v91_entry.py` → `build_v91_boot.py --require-wifi-station --wifi-bluetooth --portable-fat` → `audit_v91_boot.py --wifi-bluetooth`。
+- **真机验收日志**：`D:\Desktop\Git\Patch\Y700-Elden\edl_work\live-r98-20261129-run1\usb\20261129-015233.bin`（207,435 B，SHA256 `85a49a4b7d5b979ff92a0927280980ae847ebcebe397edd7978218576847bb37`）。EDL 首次冷启一次通过：`port=1 keys=2 RX=112 TX=71 EAPOL=4/2 done=42 ack=14`，完整 DHCP DORA 获取 `192.168.68.50`，并验证 ARP、IGMPv3、mDNS、SSDP 双向收发。
+
+这份文档只列当前事实；逐轮旧记录已原样保存在[历史快照](archive/20261121/CURRENT-STATUS.md)，源码／构建与实机日志各自保持原 SHA。
 
 | 项目 | 当前证据 | 仍缺验收 |
 | --- | --- | --- |
-| 根卷／GUI | 128GiB UFS根卷，launchd、SpringBoard、Settings、真实上滑与点击已有记录 | 持久应用Data、长时稳定与流畅度 |
-| 触控／显示 | 独立Digitizer/HID、抬指链；CPU显示约60ms样本，实指反馈明显改善 | 长时鬼触排除、完整GPU显示 |
-| CPU／RAM | 八核实际online/work/timers/ipis=ff；本轮诊断RAM6GiB，GUI8GiB有独立实录 | 全16GB、安全地址压力验证；不要强制全核满载 |
-| UFS／Data | 多槽IRQ/DMA与自动空闲唤醒已有实机；2GiB sparse Data独立GUI路径通过 | 诊断仍用旧RAM Data；持久Data、完整应用容量与压力 |
-| USB／回程 | 内核CDC日志、会话绑定RPC、panic定时SDAM返回fastboot，完整stock恢复 | 断线／异常供电长期恢复 |
-| 电源 | 原厂 ADSP／GLINK／BMS 已接入。正常 GUI 亮度候选实测第二口 9 V／3 A 合同和 PD 交接完成，交接后十个样本全为净放电。[实录](evidence/charge-link-pd-hardware-20261123.json) | 双口净充、断链恢复、稳定旁路、80% 与 40–60% 完整周期和持久化 |
-| Wi-Fi | SM8750 成功供体的扫描、VDEV/auth/assoc 与 iOS 17 桥已接入。实测关联并提交 EAPOL message 2 | WBM 回执、message 3/keys、DHCP 和流量 |
-| 蓝牙 | v138 实机有 349 条完整扩展广播交给系统 HCI socket。共享 WCN 候选用 `ewt=1` 选择 mode 4，已链接和刷机，两次均未获得 CDC 会话 | 与当前 station 合并后实测 Settings 列表、配对、双向数据、睡眠与 WLAN 共存 |
-| 其他外设 | offline-peripheral-fixes有笔/触觉/运动/RTC/相机离线交付；GPU另在独立工作树 | 主线逐项评审及实机；RTC NVMEM/alarm provider未绑定，马达和喇叭未经实测校准保持禁用 |
+| Wi-Fi（Stage 1 基线） | `r98`（`d6f8bda`，`8058d2ed...`）EDL 首次冷启一次通过：`port=1 keys=2 RX=112 TX=71 EAPOL=4/2 done=42 ack=14`，DHCP DORA 获取 `192.168.68.50`，ARP/IGMPv3/mDNS/SSDP 双向收发。[r98 实录](evidence/wifi-station-r98-hardware-20261129.json) | 系统设置交互、重连、睡眠恢复及与蓝牙共享 WCN 共存 |
+| 电源（Stage 2 收尾） | `pd-r3`/`pd-r4` 已合入 `LinkSource`、`PdBootstrap` 错峰/无 20s 掉电/干净 `stop=1` 与 `elden-wcn-power=4 + ep2`（1023 B）：PPS 9V/5A 交接 `phase=1→6 error=0 restored=1`、`WLS 9.035V×506mA≈4.57W`（原厂 `i_sdp=500` 限幅）、`bypass,80,40-60,stock` 四模式 `charge_errors=[]`，突破 `step=628`（`bss=32` `EAPOL=2/1`）。[实录](evidence/charge-pd-link-r3-r4-hardware-20261129.json) | 突破原厂 `i_sdp=500` 的合法持续正净充电、9V PD 并发完成 DHCP `192.168.68.50`、真实物理旁路及完整低 SOC 周期 |
+| 根卷／GUI | 128GiB UFS 根卷，launchd、SpringBoard、Settings、真实上滑与点击已有记录 | 持久应用 Data、长时稳定与流畅度 |
+| 触控／显示 | 独立 Digitizer/HID、抬指链；CPU 显示约 60ms 样本，实指反馈明显改善 | 长时鬼触排除、完整 GPU 显示 |
+| CPU／RAM | 八核实际 online/work/timers/ipis=ff；诊断 RAM 6GiB、GUI 8GiB 有独立实录 | 全 16GB 安全地址压力验证；不要强制全核满载 |
+| UFS／Data | 多槽 IRQ/DMA 与自动空闲唤醒已有实机；2GiB sparse Data 独立 GUI 路径通过 | 诊断仍用旧 RAM Data；持久 Data、完整应用容量与压力（Stage 3） |
+| USB／回程 | 内核 CDC 日志、会话绑定 RPC、panic 定时 SDAM 返回 fastboot，完整 stock 恢复 | 断线／异常供电长期恢复 |
+| 蓝牙 | v138 实机有 349 条完整扩展广播交给系统 HCI socket；共享 WCN 候选尚待合并 r98 station | 基于 r98 基线实测 Settings 列表、配对、双向数据、睡眠与 WLAN 共存（Stage 4） |
+| 其他外设 | `offline-peripheral-fixes` 有笔/触觉/运动/RTC/相机离线交付；GPU 另在独立工作树 | 主线逐项评审及实机（Stage 5）；GPU 最后独立衔接（Stage 7）；马达和喇叭未经讨论衰减保护保持禁用 |
 
-最近到达 station 的实机会话为 `1e9b27c2e2a87b47`。保留已通过的扫描配置，继续核对发送完成路径。[Wi-Fi 状态](WIFI-STATUS.md)
-扫描通过来自前一份[8ecacf44实录](evidence/wifi-portable-scan-hardware-20261120.json)，不是host模型。
+## 当前主线阶段顺序
 
-北京时间 11 月 22 日 12:13:08，实测候选已返回物理 fastboot，完成 stock Android 整像回读及 root、green、原充电／无线／扫描设置恢复。监督进程已结束。
+1. **Stage 1（已完成）**：固化 Wi-Fi `r98`（`d6f8bda`）基线到主线文档与 `docs/evidence/`。
+2. **Stage 2（当前重点）**：在 `r98` 基线上收尾充电与电源（双口仲裁与 9V 净充电、旁路、80%/40–60% 保护、拔插/断链恢复），并验证与 Wi-Fi 共存。
+3. **Stage 3**：持久 Data 与稳定性（UFS 延迟、CPU 等待、内存压力；6/8GiB 基线优先，16GiB 单独验证）。
+4. **Stage 4**：基于 Wi-Fi 基线的日常蓝牙（发现、配对、双向数据、重连、睡眠恢复、共存）。
+5. **Stage 5**：逐项实机验证并合入 `offline-peripheral-fixes`（RTC/唤醒/双击、AP501U 笔、加速度计/陀螺仪、前后摄、双马达；音频调试前先讨论衰减保护）。
+6. **Stage 6**：基础功能综合集成验收。
+7. **Stage 7**：独立衔接 GPU（`codex/elden-gpu-offline` `GPU-MERGE.md`）。
 
-源码唯一入口是本仓main。新克隆在工作台research，研究笔记在lab/reference-reviews。
-完整 Goal 仍在进行。下一次 Wi-Fi 窗口合并扫描、关联、发送完成、WPA2、DHCP 与流量验收。充电断链恢复和双口净充仍待实机。RTC 离线 owner 未合入主线，持久化与闹钟仍待硬件验收。
-Mac Trash与文档整合已完成，恢复清单见[维护记录](MAINTENANCE.md)。后续真机测试合并功能点，不重复已通过探针。
+源码唯一入口是本仓 `main`。详见[主线计划](PLAN.md)、[Wi-Fi 状态](WIFI-STATUS.md)、[充电状态](CHARGING-STATUS.md)与[维护记录](MAINTENANCE.md)。

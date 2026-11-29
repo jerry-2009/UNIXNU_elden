@@ -33,6 +33,7 @@ def main():
     p.add_argument('--early-stall',action='store_true',help='Controlled pre-UFS interrupt-masked watchdog qualification')
     p.add_argument('--hid-report',type=Path)
     p.add_argument('--wait-sample',action='store_true')
+    p.add_argument('--pd-charge',action='store_true')
     a=p.parse_args();checked=check_image(a.image,'boot_a');stock=check_image(a.stock_boot,'boot_a');check_image(a.parent_vbmeta,'vbmeta')
     if bool(a.wcn_report)!=bool(a.bt_runtime) or (a.wcn_report and (a.fbwc_report or a.battery_ui or a.hid_report)) or (a.hid_report and (a.fbwc_report or a.battery_ui)):raise ValueError('Ambiguous runtime audit')
     bt=bt_runtime_boot.qualify(a.wcn_report,a.entry_report,a.bt_runtime) if a.wcn_report else None
@@ -119,7 +120,7 @@ def main():
         template=bt_runtime_boot.menu(bt)
     if a.wifi_bluetooth:
         from wifi_station_menu import with_bluetooth
-        template=with_bluetooth(template,bt)
+        template=with_bluetooth(template,bt,pd_charge=a.pd_charge)
     wait_sample=None
     if a.wait_sample:
         if not hid or hid['profile']!='v106-rt-memory':raise ValueError('Wait capture requires v106')

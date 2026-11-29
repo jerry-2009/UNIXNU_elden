@@ -1,0 +1,66 @@
+{
+  "date": "2026-11-29",
+  "stage": "Stage 2 Closing (LinkSource Merge, PdBootstrap Stagger/No-Suspend/Clean-Stop, WCN4 + ep2 Coexistence)",
+  "base_commit": "42096bd0f8742aca3e9323553f78d85f672f368d",
+  "build_host": "DESKTOP-QXZH WSL Ubuntu-22.04 incremental pipeline (CiscoMac offline)",
+  "changes": [
+    "drivers/EldenWifi/BatteryAdmissionSource.py: switched to PdStartupSource.recovery_client() (LinkSource) and exported charge_policy_header()/charge_policy_source()",
+    "tools/build_wifi_battery_admission.py: bound LinkSource ChargePolicy.h and rebuilt ChargePolicy.o into libEldenPmicClient.a",
+    "drivers/EldenPmicGlink/PdHighIclSource.py: added pd_bootstrap() (stagger thermal pulse to cycle>=20, remove 20s EldenPdBootSuspend dropout), revert iclBudget=500000 on bootstrapStop for clean stop=1, and added compact ep2 alias (epd=2 + elden-ucsi-pdos=1)",
+    "tools/wifi_station_menu.py: --pd-charge emits elden-wcn-power=4 + ep2 within 1023 B"
+  ],
+  "rounds": {
+    "pd_r3": {
+      "image_path": "edl_work/live-pd-charge-r3-20261129/boot-signed-pd-r3.img",
+      "image_sha256": "d6ee762770baafb68db0ad60415f8c13f03d41fe743abc93aa01ae38cfe302ef",
+      "audit_path": "edl_work/live-pd-charge-r3-20261129/audit-pd-r3.json",
+      "audit_sha256": "dd5dc5d1930085ce03b8cf1e0b11439e234fdca76ab756d064832b274d5312cb",
+      "session": "eaffe5037b6cf38b",
+      "boot_nonce": "800e5cf406b78013",
+      "floor": [1738713600, 0, 3],
+      "accepted_static": true,
+      "raw_path": "edl_work/live-pd-charge-r3-20261129/usb/20261129-043322.bin",
+      "raw_sha256": "a76b618773005c1b2b8ac4394e6f17290dae012742646e65e9f84b22e30c5e9d",
+      "raw_bytes": 359858,
+      "hardware_tested": true,
+      "pd_bootstrap": "phase=1->2(cycle=20)->3(cycle=24)->6(cycle=29) error=0 pulse=4 high=1 suspend=0 restored=1; stop=1 clean",
+      "wls_input": "WLS-online=1 v=9.027-9.029V i=503-506mA (~4.54-4.57W), iusb0_tot USB_ICL=1500 vs i_sdp=500 winner=i_sdp",
+      "charge_sequence": "bypass,80,40-60,stock passed (charge_errors=[]) after LinkSource pdSettled gate",
+      "wifi_root_cause_found": "Without elden-wcn-power=4, ELDEN_WCN survey/ELDEN_BT_UART did not run (0 hits) and Wi-Fi stalled at step=628 (bss=0 mgmt=0 -> state=612 error=-4)"
+    },
+    "pd_r4": {
+      "image_path": "edl_work/live-pd-charge-r4-20261129/boot-signed-pd-r4.img",
+      "image_sha256": "9000eacfd89a64e83d353958077a0f7edfebf70fa205c92a4f64df001443ef9f",
+      "audit_path": "edl_work/live-pd-charge-r4-20261129/audit-pd-r4.json",
+      "audit_sha256": "79bf0b59951b44a3a77ea0bad814a09616611d58f96302577c5bf87f049cf743",
+      "session": "7c816474c3454802",
+      "boot_nonce": "dbd825523efa0b5d",
+      "boot_args_bytes": 1023,
+      "floor": [1738713600, 0, 3],
+      "accepted_static": true,
+      "raw_path": "edl_work/live-pd-charge-r4-20261129/usb/20261129-044316.bin",
+      "raw_sha256": "1c7cb08d9e70d520f788b2021e83ca190c144be162a87cf4afb31cc8928906d2",
+      "raw_bytes": 444337,
+      "hardware_tested": true,
+      "pd_bootstrap": "phase=1->2(cycle=20)->3(cycle=23)->6(cycle=28) error=0 pulse=4 high=1 suspend=0 restored=1; stop=1 clean",
+      "wls_input": "WLS-online=1 v=9.009-9.035V i=506mA (~4.57W), iusb0_tot USB_ICL=1500 vs i_sdp=500 winner=i_sdp",
+      "battery_net_current_ma": "-507..-805 (98% SOC, 4407-4415mV, sustained positive net charging not achieved under i_sdp=500 clamp)",
+      "charge_sequence": {
+        "modes": ["bypass", "80", "40-60", "stock"],
+        "generations": [1, 2, 3, 4],
+        "errors": [],
+        "cycles": [31, 41, 51, 59]
+      },
+      "wifi_observed": "step=628 unlocked! scan=2 completed=1 bss=32 mgmt=122, ELDEN_STATION stage=714 start=1 auth=1 assoc=1 EAPOL=2/1 (keys=0, no DHCP 192.168.68.50 in this window; clean HIF wake-release shutdown)"
+    }
+  },
+  "physical_fastboot_return": true,
+  "full_readback_stock_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+  "stock_android_restored": {
+    "boot_completed": 1,
+    "verifiedbootstate": "green",
+    "battery_level_pct": 97,
+    "battery_voltage_mv": 4371,
+    "battery_temp_c": 30.1
+  }
+}

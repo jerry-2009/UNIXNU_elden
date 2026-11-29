@@ -24,19 +24,26 @@ def main():
         from SidebandSource import source as sideband_source
         wcn_source=sideband_source(a.board_state)
     elif a.board_state:raise ValueError('Board state requires qualified sideband maps')
-    for unit,folder,report,derived in [('PmicClient',pmic,pr['native_objects']['PmicClient'],source.client()),('WcnPowerNative',wcn,wr,wcn_source)]:
+    charge_header=out/'ChargePolicy.h';charge_header.write_bytes(source.charge_policy_header())
+    units=[('PmicClient',pmic,pr['native_objects']['PmicClient'],source.client()),
+           ('ChargePolicy',pmic,pr['native_objects']['ChargePolicy'],source.charge_policy_source()),
+           ('WcnPowerNative',wcn,wr,wcn_source)]
+    for unit,folder,report,derived in units:
         objname=unit+'.o';old=folder/objname
         if sha(old)!=report['object_sha256']:raise ValueError('Retained consumer object changed')
         for n,h in report.get('source_inputs',{}).items():
             if sha(ROOT/n)!=h:raise ValueError('Retained consumer source changed: '+n)
-        path=out/(unit+'.cpp');path.write_bytes(derived);overlay=read(folder/(unit+'.overlay.json' if unit=='PmicClient' else 'overlay.json'))
+        ext='.c' if unit=='ChargePolicy' else '.cpp'
+        path=out/(unit+ext);path.write_bytes(derived);overlay=read(folder/(unit+'.overlay.json' if unit in ('PmicClient','ChargePolicy') else 'overlay.json'))
         if overlay.get('fallthrough') is not False:raise ValueError('Strict consumer overlay required')
         changed=[];inherited={};aliases=set();directories=set()
         for item in overlay['roots']:
             oldpath=Path(item['external-contents']);inherited[str(oldpath)]=sha(oldpath)
-            if oldpath.name==unit+'.cpp':
+            if oldpath.name==unit+ext:
                 if sha(oldpath)!=report['source_sha256']:raise ValueError('Retained source hash changed')
                 item['external-contents']=str(path);changed.append(item['name']);directories.add(str(Path(item['name']).parent))
+            elif unit in ('PmicClient','ChargePolicy') and oldpath.name=='ChargePolicy.h':
+                item['external-contents']=str(charge_header)
             aliases.add(item['name'])
         if not changed:raise ValueError('Consumer source not bound')
         if unit=='PmicClient':
@@ -68,17 +75,19 @@ def main():
     if sha(oldar)!=kr.get('retained_inputs',{}).get(str(oldar),sha(oldar)):raise ValueError('PMIC archive changed')
     folder=out/'pmic';folder.mkdir();names=[n for n in subprocess.check_output(['ar','t',oldar],text=True).splitlines() if not n.startswith('__.SYMDEF')]
     if len(names)!=len(set(names)) or names.count('PmicClient.o')!=1:raise ValueError('Ambiguous PMIC archive')
+    if names.count('ChargePolicy.o')!=1:raise ValueError('Ambiguous ChargePolicy in PMIC archive')
     retained={}
     for name in names:
         data=subprocess.check_output(['ar','p',oldar,name]);retained[name]=hashlib.sha256(data).hexdigest()
-        if name=='PmicClient.o':
-            if retained[name]!=proofs['PmicClient']['parent_object_sha256']:raise ValueError('Loaded PMIC parent differs')
-            data=(out/'PmicClient.o').read_bytes()
+        if name in ('PmicClient.o','ChargePolicy.o'):
+            unit=name[:-2]
+            if retained[name]!=proofs[unit]['parent_object_sha256']:raise ValueError('Loaded PMIC parent differs: '+unit)
+            data=(out/name).read_bytes()
         (folder/name).write_bytes(data)
     archive=folder/'libEldenPmicClient.a';subprocess.run(['ar','rcs',str(archive),*names],cwd=folder,env=dict(os.environ,ZERO_AR_DATE='1'),check=True)
     own=['tools/build_wifi_battery_admission.py','tools/test_wifi_battery_admission.py',
          'drivers/EldenWifi/BatteryAdmissionSource.py','drivers/EldenWifi/BatteryAdmission.h','drivers/EldenWifi/BatteryAdmission.inc',
-         'drivers/EldenPmicGlink/PdStartupSource.py',
+         'drivers/EldenPmicGlink/PdStartupSource.py','drivers/EldenPmicGlink/LinkSource.py','drivers/EldenPmicGlink/WindowSource.py',
          'drivers/EldenPcie/MhiRuntimeSource.py','drivers/EldenSmmu/EarlySource.py',
          'drivers/EldenPcie/NativeHookSource.py','drivers/EldenPcie/PowerNativeSource.py',
          'drivers/EldenWifi/SharedNativeSource.py','drivers/EldenWifi/WlanPowerNative.inc',
