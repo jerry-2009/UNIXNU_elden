@@ -1,29 +1,20 @@
-# Elden 主线计划 · 2026-11-21
+# Elden 主线计划 · 2026-11-29
 
-按已证明的阻塞推进，成功参考优先，合并相关功能到一次有明确验收标准的真机窗口。
-完整基本外设Goal active，GPU最后。旧逐轮计划保存在[历史快照](archive/20261121/PLAN.md)。
+按新主线阶段顺序连续推进，成功参考优先（板级优先 ArmadaOS-Freedom TB322FC/SM8750 Gen4，驱动与用户态优先 Sheng），所有后续验证均建立在已固化的 **Wi-Fi r98** 联网基线之上。完整基本外设 Goal active，GPU 最后。旧逐轮计划保存在[历史快照](archive/20261121/PLAN.md)。
 
-1. 本周Mac整理已完成：137项旧产物、18项临时内容移入原生Trash，原路径／新路径／SHA
-   清单和当前依赖保留；垃圾桶未清空，GPU和其他工作树未改。文档入口为INDEX。
-2. Wi-Fi先稳定第二轮扫描。八字节 HTT 的 `60ca685d` 已关联并由 TCL 消费 3 个 EAPOL，
-   WBM 回执仍为 0。单 PDEV bank 候选在关联前发生 UMAC `-110`，尚未写 bank。
-   成功供体 Piano2438556c 的 legacy WPA2 使用 TID 0，EAPOL 完成来自固件。
-   下一次将扫描、关联、WBM、WPA2、BSD 收发、DHCP、流量和完整回程放入同一窗口。
-3. 系统Wi-Fi接口：复用Sheng同21H461桥；Mac27 donor ABI只作方法参考。
-   要求系统扫描/选择SSID/加入/退出/重新加入与实际网络一致，不能靠虚假ready／credit。
-4. 电源剩余：双口仲裁和真实净充、旁路、80%／40–60%完整阈值、拔插／睡眠恢复／持久设置。
-   以本机原厂代码/HAL/实际仪表为准，失败不强写FET／OTG或绕温控。
-5. Data／性能：持久Data优先于全16GB；保留8GiB GUI独立基线，诊断6GiB不变。
-   测实际page-in／IO／CPU等待再优化；不把verbose速度当UFS吞吐，也不全核拉满。
-6. 蓝牙配对／双向数据／休眠；与Wi-Fi共享owner和电源恢复一并验证。
-7. 评审offline-peripheral-fixes（笔、RTC、传感器、摄像头、马达）具体commit与集成说明，
-   只合当前主线可验证组件。马达gain／boost／连续输出与喇叭保持关闭，先讨论保护衰减。
-8. GPU按codex/elden-gpu-offline的GPU-MERGE独立衔接，不能整份旧树覆盖。
+1. **Stage 1（已完成）— 固化 Wi-Fi r98 联网基线**：将 `d6f8bda`（镜像 SHA `8058d2edffb617f513cb23a4790918f982dba88504f1e64801cd4e73f2966d6d`，session `df7ebf17fc46d426`，静态审计 SHA `4de820b42961165321152511c8a83284dec76415d31a91dd75066798dacfa7ac`，EDL 冷启 DHCP `192.168.68.50` 实录 `evidence/wifi-station-r98-hardware-20261129.json`）固化为主线基线，后续阶段保持联网正常。
+2. **Stage 2（当前推进）— 收尾充电与电源**：基于 `r98` 基线解决双口仲裁（长边 PC 数据 + 短边 PD 9V）下正常亮度的净放电问题，推进稳定净充电、真实旁路、80%／40–60% 完整保护周期与拔插／GLINK 断链恢复。验收同时记录输入电压／电流／功率、电池净电流与 Wi-Fi 联网共存；以本机原厂代码／HAL／实测仪表为准，失败不强写 FET／OTG 或绕温控。
+3. **Stage 3 — 持久 Data 与稳定性**：持久 Data（设置／应用数据／配对跨重启保留）优先于全 16GB；保留 8GiB GUI 与 6GiB 诊断独立基线，实测 UFS 延迟、CPU 等待与内存压力后再优化，不全核拉满。
+4. **Stage 4 — 日常蓝牙（基于 Wi-Fi 基线）**：在 `r98` 基线上合并验证蓝牙发现、配对、双向数据、重连、睡眠恢复以及与 WLAN 共享 WCN owner 的共存。
+5. **Stage 5 — 逐项验证并合入 `offline-peripheral-fixes`**：按独立工作树 `docs/peripherals/STATUS.md` 逐件评审、单件编译并实机验证（RTC／唤醒／双击、AP501U 笔、加速度计／陀螺仪 + CoreMotion、前后摄 + AVFoundation、双马达校准）。音频输出在未与用户讨论衰减保护方案前保持禁用。
+6. **Stage 6 — 基础功能综合集成验收**：在统一主线镜像上完成全部基础外设与日常可用性综合回归。
+7. **Stage 7 — GPU 独立衔接**：最后按 `codex/elden-gpu-offline` 的 `GPU-MERGE.md` 独立衔接 A830／Metal／系统显示，不整份旧树覆盖。
 
-每份有效源修补在 `D:\Desktop\Git\UniXNU_elden` main commit＋push之后才刷。
-唯一设备HA2A1PT2；仅boot_a；floor1738713600/footer0/parent3；fresh>=3500mV/soc-ok、
-签包与GPT检查、全像读回、会话日志、真实fastboot/full stock/root/green/原设置恢复。
-供电不足则回Android充电或离线。无需重复向已授权无人值守用户请求确认。
+### 构建与安全红线
+
+- 源码唯一入口：`D:\Desktop\Git\UniXNU_elden` `main`；仅按显式路径 `git commit --only` 提交并 push，严禁混入未追踪或私有文件。
+- 构建通道：CiscoMac 在线时单任务显式 `--jobs 1`；离线时使用 WSL `Ubuntu-22.04`（`/opt/unixnu-linux`）增量流水线，并诚实记录溯源边界。
+- 硬件安全红线：唯一目标设备 `HA2A1PT2`（所有 `adb`/`fastboot` 必带 `-s HA2A1PT2`，严禁触碰 `BH905ND69G`）；刷前确认 `battery-voltage >= 3500 mV` 且 `battery-soc-ok=yes`；仅通过 `flash_verified_boot.py --write` 写入 `boot_a`（`floor=1738713600`、`footer=0`、`parent=3`）并验证全量回读；每次实测结束必须恢复 Stock `boot_signed.img`（`8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890`）并验证回读与 Android 电量健康。
 
 关键入口：[当前状态](CURRENT-STATUS.md)、[Wi-Fi](WIFI-STATUS.md)、[充电](CHARGING-STATUS.md)、
 [目录维护](MAINTENANCE.md)、[复现范围](REPRODUCIBILITY.md)、[从零基础构建](CLEAN-BUILD.md)。

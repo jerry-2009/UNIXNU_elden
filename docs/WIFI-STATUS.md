@@ -1,4 +1,8 @@
-# Wi-Fi 当前主线 · 2026-11-23
+# Wi-Fi 当前主线 · 2026-11-29
+
+**当前已固化基线（r98）**：源码 `d6f8bda`（`drivers/EldenWifi/portable/station/StationOemEapolCritical.py`），镜像 `D:\Desktop\Git\Patch\Y700-Elden\edl_work\live-station-r98-20261129\boot-signed-r98.img`（SHA256 `8058d2edffb617f513cb23a4790918f982dba88504f1e64801cd4e73f2966d6d`，session `df7ebf17fc46d426`），严格静态审计 `audit-r98.json`（SHA256 `4de820b42961165321152511c8a83284dec76415d31a91dd75066798dacfa7ac`，`accepted_static=true`，`1738713600/0/3`，WSL `Ubuntu-22.04` 增量重建，非从零完整闭环）。真机 EDL 首次冷启一次通过：`port=1 keys=2 RX=112 TX=71 EAPOL=4/2 done=42 ack=14`，完整 DHCP DORA 获取 `192.168.68.50` 及 ARP/IGMPv3/mDNS/SSDP 双向收发（日志 `D:\Desktop\Git\Patch\Y700-Elden\edl_work\live-r98-20261129-run1\usb\20261129-015233.bin`）。[r98 实录](evidence/wifi-station-r98-hardware-20261129.json)
+
+以下保留 2026-11-23 之前逐轮排查记录供溯源：
 
 `dc553008` 的实机记录确认 56 字节配置再次跑完第二轮扫描（32 BSS、104 管理帧）并关联。
 TCL 消费三个 EAPOL message 2，WBM 指针、完成、ACK、密钥和受控端口均为 0。
@@ -63,7 +67,7 @@ macOS27系统ABI与Y700固件不整包覆盖。
 | station与iOS桥 | VDEV/auth/assoc，stage714；iOS桥start0；helper精确签名准入 | [station](evidence/wifi-portable-station-hardware-20261121.json) |
 | 本机OEM命令格式 | station peer确认21ms；helper生成4次message2 | [wire](evidence/wifi-station-wire-hardware-20261121.json) |
 | EAPOL发送完成／密钥 | 最新 TCL 消费 3，WBM 完成 0，keys0／port0 | [最新实录](evidence/wifi-station-critical-hardware-20261122.json) · [基线](evidence/wifi-station-tx-priority-hardware-20261121.json) |
-| WPA2／DHCP／流量／重连／睡眠 | 未完成 | 下一次综合窗口 |
+| WPA2／DHCP／L3 双向流量 | **r98 已通过**（`port=1 keys=2 RX=112 TX=71 EAPOL=4/2 done=42 ack=14`，DHCP `192.168.68.50`，ARP/IGMPv3/mDNS/SSDP） | [r98 实录](evidence/wifi-station-r98-hardware-20261129.json)（系统交互／重连／睡眠待验） |
 | 回程 | 独立BM-off/idle/MSI4/PERST-low、真实fastboot与完整stock恢复通过 | station协议drain超时仍保留 |
 
 八字节基线候选 `9c9fc5d3`，源码 `c62a26e`，session `80ad897d6443755d`，floor 1738713600／0／3。CiscoMac 的 ARM64 对象、整核、20 项拒绝用例及签名包静态审查通过。增量入口为 `tools/build_wifi_station_tx_priority.py`，沿用原 PMK 就绪 runtime2。四份旧构建输入逐字恢复了冻结的 CRLF，Git 保留原字节。
