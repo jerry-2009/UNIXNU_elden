@@ -830,6 +830,12 @@ def publish_cpp(text):
         '                publishSharedStatus();\n',
         'publish_cpp hangcheck publishSharedStatus')
     text = once(text,
+        '        if(in_size<=0x700 && out_size<=0x700) {\n'
+        '            uint8_t input[0x700],output[0x700];\n',
+        '        if(in_size<=0x700 && out_size<=0x700) {\n'
+        '            static uint8_t input[0x700],output[0x700];\n',
+        'publish_cpp mailbox poller static buffers (<=2048B kernel stack frame)')
+    text = once(text,
         '    if(type==NativeAdrenoMailboxType) {\n',
         '    if(type==NativeAdrenoStatusPageType) {\n'
         '        if(live_ && gStatusPageEnabled && gStatusPage) {\n'

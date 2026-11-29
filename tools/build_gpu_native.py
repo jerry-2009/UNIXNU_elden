@@ -15,7 +15,11 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ('tree','base-native','xnu-source','output'):p.add_argument('--'+n,type=Path,required=True)
     p.add_argument('--submit',type=Path,help='Directory holding the derived NativeAdrenoSubmit.cpp/.h; it replaces the tree copy in the compile set (same stem, one object)')
-    p.add_argument('--jobs',type=int,default=2,choices=range(1,5));a=p.parse_args()
+    p.add_argument('--jobs',type=int,default=2,choices=range(1,5))
+    p.add_argument('--compiler',help='Optional compiler binary override (e.g. /root/llvm-20/bin/clang++ for Linux/WSL cross-compile)')
+    p.add_argument('--frame-limit',type=int,help='Optional -Wframe-larger-than=<bytes> stack frame warning gate')
+    p.add_argument('--only',help='Optional comma-separated basenames of .cpp files to compile (default: all)')
+    a=p.parse_args()
     tree=a.tree.resolve();base=a.base_native.resolve();out=a.output.resolve();out.mkdir(parents=True,exist_ok=False)
     cap=json.loads((base/'capture.json').read_text());matches=[j for j in cap['jobs'] if j['file'].endswith('/NativeLegacyDisplay.cpp')]
     if len(matches)!=1:raise ValueError('Need the precise source-only C++ context')
@@ -35,6 +39,10 @@ def main():
     # board adapter. Their absence remains an explicit full-link requirement.
     sources=sorted(x for x in gpu.glob('NativeAdreno*.cpp') if 'Test' not in x.name and x.name not in board_owned)
     if not sources:raise ValueError('No GPU production sources')
+    if a.only:
+        wanted={x.strip() for x in a.only.split(',') if x.strip()}
+        sources=[x for x in sources if x.name in wanted]
+        if not sources:raise ValueError('No GPU production sources matched --only')
     submit_note=None
     vfs_overlay=None
     if a.submit:
@@ -73,11 +81,15 @@ def main():
     flags=[];i=0
     while i<len(rec['arguments']):
         v=rec['arguments'][i]
+        if i==0 and a.compiler:flags.append(a.compiler);i+=1;continue
         if v in ('-o','-MF','-MJ','-MT','-MQ','-serialize-diagnostics'):i+=2;continue
+        if sys.platform!='darwin' and v=='-Xclang' and i+1<len(rec['arguments']) and (rec['arguments'][i+1].startswith('-clang-vendor-feature=') or rec['arguments'][i+1]=='-fno-odr-hash-protocols'):i+=2;continue
         if v==rec['file'] or v in ('-MD','-MP','-MMD'):i+=1;continue
         # This vendor-only warning group in the historical command is not
         # recognized by current Xcode. Remove the obsolete group, not -Werror.
-        if v=='-Wno-unnecessary-virtual-specifier':i+=1;continue
+        if sys.platform=='darwin' and v=='-Wno-unnecessary-virtual-specifier':i+=1;continue
+        if sys.platform!='darwin' and v=='-mno-implicit-sme':i+=1;continue
+        if a.compiler and a.compiler.endswith('++') and v=='--driver-mode=g++':i+=1;continue
         if v.startswith(('-DELDEN_','-DNATIVE_UFS_','-DUFS_ROOT_')):i+=1;continue
         flags.append(remap(v));i+=1
     xnu=a.xnu_source.resolve()
@@ -85,6 +97,8 @@ def main():
     includes=[gpu,tree/'kits/ArmSmmu4K',tree/'kits/AdrenoPM4',tree/'kits/AdrenoFirmware',tree/'kits/Sm8750Platform',xnu/'bsd']
     if a.submit:includes=[a.submit.resolve(),*includes]
     flags += ['-Werror',*[v for d in includes for v in ('-I',str(d))]]
+    if sys.platform!='darwin':flags += ['-Wno-missing-designated-field-initializers']
+    if a.frame_limit is not None:flags += [f'-Wframe-larger-than={a.frame_limit}']
     if vfs_overlay:flags += ['-ivfsoverlay',str(vfs_overlay)]
     compile_env=dict(os.environ,**(cap.get('environment') or {}))
     review_path=ROOT/'config/gpu-native-warnings.json'
