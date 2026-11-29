@@ -37,3 +37,11 @@ Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、
 7. **Stage 7**：独立衔接 GPU（`codex/elden-gpu-offline` `GPU-MERGE.md`）。
 
 源码唯一入口是本仓 `main`。详见[主线计划](PLAN.md)、[Wi-Fi 状态](WIFI-STATUS.md)、[充电状态](CHARGING-STATUS.md)与[维护记录](MAINTENANCE.md)。
+
+## Stage 5 Window 1（`EldenRtc` + `EldenPen`）真机验收完成（2026-11-30）
+- **镜像与审计**：`boot-signed-stage5-w1-r7.img`（SHA256 `3e1c10a62ccce257ad251e4750c30d7c5193810b5c3042deac8df44eadee66a9`，session `4b80de37c3f607a2`，`accepted_static=true`，`1738713600/0/3`，`boot-args=1014 B <= 1023 B`，30 个 Apple 区域完好，`full_asset_source_closure=false`）。
+- **实机日志**：`20261129-165429.bin`（SHA256 `82f3751e4e9e6a3c2aac4aadb9d378018ce17c06b8d496636af83a163d5acb8d`），证据归档 `docs/evidence/stage5-w1-rtc-pen-hardware-20261130.json`。
+- **RTC（`ert=1`）**：PMK8550 `SID0 PPID=0x061` SPMI v7 只读观察通道、`ArmDTPlatform` 直接时钟回退注册与 `ELDEN_RTC stopped` 严格先于 `ELDEN_UFS_IDLE stop=0`（见证据 JSON 逐行记录）。
+- **AP501U 触控笔（`epn=1`）**：`ELDEN_PEN` 109B SPI 只读旁路（`rx=1 bytes=109`）与独立 Stylus HID 启动/安全停止（`released=1 result=0`），指触 `ELDEN_TOUCH` 3367 帧零回归。
+- **主线零回归**：Stage 3 持久 Data（`state=2 writes=38969 syncs=4939 present=214533 errors=0`）+ 零 panic `ELDEN_DATA REBOOT_FENCE durable=1 closed=1` + 蓝牙 BLE `ext=82` 零回归。
+- **Stock 绿锁恢复**：已通过 `flash_verified_boot.py --write` 刷回 Stock `boot_signed.img`（`8b8e72...65890`），核验 `sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`、电量 `87%` / `4308 mV`。

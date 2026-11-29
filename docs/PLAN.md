@@ -18,3 +18,7 @@
 
 关键入口：[当前状态](CURRENT-STATUS.md)、[Wi-Fi](WIFI-STATUS.md)、[充电](CHARGING-STATUS.md)、
 [目录维护](MAINTENANCE.md)、[复现范围](REPRODUCIBILITY.md)、[从零基础构建](CLEAN-BUILD.md)。
+
+### Stage 5 Window 1 验收里程碑（2026-11-30）
+- [x] Stage 5 W1（`EldenRtc` + `EldenPen` 默认关闭、`--w1-rtc-pen` `ert=1 epn=1`、`1014 B <= 1023 B`）：已完成 WSL `Ubuntu-22.04` 增量编译、静态审计、`HA2A1PT2` 真机验收与 Stock Android 绿锁恢复（证据：`docs/evidence/stage5-w1-rtc-pen-hardware-20261130.json`）。
+- [ ] Stage 5 W2（共享早期 SMMU `0x1401` + 默认关闭 `EldenMotion` 加速度计/陀螺仪）：待下一轮从 `offline-peripheral-fixes`（`84d867c`）移植、增量编译并真机验收。

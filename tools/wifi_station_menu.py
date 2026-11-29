@@ -4,7 +4,7 @@ import tomllib
 from battery_boot import arguments
 
 
-def with_bluetooth(template, qualification, *, pd_charge=False, persist_mode='none'):
+def with_bluetooth(template, qualification, *, pd_charge=False, persist_mode='none', w1_rtc_pen=False):
     if not qualification or not all(qualification.get(key) is True for key in (
         'station_trial', 'wifi_battery_runtime_trial', 'sideband_pins_trial',
     )):
@@ -45,6 +45,9 @@ def with_bluetooth(template, qualification, *, pd_charge=False, persist_mode='no
             expected.update({'sdp': '2', 'edw': '1'})
         else:
             raise ValueError('Unsupported persist_mode: ' + str(persist_mode))
+    if w1_rtc_pen:
+        extra_tokens += ['ert=1', 'epn=1']
+        expected.update({'ert': '1', 'epn': '1'})
     new_args = ' '.join([*tokens, *extra_tokens])
     if arguments(new_args) != expected:
         raise ValueError('Unrelated station boot arguments changed')

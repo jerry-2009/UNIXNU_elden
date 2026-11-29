@@ -1,0 +1,94 @@
+{
+  "date": "2026-11-30",
+  "stage": "Stage 5 Window 1 (EldenRtc + EldenPen)",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "TB322FC",
+    "soc": "SM8750"
+  },
+  "build": {
+    "host": "WSL Ubuntu-22.04 (/opt/unixnu-linux)",
+    "parent_kernel_dir": "/root/elden-r86-work/s35-chain/kernel7",
+    "prelinked_kernel_sha256": "b4875c0ff402ba2e1363aa57899c295537248930bd5efe6951b2482f0c983764",
+    "entry_kernel_sha256": "c772d9464c37882ab328c190866804a7e417efd1e0ae85455d74618fada2cca0",
+    "original_apple_regions_preserved": 30,
+    "full_asset_source_closure": false,
+    "boot_flags": "--w1-rtc-pen --persist-mode resume --wifi-bluetooth --require-wifi-station --portable-fat",
+    "opt_in_boot_args": [
+      "ert=1",
+      "epn=1"
+    ],
+    "boot_args_bytes": 1014
+  },
+  "static_audit": {
+    "accepted_static": true,
+    "audit_json_sha256": "c76f8c3d3bf131deaf6aafde4df33b6ec421ef9df3d99cc06436772e49312fac",
+    "image_sha256": "3e1c10a62ccce257ad251e4750c30d7c5193810b5c3042deac8df44eadee66a9",
+    "session": "4b80de37c3f607a2",
+    "rollback_index": 1738713600,
+    "footer_location": 0,
+    "parent_boot_chain_location": 3,
+    "w1_rtc_pen": true,
+    "persist_mode": "resume",
+    "wifi_bluetooth": true
+  },
+  "hardware_acceptance": {
+    "pre_flash_battery_mv": 4284,
+    "pre_flash_battery_soc_ok": "yes",
+    "flash_verified": true,
+    "console_log_bin": "20261129-165429.bin",
+    "console_log_bin_sha256": "82f3751e4e9e6a3c2aac4aadb9d378018ce17c06b8d496636af83a163d5acb8d",
+    "console_log_bytes": 228214,
+    "console_log_json": "20261129-165429.json",
+    "console_log_json_sha256": "1e6ec49ad078d9c6f1b23a3cf3ee359f550210ccbec1b6e11c7817726b3ff344",
+    "panic_count": 0,
+    "rtc_lines": [
+      "L153: ELDEN_RTC ready apid=0x33 owner=4 ppid=0x061 raw0=0x00228bdc rrc=0 cmds=1 uncertain=0",
+      "L4136: ELDEN_RTC stop-probe raw0=0x00228bdc raw1=0x00228c44 delta=104 rrc=0 cmds=5 uncertain=0",
+      "L4138: ELDEN_RTC stopped; maps retained"
+    ],
+    "ufs_idle_lines": [
+      "L489: ELDEN_UFS_IDLE enable-only=0 phase=2 active=1",
+      "L4139: ELDEN_UFS_IDLE stop=0 phase=4 error=0 active=0"
+    ],
+    "pen_lines": [
+      "L985: ELDEN_PEN native service started; pressure-max=4095; no SPI writes",
+      "L986: ELDEN_PEN worker route armed generation=1 provider=EldenNvt36536",
+      "L991: ELDEN_PEN spi-bypass rx=1 bytes=109 owner=0xfffffff4932eee20",
+      "L4311: ELDEN_PEN stop released=1 result=0 retire=0 sent=0 failures=0; service retained",
+      "L4312: ELDEN_PEN pose converted=0 missing=0 rejected=0; degrees contract, live mounting unverified"
+    ],
+    "touch_lines": [
+      "L697: ELDEN_TOUCH_HID started separate NT36536 digitizer, normalized coordinates",
+      "L4310: ELDEN_TOUCH stopping frames=3367 reports=0",
+      "L4318: ELDEN_TOUCH stop error=0 protocol-stage=8 platform-stage=5 released=0 quarantine=0 reports=0 invalid=0",
+      "L4320: ELDEN_TOUCH RPC stop=1; SPI/route/memory released"
+    ],
+    "data_lines": [
+      "L547: ELDEN_DATA_STORE open mode=2 ok=1 first=218624000 blocks=524305 why=ok",
+      "L549: ELDEN_DATA preflight target=0 spec=0 device=/dev/disk1s1 bytes=2147483648",
+      "L563: ELDEN_DATA mount returned 0",
+      "L4326: ELDEN_DATA UNMOUNT path=/System/Library/xpc fs=bindfs err=0",
+      "L4328: ELDEN_DATA UNMOUNT path=/usr/libexec fs=bindfs err=0",
+      "L4330: ELDEN_DATA UNMOUNT path=/usr/sbin fs=bindfs err=0",
+      "L4332: ELDEN_DATA UNMOUNT path=/System/Library/CoreServices fs=bindfs err=0",
+      "L4344: ELDEN_DATA UNMOUNT path=/private/var fs=apfs err=0",
+      "L4346: ELDEN_DATA_PERSIST_SUMMARY state=2 writes=38969 syncs=4939 present=214533 errors=0",
+      "L4348: ELDEN_DATA REBOOT_FENCE durable=1 closed=1"
+    ],
+    "bt_discovery_lines": [
+      "L3607: ELDEN_BT_DISCOVERY tx=0/0/0/4/7 replies=0/0/0/4/7 status=ffffffff/ffffffff/ffffffff/0/0 inquiry-events=0 le=0 ext=37 incomplete=0 malformed=0",
+      "L4148: ELDEN_BT_DISCOVERY tx=0/0/0/5/9 replies=0/0/0/5/9 status=ffffffff/ffffffff/ffffffff/0/0 inquiry-events=0 le=0 ext=82 incomplete=0 malformed=0"
+    ]
+  },
+  "stock_restoration": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "ro_boot_verifiedbootstate": "green",
+    "battery_level_percent": 87,
+    "battery_voltage_mv": 4308,
+    "battery_temp_deci_c": 279,
+    "usb_powered": true
+  }
+}
