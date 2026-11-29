@@ -459,6 +459,161 @@ static void testT4_T5_ResetAndConstants(void)
     CHECK(NativeAdrenoChipA830 == 0x44050001u);
     CHECK(NativeAdrenoStatusPageType == 0x53544154u);
     CHECK(NativeAdrenoStatusPageMagic == 0x41445253u);
+    CHECK(sizeof(NativeAdrenoSurfaceFenceInfo) == 36);
+}
+
+/* ---- T6: OPT-E1 (a5304def45) per-surface producer fence tracking ---- */
+static void testT6_OptE1SurfaceFence(void)
+{
+    Harness h;
+    CHECK(setupHarness(h) == kIOReturnSuccess);
+    uint64_t ib = allocAndMap(h, 0x800000, 4096);
+
+    const uint64_t surfBase = fixture.next_physical;
+    uint64_t surfS = importAndMap(h, 0x61000000ULL, 0x802000, 12288);
+    const uint64_t appBase = fixture.next_physical;
+    uint64_t appB = importAndMap(h, 0x62000000ULL, 0x806000, 12288);
+    (void)appBase;
+
+    NativeAdrenoWriteTarget wtS{};
+    CHECK(h.vm.describeSurfaceTarget(surfS, &wtS));
+    CHECK(wtS.first_pa == surfBase);
+
+    /* Negative: null info pointer returns false */
+    CHECK(!h.execbuf.surfaceFenceProgress(wtS.first_pa, wtS.mid_pa, wtS.last_pa, nullptr));
+
+    /* 6a: Submit job writing unrelated appB -> surfS must NOT be matched */
+    NativeAdrenoAbiSubmitManifest mApp{};
+    mApp.base.buffer_count = 1;
+    mApp.base.buffers[0] = {ib, 0x800000, 16};
+    mApp.manifest_flags = NativeAdrenoManifestFlagHasManifest | NativeAdrenoManifestFlagComplete | NativeAdrenoManifestFlagHasCpuTags;
+    mApp.manifest_seq = 1;
+    mApp.access_count = 1;
+    mApp.accesses[0] = {appB, 0, 3u | NativeAdrenoAccessFlagWrite, 0};
+    NativeAdrenoAbiSubmitReply repApp{};
+    CHECK(h.client.submitManifest(&mApp, &repApp, &ringclock) == kIOReturnSuccess);
+
+    NativeAdrenoSurfaceFenceInfo sfi{};
+    CHECK(h.execbuf.surfaceFenceProgress(wtS.first_pa, wtS.mid_pa, wtS.last_pa, &sfi));
+    CHECK(sfi.global_submitted == uint32_t(repApp.fence));
+    CHECK(sfi.surf_target[0] == 0 && sfi.surf_target[1] == 0);
+    CHECK((sfi.flags & (1u << 0)) == 0); /* no fallback */
+    CHECK((sfi.flags & (1u << 1)) == 0); /* not matched on ring 0 */
+    CHECK((sfi.flags & (1u << 3)) == 0); /* A830 single-ring: preemption off */
+
+    /* 6b: Read-only manifest access to surfS must NOT mark surf_target */
+    NativeAdrenoAbiSubmitManifest mRead = mApp;
+    mRead.manifest_seq = 2;
+    mRead.accesses[0] = {surfS, 0, 3u | NativeAdrenoAccessFlagRead, 0};
+    NativeAdrenoAbiSubmitReply repRead{};
+    CHECK(h.client.submitManifest(&mRead, &repRead, &ringclock) == kIOReturnSuccess);
+    CHECK(h.execbuf.surfaceFenceProgress(wtS.first_pa, wtS.mid_pa, wtS.last_pa, &sfi));
+    CHECK(sfi.surf_target[0] == 0 && (sfi.flags & (1u << 1)) == 0);
+
+    /* 6c: Write manifest to surfS -> exact match via first_pa, mid_pa, or last_pa */
+    NativeAdrenoAbiSubmitManifest mWrite = mApp;
+    mWrite.manifest_seq = 3;
+    mWrite.accesses[0] = {surfS, 0, 3u | NativeAdrenoAccessFlagWrite, 0};
+    NativeAdrenoAbiSubmitReply repWrite{};
+    CHECK(h.client.submitManifest(&mWrite, &repWrite, &ringclock) == kIOReturnSuccess);
+    CHECK(h.execbuf.surfaceFenceProgress(wtS.first_pa, wtS.mid_pa, wtS.last_pa, &sfi));
+    CHECK(sfi.surf_target[0] == uint32_t(repWrite.fence) && sfi.surf_target[1] == 0);
+    CHECK((sfi.flags & (1u << 0)) == 0 && (sfi.flags & (1u << 1)) != 0);
+    /* Match via last_pa alone */
+    CHECK(h.execbuf.surfaceFenceProgress(0x99999000ULL, 0ULL, wtS.last_pa, &sfi));
+    CHECK(sfi.surf_target[0] == uint32_t(repWrite.fence) && (sfi.flags & (1u << 1)) != 0);
+    /* Negative: first_pa == 0 forces conservative fallback */
+    CHECK(h.execbuf.surfaceFenceProgress(0ULL, 0ULL, 0ULL, &sfi));
+    CHECK(sfi.surf_target[0] == uint32_t(repWrite.fence) && (sfi.flags & (1u << 0)) != 0);
+
+    /* Complete hardware fence -> surf_target drops to 0 */
+    fencemem[1] = uint32_t(repWrite.fence);
+    CHECK(h.execbuf.surfaceFenceProgress(wtS.first_pa, wtS.mid_pa, wtS.last_pa, &sfi));
+    CHECK(sfi.ring_done[0] == uint32_t(repWrite.fence));
+    CHECK(sfi.surf_target[0] == 0 && sfi.surf_target[1] == 0);
+    CHECK(h.execbuf.retireCompleted() == kIOReturnSuccess);
+
+    /* 6d: Legacy submit without manifest -> conservative fallback matches any surface */
+    NativeAdrenoAbiSubmit mLegacy{};
+    mLegacy.buffer_count = 1;
+    mLegacy.buffers[0] = {ib, 0x800000, 16};
+    NativeAdrenoAbiSubmitReply repLegacy{};
+    CHECK(h.client.submit(&mLegacy, &repLegacy, &ringclock) == kIOReturnSuccess);
+    CHECK(h.execbuf.surfaceFenceProgress(0x77777000ULL, 0ULL, 0ULL, &sfi));
+    CHECK(sfi.surf_target[0] == uint32_t(repLegacy.fence));
+    CHECK((sfi.flags & (1u << 0)) != 0 && (sfi.flags & (1u << 1)) != 0);
+
+    fencemem[1] = uint32_t(repLegacy.fence);
+    CHECK(h.execbuf.retireCompleted() == kIOReturnSuccess);
+}
+
+/* ---- T7: DisplayFenceWatch (e1cca22db7) + gop-surface-fence=0 compatibility ---- */
+static void testT7_DisplayFenceWatch(void)
+{
+    struct WakeSpy { unsigned calls = 0; };
+    auto wakeCb = [](void *ctx) { ++static_cast<WakeSpy *>(ctx)->calls; };
+    WakeSpy spy;
+
+    Harness h;
+    CHECK(setupHarness(h) == kIOReturnSuccess);
+    uint64_t ib = allocAndMap(h, 0x800000, 4096);
+
+    native_adreno_register_display_wake(wakeCb, &spy);
+
+    /* 7a: Per-surface watch (gop-surface-fence=1, useSurface=true) one-shot wake */
+    NativeAdrenoAbiSubmit sub{};
+    sub.buffer_count = 1;
+    sub.buffers[0] = {ib, 0x800000, 16};
+    NativeAdrenoAbiSubmitReply rep1{};
+    CHECK(h.client.submit(&sub, &rep1, &ringclock) == kIOReturnSuccess);
+    const uint32_t f1 = uint32_t(rep1.fence);
+    NativeAdrenoSurfaceFenceInfo sfi{};
+    CHECK(h.execbuf.surfaceFenceProgress(0, 0, 0, &sfi));
+    native_adreno_arm_display_watch(f1, 0, f1, true);
+    CHECK(spy.calls == 0);
+    CHECK(h.execbuf.retireCompleted() == kIOReturnSuccess && spy.calls == 0);
+    fencemem[1] = f1;
+    CHECK(h.execbuf.retireCompleted() == kIOReturnSuccess && spy.calls == 1);
+    /* One-shot: repeated retireCompleted does not fire again */
+    CHECK(h.execbuf.retireCompleted() == kIOReturnSuccess && spy.calls == 1);
+
+    /* 7b: Dekker already-reached wake fires immediately once */
+    native_adreno_arm_display_watch(f1, 0, f1, true);
+    CHECK(spy.calls == 2);
+
+    /* 7c: Global watch mode (gop-surface-fence=0, useSurface=false) */
+    NativeAdrenoAbiSubmitReply rep2{};
+    CHECK(h.client.submit(&sub, &rep2, &ringclock) == kIOReturnSuccess);
+    const uint32_t f2 = uint32_t(rep2.fence);
+    native_adreno_arm_display_watch(0, 0, f2, false);
+    CHECK(spy.calls == 2);
+    fencemem[1] = f2;
+    CHECK(h.execbuf.retireCompleted() == kIOReturnSuccess && spy.calls == 3);
+
+    /* 7d: Disarm prevents firing on subsequent completion */
+    NativeAdrenoAbiSubmitReply rep3{};
+    CHECK(h.client.submit(&sub, &rep3, &ringclock) == kIOReturnSuccess);
+    const uint32_t f3 = uint32_t(rep3.fence);
+    native_adreno_arm_display_watch(f3, 0, f3, true);
+    native_adreno_disarm_display_watch();
+    fencemem[1] = f3;
+    CHECK(h.execbuf.retireCompleted() == kIOReturnSuccess && spy.calls == 3);
+
+    /* 7e: Recovery force-wakes armed watch even when fence has not retired */
+    NativeAdrenoAbiSubmitReply rep4{};
+    CHECK(h.client.submit(&sub, &rep4, &ringclock) == kIOReturnSuccess);
+    const uint32_t f4 = uint32_t(rep4.fence);
+    native_adreno_arm_display_watch(f4, 0, f4, true);
+    CHECK(spy.calls == 3);
+    NativeAdrenoRecovery rec{};
+    CHECK(h.execbuf.recover(fakeRestart, nullptr, &ringclock, &rec) == kIOReturnSuccess);
+    CHECK(spy.calls == 4);
+
+    /* 7f: Negative — unregistered callback never fires */
+    native_adreno_register_display_wake(nullptr, nullptr);
+    native_adreno_arm_display_watch(f1, 0, f1, true);
+    CHECK(spy.calls == 4);
+    native_adreno_disarm_display_watch();
 }
 
 int main(void)
@@ -467,6 +622,8 @@ int main(void)
     testT2_SurfaceGenAndPartialAlias();
     testT3_StatusPageAndSingleRing();
     testT4_T5_ResetAndConstants();
+    testT6_OptE1SurfaceFence();
+    testT7_DisplayFenceWatch();
     std::printf("ABI_V2_PARITY_RESULT {\"iterations\":%lu,\"failures\":%d}\n", iterations, failures);
     return failures ? 1 : 0;
 }

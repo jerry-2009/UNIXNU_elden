@@ -1,11 +1,13 @@
 """Host C++ + static verification suite for M3.1 A830 Kext ABI v2 Parity.
 
-Verifies all 6 UniXNU/Adreno740#32 upgrades derived by drivers/EldenGpu/AbiParitySource.py:
+Verifies all 8 UniXNU/Adreno740#32 upgrades derived by drivers/EldenGpu/AbiParitySource.py:
   - T1: Method 19 16B legacy vs 24B HasCpuTags dual-ABI + Method 20 + stats[24][4]
   - T2: NativeAdrenoGlobalImportIndex + NativeAdrenoPhysPageIndex + 4-tuple SurfaceGenTable
   - T3: 'STAT' 64B seqlock shared status page + A830 single-ring + 67b1f32640 preemptDead keep-alive
   - T4: 1876c27c67 Job::reset() + -Wframe-larger-than=2048 stack-frame gate + zero anti-patterns
   - T5: a79222db38 Qualcomm vendor-id (0x5143u) + A830 device-id fallback (0x44050001u)
+  - T6: a5304def45 M4.6 OPT-E1 per-surface producer fence (native_adreno_surface_fence)
+  - T7: e1cca22db7 M4.8 Component C DisplayFenceWatch hooks + gop-surface-fence=0 global mode
 
 Runs both static/derivation checks (cross-platform, including Windows without clang++)
 and full C++ ASan/UBSan + -Wframe-larger-than=2048 compile-and-run when clang++ is available.
@@ -176,6 +178,38 @@ def static_audit_derived(derived):
             failures.append('T5:externalMethod table count=%d (expected 20)' % len(entries))
     else:
         failures.append('T5:externalMethod table not found')
+
+    # T6: OPT-E1 per-surface producer fence (a5304def45)
+    t6_checks = [
+        ('struct NativeAdrenoSurfaceFenceInfo', sub_h),
+        ('surfaceFenceProgress(uint64_t first_pa,uint64_t mid_pa,uint64_t last_pa,NativeAdrenoSurfaceFenceInfo *info)', sub_h),
+        ('NativeAdrenoSubmit::surfaceFenceProgress(', sub_cpp),
+        ('extern "C" bool native_adreno_surface_fence(uint64_t first_pa,uint64_t mid_pa,uint64_t last_pa,NativeAdrenoSurfaceFenceInfo *info)', pub_cpp),
+        ('IOLockTryLock(g.lock)', pub_cpp),
+    ]
+    for needle, hay in t6_checks:
+        if needle in hay:
+            pos.append('T6:' + needle)
+        else:
+            failures.append('T6 missing: ' + needle)
+
+    # T7: DisplayFenceWatch hooks (e1cca22db7) + gop-surface-fence=0 global mode
+    t7_checks = [
+        ('extern "C" void native_adreno_register_display_wake(void (*cb)(void *ctx),void *ctx);', sub_h),
+        ('extern "C" void native_adreno_arm_display_watch(uint32_t r0Target,uint32_t r1Target,uint32_t globalTarget,bool useSurface);', sub_h),
+        ('extern "C" void native_adreno_disarm_display_watch(void);', sub_h),
+        ('void checkDisplayWatch(bool forceWake=false);', sub_h),
+        ('extern "C" void native_adreno_register_display_wake(void (*cb)(void *ctx),void *ctx)', sub_cpp),
+        ('extern "C" void native_adreno_arm_display_watch(uint32_t r0Target,uint32_t r1Target,uint32_t globalTarget,bool useSurface)', sub_cpp),
+        ('extern "C" void native_adreno_disarm_display_watch(void)', sub_cpp),
+        ('checkDisplayWatch(false);', sub_cpp),
+        ('checkDisplayWatch(true);', sub_cpp),
+    ]
+    for needle, hay in t7_checks:
+        if needle in hay:
+            pos.append('T7:' + needle)
+        else:
+            failures.append('T7 missing: ' + needle)
 
     return pos, neg, failures
 

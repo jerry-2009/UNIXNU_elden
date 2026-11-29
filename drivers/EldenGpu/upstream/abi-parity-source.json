@@ -3,6 +3,8 @@
     "pr": "UniXNU/Adreno740#32",
     "merge_commit": "18384cb4f5ed73538c05c16ee5e66b8015f39028",
     "aligned_commits": [
+      "a5304def4505f12ec5174eb471941a2e71a076f3",
+      "e1cca22db7d59601a71011082025bf989e6729e8",
       "a2c278be2934e7f4f2497bee80021ef69b32c4ff",
       "30281a440f1624cbc1926b578566781e8a182030",
       "4e2f2b48e3a73a2d7c6677b2364436772986ebfb",

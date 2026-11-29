@@ -20,6 +20,10 @@ Aligned upgrades from UniXNU/Adreno740#32 (merge 18384cb4f5):
      (NativeAdrenoChipA830 = 0x44050001u, never A740 0x43050a01u).
   6. R1-1 bool coherent=false zero-fill clean skip on descriptor path only
      (respecting A830's no-page-pool model).
+  7. a5304def45 M4.6 OPT-E1 per-surface producer fence query
+     (NativeAdrenoSurfaceFenceInfo, surfaceFenceProgress, native_adreno_surface_fence).
+  8. e1cca22db7 M4.8 Component C lock-free one-shot DisplayFenceWatch hooks
+     (native_adreno_{register_display_wake,arm_display_watch,disarm_display_watch}).
 
 Explicitly skipped: 0da84071a6d0 (A740 dual-ring preemption idleStuck fix).
 """
@@ -397,6 +401,26 @@ def submit_h(text):
         '#include <string.h>\n',
         'submit_h includes')
     text = once(text,
+        '    size_t bytes;      /* Complete indirect-buffer range in bytes. */\n'
+        '};\n',
+        '    size_t bytes;      /* Complete indirect-buffer range in bytes. */\n'
+        '};\n'
+        '/* OPT-E1: per-surface producer fence query result for GopFramebuffer direct scanout. */\n'
+        'struct NativeAdrenoSurfaceFenceInfo {\n'
+        '    uint32_t global_submitted;\n'
+        '    uint32_t global_retired;\n'
+        '    uint32_t ring_done[2];\n'
+        '    uint32_t surf_target[2];   /* highest pending fence per ring that may write surface (0 = none) */\n'
+        '    uint32_t recovery_epoch;   /* increments on recover()/markPreemptDead() -> fallback to global */\n'
+        '    uint32_t detail_state;     /* 0=notpub, 1=trylock_busy, 2=ok, 3=unknown */\n'
+        '    uint32_t flags;            /* bit0=fallback_job, bit1=matched_r0, bit2=matched_r1, bit3=preemption_on */\n'
+        '};\n'
+        '/* M4.8 Component C: lock-free GPU fence-completion watch hooks for GopFramebuffer direct scanout. */\n'
+        'extern "C" void native_adreno_register_display_wake(void (*cb)(void *ctx),void *ctx);\n'
+        'extern "C" void native_adreno_arm_display_watch(uint32_t r0Target,uint32_t r1Target,uint32_t globalTarget,bool useSurface);\n'
+        'extern "C" void native_adreno_disarm_display_watch(void);\n',
+        'submit_h opt-e1 and display watch decls')
+    text = once(text,
         '        uint32_t ib_bytes=0;          /* the bytes of its IBs (UINT32_MAX at most) */\n'
         '    };\n',
         '        uint32_t ib_bytes=0;          /* the bytes of its IBs (UINT32_MAX at most) */\n'
@@ -410,6 +434,11 @@ def submit_h(text):
         '    };\n'
         '    static_assert(__is_trivially_copyable(Job), "Job::reset uses memset");\n',
         'submit_h job reset')
+    text = once(text,
+        '    void markPreemptDead(uint32_t reason);\n',
+        '    void markPreemptDead(uint32_t reason);\n'
+        '    void checkDisplayWatch(bool forceWake=false);\n',
+        'submit_h checkDisplayWatch')
     text = once(text,
         '    NativeAdrenoRing *ring(unsigned index=0) {return index<ring_count_?rings_[index]:ring_;}\n',
         '    NativeAdrenoRing *ring(unsigned index=0) {return index<ring_count_?rings_[index]:ring_;}\n'
@@ -434,6 +463,11 @@ def submit_h(text):
         '    ~NativeAdrenoSubmit() { global_imports_.release(); }\n',
         'submit_h dtor')
     text = once(text,
+        '    bool fenceProgress(uint32_t *submitted,uint32_t *retired,uint32_t *rings=nullptr);\n',
+        '    bool fenceProgress(uint32_t *submitted,uint32_t *retired,uint32_t *rings=nullptr);\n'
+        '    bool surfaceFenceProgress(uint64_t first_pa,uint64_t mid_pa,uint64_t last_pa,NativeAdrenoSurfaceFenceInfo *info);\n',
+        'submit_h surfaceFenceProgress')
+    text = once(text,
         '    NativeAdrenoSubmitStats stats() const {return stats_;}\n'
         '};\n',
         '    NativeAdrenoSubmitStats stats() const {return stats_;}\n'
@@ -453,11 +487,182 @@ def submit_h(text):
 
 def submit_cpp(text):
     text = once(text,
+        'IOReturn NativeAdrenoSubmit::attach(NativeAdrenoVm *vm,NativeAdrenoRing *ring)\n',
+        '/* M4.8 Component C: lock-free one-shot display fence watch (GopFramebuffer <-> Adreno740/A830). */\n'
+        'namespace {\n'
+        'struct DisplayWatch {\n'
+        '    void (*cb)(void *);\n'
+        '    void *ctx;\n'
+        '    uint32_t r0Target;\n'
+        '    uint32_t r1Target;\n'
+        '    uint32_t globalTarget;\n'
+        '    uint32_t useSurface;\n'
+        '    uint32_t armed;\n'
+        '    uint32_t seq;\n'
+        '    uint32_t inFlight;\n'
+        '    uint32_t lastSeq;\n'
+        '    uint32_t lastValid;\n'
+        '    uint32_t lastRingDone[2];\n'
+        '    uint32_t lastGlobalRetired;\n'
+        '};\n'
+        'DisplayWatch gDisplayWatch={};\n'
+        '\n'
+        'bool displayWatchReached(uint32_t r0Target,uint32_t r1Target,uint32_t globalTarget,bool useSurface,\n'
+        '    const uint32_t ringDone[2],uint32_t globalRetired)\n'
+        '{\n'
+        '    if(useSurface) {\n'
+        '        const bool r0=(r0Target==0) || (int32_t(ringDone[0]-r0Target)>=0);\n'
+        '        const bool r1=(r1Target==0) || (int32_t(ringDone[1]-r1Target)>=0);\n'
+        '        return r0 && r1;\n'
+        '    }\n'
+        '    return int32_t(globalRetired-globalTarget)>=0;\n'
+        '}\n'
+        '\n'
+        'void publishDisplayProgress(const uint32_t ringDone[2],uint32_t globalRetired)\n'
+        '{\n'
+        '    __atomic_fetch_add(&gDisplayWatch.lastSeq,1u,__ATOMIC_ACQ_REL);\n'
+        '    __atomic_store_n(&gDisplayWatch.lastRingDone[0],ringDone[0],__ATOMIC_RELAXED);\n'
+        '    __atomic_store_n(&gDisplayWatch.lastRingDone[1],ringDone[1],__ATOMIC_RELAXED);\n'
+        '    __atomic_store_n(&gDisplayWatch.lastGlobalRetired,globalRetired,__ATOMIC_RELAXED);\n'
+        '    __atomic_store_n(&gDisplayWatch.lastValid,1u,__ATOMIC_RELAXED);\n'
+        '    __atomic_fetch_add(&gDisplayWatch.lastSeq,1u,__ATOMIC_RELEASE);\n'
+        '}\n'
+        '\n'
+        'void resetDisplayProgress()\n'
+        '{\n'
+        '    __atomic_fetch_add(&gDisplayWatch.lastSeq,1u,__ATOMIC_ACQ_REL);\n'
+        '    __atomic_store_n(&gDisplayWatch.lastValid,0u,__ATOMIC_RELAXED);\n'
+        '    __atomic_store_n(&gDisplayWatch.lastRingDone[0],0u,__ATOMIC_RELAXED);\n'
+        '    __atomic_store_n(&gDisplayWatch.lastRingDone[1],0u,__ATOMIC_RELAXED);\n'
+        '    __atomic_store_n(&gDisplayWatch.lastGlobalRetired,0u,__ATOMIC_RELAXED);\n'
+        '    __atomic_fetch_add(&gDisplayWatch.lastSeq,1u,__ATOMIC_RELEASE);\n'
+        '}\n'
+        '\n'
+        'void fireDisplayWatchIfClaimed()\n'
+        '{\n'
+        '    uint32_t expected=1u;\n'
+        '    if(!__atomic_compare_exchange_n(&gDisplayWatch.armed,&expected,0u,false,__ATOMIC_ACQ_REL,__ATOMIC_RELAXED))\n'
+        '        return;\n'
+        '    __atomic_fetch_add(&gDisplayWatch.inFlight,1u,__ATOMIC_SEQ_CST);\n'
+        '    void (*cb)(void *)=__atomic_load_n(&gDisplayWatch.cb,__ATOMIC_SEQ_CST);\n'
+        '    void *ctx=__atomic_load_n(&gDisplayWatch.ctx,__ATOMIC_ACQUIRE);\n'
+        '    if(cb)cb(ctx);\n'
+        '    __atomic_fetch_sub(&gDisplayWatch.inFlight,1u,__ATOMIC_RELEASE);\n'
+        '}\n'
+        '}\n'
+        'extern "C" void native_adreno_register_display_wake(void (*cb)(void *ctx),void *ctx)\n'
+        '{\n'
+        '    if(!cb) {\n'
+        '        __atomic_store_n(&gDisplayWatch.armed,0u,__ATOMIC_SEQ_CST);\n'
+        '        __atomic_store_n(&gDisplayWatch.cb,static_cast<void (*)(void *)>(nullptr),__ATOMIC_SEQ_CST);\n'
+        '        while(__atomic_load_n(&gDisplayWatch.inFlight,__ATOMIC_SEQ_CST)!=0u) {}\n'
+        '        __atomic_store_n(&gDisplayWatch.ctx,static_cast<void *>(nullptr),__ATOMIC_RELEASE);\n'
+        '        return;\n'
+        '    }\n'
+        '    __atomic_store_n(&gDisplayWatch.armed,0u,__ATOMIC_RELEASE);\n'
+        '    __atomic_store_n(&gDisplayWatch.ctx,ctx,__ATOMIC_RELEASE);\n'
+        '    __atomic_store_n(&gDisplayWatch.cb,cb,__ATOMIC_RELEASE);\n'
+        '}\n'
+        'extern "C" void native_adreno_disarm_display_watch(void)\n'
+        '{\n'
+        '    __atomic_store_n(&gDisplayWatch.armed,0u,__ATOMIC_RELEASE);\n'
+        '}\n'
+        'extern "C" void native_adreno_arm_display_watch(uint32_t r0Target,uint32_t r1Target,uint32_t globalTarget,bool useSurface)\n'
+        '{\n'
+        '    __atomic_store_n(&gDisplayWatch.armed,0u,__ATOMIC_RELEASE);\n'
+        '    __atomic_fetch_add(&gDisplayWatch.seq,1u,__ATOMIC_ACQ_REL);\n'
+        '    __atomic_store_n(&gDisplayWatch.r0Target,r0Target,__ATOMIC_RELAXED);\n'
+        '    __atomic_store_n(&gDisplayWatch.r1Target,r1Target,__ATOMIC_RELAXED);\n'
+        '    __atomic_store_n(&gDisplayWatch.globalTarget,globalTarget,__ATOMIC_RELAXED);\n'
+        '    __atomic_store_n(&gDisplayWatch.useSurface,useSurface?1u:0u,__ATOMIC_RELAXED);\n'
+        '    __atomic_fetch_add(&gDisplayWatch.seq,1u,__ATOMIC_RELEASE);\n'
+        '    __atomic_store_n(&gDisplayWatch.armed,1u,__ATOMIC_RELEASE);\n'
+        '    __atomic_thread_fence(__ATOMIC_SEQ_CST);\n'
+        '    for(unsigned attempt=0;attempt<4;++attempt) {\n'
+        '        const uint32_t ls1=__atomic_load_n(&gDisplayWatch.lastSeq,__ATOMIC_ACQUIRE);\n'
+        '        if(ls1&1u)continue;\n'
+        '        if(!__atomic_load_n(&gDisplayWatch.lastValid,__ATOMIC_RELAXED))break;\n'
+        '        const uint32_t done[2]={\n'
+        '            __atomic_load_n(&gDisplayWatch.lastRingDone[0],__ATOMIC_RELAXED),\n'
+        '            __atomic_load_n(&gDisplayWatch.lastRingDone[1],__ATOMIC_RELAXED),\n'
+        '        };\n'
+        '        const uint32_t retired=__atomic_load_n(&gDisplayWatch.lastGlobalRetired,__ATOMIC_RELAXED);\n'
+        '        __atomic_thread_fence(__ATOMIC_ACQUIRE);\n'
+        '        if(__atomic_load_n(&gDisplayWatch.lastSeq,__ATOMIC_ACQUIRE)!=ls1)continue;\n'
+        '        if(displayWatchReached(r0Target,r1Target,globalTarget,useSurface,done,retired))\n'
+        '            fireDisplayWatchIfClaimed();\n'
+        '        break;\n'
+        '    }\n'
+        '}\n'
+        'void NativeAdrenoSubmit::checkDisplayWatch(bool forceWake)\n'
+        '{\n'
+        '    if(!__atomic_load_n(&gDisplayWatch.cb,__ATOMIC_ACQUIRE))return;\n'
+        '    uint32_t submitted=0,retired=0,done[2]={0,0};\n'
+        '    const bool known=fenceProgress(&submitted,&retired,done);\n'
+        '    if(known)publishDisplayProgress(done,retired);\n'
+        '    __atomic_thread_fence(__ATOMIC_SEQ_CST);\n'
+        '    if(!__atomic_load_n(&gDisplayWatch.armed,__ATOMIC_ACQUIRE))return;\n'
+        '    if(forceWake) {\n'
+        '        fireDisplayWatchIfClaimed();\n'
+        '        return;\n'
+        '    }\n'
+        '    if(!known)return;\n'
+        '    const uint32_t s1=__atomic_load_n(&gDisplayWatch.seq,__ATOMIC_ACQUIRE);\n'
+        '    if(s1&1u)return;\n'
+        '    const uint32_t r0Target=__atomic_load_n(&gDisplayWatch.r0Target,__ATOMIC_RELAXED);\n'
+        '    const uint32_t r1Target=__atomic_load_n(&gDisplayWatch.r1Target,__ATOMIC_RELAXED);\n'
+        '    const uint32_t globalTarget=__atomic_load_n(&gDisplayWatch.globalTarget,__ATOMIC_RELAXED);\n'
+        '    const bool useSurface=__atomic_load_n(&gDisplayWatch.useSurface,__ATOMIC_RELAXED)!=0u;\n'
+        '    __atomic_thread_fence(__ATOMIC_ACQUIRE);\n'
+        '    if(__atomic_load_n(&gDisplayWatch.seq,__ATOMIC_ACQUIRE)!=s1)return;\n'
+        '    if(displayWatchReached(r0Target,r1Target,globalTarget,useSurface,done,retired))\n'
+        '        fireDisplayWatchIfClaimed();\n'
+        '}\n'
+        'IOReturn NativeAdrenoSubmit::attach(NativeAdrenoVm *vm,NativeAdrenoRing *ring)\n',
+        'submit_cpp display watch impl')
+    text = once(text,
+        '    vm_=vm;ring_=ring;rings_[0]=ring;ring_count_=1;attached_=true;stats_={};table_vm_=vm;\n',
+        '    vm_=vm;ring_=ring;rings_[0]=ring;ring_count_=1;attached_=true;stats_={};table_vm_=vm;\n'
+        '    resetDisplayProgress();\n',
+        'submit_cpp attach resetDisplayProgress')
+    text = once(text,
         '    if(rings){rings[0]=done[0];rings[1]=done[1];}\n'
         '    *submitted=issued;*retired=prefix;return true;\n'
         '}\n',
         '    if(rings){rings[0]=done[0];rings[1]=done[1];}\n'
         '    *submitted=issued;*retired=prefix;return true;\n'
+        '}\n'
+        'bool NativeAdrenoSubmit::surfaceFenceProgress(uint64_t first_pa,uint64_t mid_pa,uint64_t last_pa,NativeAdrenoSurfaceFenceInfo *info)\n'
+        '{\n'
+        '    if(!info)return false;\n'
+        '    *info={};\n'
+        '    if(!fenceProgress(&info->global_submitted,&info->global_retired,info->ring_done))return false;\n'
+        '    publishDisplayProgress(info->ring_done,info->global_retired);\n'
+        '    info->recovery_epoch=recovery_epoch_;\n'
+        '    if(preemption())info->flags|=(1u<<3);\n'
+        '    for(const auto &job:jobs_) {\n'
+        '        if(!job.active || job.ring>=2)continue;\n'
+        '        if((int32_t)(job.fence-info->ring_done[job.ring])<=0)continue;\n'
+        '        bool match=false;\n'
+        '        if(!job.writes_complete || !first_pa) {\n'
+        '            match=true;\n'
+        '            info->flags|=(1u<<0);\n'
+        '        } else {\n'
+        '            for(uint8_t k=0;k<job.write_count;++k) {\n'
+        '                const NativeAdrenoWriteTarget &w=job.writes[k];\n'
+        '                if(w.first_pa==first_pa || (mid_pa && w.mid_pa==mid_pa) || (last_pa && w.last_pa==last_pa)) {\n'
+        '                    match=true;\n'
+        '                    break;\n'
+        '                }\n'
+        '            }\n'
+        '        }\n'
+        '        if(match) {\n'
+        '            info->flags|=(job.ring==0?(1u<<1):(1u<<2));\n'
+        '            uint32_t &t=info->surf_target[job.ring];\n'
+        '            if(!t || (int32_t)(job.fence-t)>0)t=job.fence;\n'
+        '        }\n'
+        '    }\n'
+        '    return true;\n'
         '}\n'
         'bool NativeAdrenoSubmit::softwareFenceStatus(uint32_t *submitted,uint32_t *global_retired,uint32_t ring_retired[2]) const\n'
         '{\n'
@@ -555,6 +760,7 @@ def submit_cpp(text):
     text = once(text,
         '    attached_=false;vm_=nullptr;ring_=nullptr;return kIOReturnSuccess;\n',
         '    resetSurfaceGenTable();global_imports_.release();\n'
+        '    resetDisplayProgress();\n'
         '    memset(&pending_manifest_,0,sizeof(pending_manifest_));pending_stats_slot_=4;\n'
         '    attached_=false;vm_=nullptr;ring_=nullptr;return kIOReturnSuccess;\n',
         'submit_cpp detach cleanup')
@@ -580,12 +786,37 @@ def submit_cpp(text):
         '    recordSurfaceWrites(job->writes,job->write_count,job->writes_complete);\n',
         'submit_cpp commit manifest and writes')
     text = once(text,
+        '    IOReturn status=release(*job);\n'
+        '    if(status)return status;\n'
+        '    ++stats_.completed;\n'
+        '    return kIOReturnSuccess;\n',
+        '    IOReturn status=release(*job);\n'
+        '    if(status)return status;\n'
+        '    ++stats_.completed;\n'
+        '    checkDisplayWatch(false);\n'
+        '    return kIOReturnSuccess;\n',
+        'submit_cpp wait checkDisplayWatch')
+    text = once(text,
+        '    /* A ring that went idle leaves the CP to the other ring\'s queued work (driveSwitch decides by priority). */\n'
+        '    driveSwitch(nullptr);\n'
+        '    return kIOReturnSuccess;\n',
+        '    /* A ring that went idle leaves the CP to the other ring\'s queued work (driveSwitch decides by priority). */\n'
+        '    driveSwitch(nullptr);\n'
+        '    checkDisplayWatch(false);\n'
+        '    return kIOReturnSuccess;\n',
+        'submit_cpp retireCompleted checkDisplayWatch')
+    text = once(text,
         '    ++stats_.restarts;\n'
         '    return kIOReturnSuccess;\n',
         '    ++stats_.restarts;\n'
         '    ++recovery_epoch_;bumpSurfaceGenOverflow();\n'
+        '    checkDisplayWatch(true);\n'
         '    return kIOReturnSuccess;\n',
         'submit_cpp recover epoch')
+    text = once(text,
+        '    if(!preempt_dead_) {gpuTraceEvent(GpuTraceRecovery,0,1,reason,preempt_.loaded(),fence_issued_);preempt_dead_=true;dead_reason_=reason;}\n',
+        '    if(!preempt_dead_) {gpuTraceEvent(GpuTraceRecovery,0,1,reason,preempt_.loaded(),fence_issued_);preempt_dead_=true;dead_reason_=reason;++recovery_epoch_;checkDisplayWatch(true);}\n',
+        'submit_cpp markPreemptDead epoch and watch')
     return text
 
 
@@ -878,6 +1109,30 @@ def publish_cpp(text):
         '    publishSharedStatus();\n'
         '    IOLockUnlock(g.lock);\n',
         'publish_cpp preemptIrq publishSharedStatus')
+    text = once(text,
+        'extern "C" bool native_adreno_fences(uint32_t *submitted,uint32_t *retired)\n'
+        '{\n'
+        '    return native_adreno_fences_detail(submitted,retired,nullptr);\n'
+        '}\n',
+        'extern "C" bool native_adreno_fences(uint32_t *submitted,uint32_t *retired)\n'
+        '{\n'
+        '    return native_adreno_fences_detail(submitted,retired,nullptr);\n'
+        '}\n'
+        '/* OPT-E1: non-blocking per-surface producer fence query for GopFramebuffer direct scanout. */\n'
+        'extern "C" bool native_adreno_surface_fence(uint64_t first_pa,uint64_t mid_pa,uint64_t last_pa,NativeAdrenoSurfaceFenceInfo *info)\n'
+        '{\n'
+        '    if(info)*info={};\n'
+        '    if(!g.published || !g.submit || !info)return false;\n'
+        '    if(!IOLockTryLock(g.lock)) {\n'
+        '        info->detail_state=1;\n'
+        '        return false;\n'
+        '    }\n'
+        '    const bool known=g.submit->surfaceFenceProgress(first_pa,mid_pa,last_pa,info);\n'
+        '    info->detail_state=known?2u:3u;\n'
+        '    IOLockUnlock(g.lock);\n'
+        '    return known;\n'
+        '}\n',
+        'publish_cpp native_adreno_surface_fence')
     text = once(text,
         '    service->setName("NativeAdrenoGpu");\n'
         '    service->registerService();\n',
