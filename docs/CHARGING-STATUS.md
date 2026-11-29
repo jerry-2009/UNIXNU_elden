@@ -1,4 +1,16 @@
-# 充电当前状态 · 2026-11-23
+# 充电当前状态 · 2026-11-29
+
+## Stage 2 最新实机诊断与修复（2026-11-29，基于 Wi-Fi r98 基线）
+
+在 `HA2A1PT2` 物理双口均接入（长边 PC USB 2.0 SDP + 短边支持 PPS 3.3–11V/5A 的 PD 适配器）条件下，通过 WSL `Ubuntu-22.04` 增量流水线（CiscoMac 离线）完成两轮严格静态审计与真机闭环验证（[实机实录](evidence/charge-pd-high-icl-hardware-20261129.json)）：
+
+- **修复 PPS APDO 识别缺口**：首轮 `pd-r1`（镜像 `840bdd48...`，session `4b2ea750227788bf`，审计 `2bf7c1c4...`）实测发现当前短边 PD 适配器经热脉冲后协商为 **PPS APDO `type=3`（9000 mV / 5000 mA = 45 W，`wlsV=9.032 V`）**，但既有 `PmicClient.cpp` 仅接受固定档 PDO（`type==0`），导致 `PdBootstrap` 超时（`phase=7 error=2`）。`pd-r2`（镜像 `8cb4e93b...`，session `a809b41f7e05bb55`，审计 `324dfc97...`，`1738713600/0/3`）在 `drivers/EldenPmicGlink/PdHighIclSource.py` 中放开 `type==0 || type==3` 后，`PdBootstrap` 首次在 PPS 9V/5A 适配器上完整通过 **`phase=1→6 error=0 pulse=4 high=1 restored=1`**。
+- **实机锁定 9V 双口 500 mA 限幅根因**：`pd-r2` 在 `phase=6` 后由 `PdHighIcl` 发出 `SET 0x33 prop=5 val=1500000`（1.5 A）并获原厂 ADSP 成功应答（`ret=0`）。同期 `ELDEN_VOTE_INPUT` 实测证实共享最小投票器 `iusb0_tot` 同时存在 **`client=USB_ICL value=1500`**（主机 `SET prop=5`）与 **`client=i_sdp value=500`**（ADSP 内部 SDP 投票者），最终由 **`i_sdp=500`** 胜出（`mask=0x18`）。因此短边 9V 轨输入被原厂固件硬限在 **`8.936–8.965 V × 0.494–0.506 A ≈ 4.42–4.53 W`**；正常 GUI 亮度（`ebl=6`，98% SOC）下电池净电流由交接后的 `−140..−30 mA`（cycle 31–35）收敛至 **`0 mA`（cycle 40–49 零放电平衡）**，但仍未突破原厂 `i_sdp=500` 以实现持续正净充电（按安全红线未覆盖 votable 或强写 FET/OTG）。
+- **四阶段充电策略实机通过**：同一 `pd-r2` 窗口执行 `--charge-sequence bypass,80,40-60,stock`，四个模式均按序生效（`generation 1→4`，`charge_errors=[]`），`bypass` 期间 `charging_enable=0` 回读一致，结束后恢复 `stock` 并安全回程 `fastboot`。
+- **Wi-Fi 共存实测边界（未通过，保持诚实记录）**：`pd-r1` 完成二轮扫描（32 BSS）并关联至 `stage=714 EAPOL=3/1` 但未完成 `keys=2`/DHCP；`pd-r2`（未冷启 Android 的连续 fastboot→EDL 重启）停在 `state=628`（`scan=1 completed=1 htt=6`），未获得 `192.168.68.50`。后续需排查 `epd=2` 热脉冲/启动参数与 `r98` Wi-Fi 冷启时序的交互。
+- **Stock 恢复核验**：已全量回读恢复 Stock `boot_signed.img`（`8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890`），`HA2A1PT2` 回到 Stock Android（`boot_completed=1`、`green`、电量 98% / 4394 mV / 29.1°C）。
+
+以下保留 2026-11-23 及此前历史记录：
 
 合并候选 `f6352810` 已签名并通过独立审查。该镜像在 v144 的 PD 内核上重编 PMIC
 客户端和充电策略，复用 v145 实测使用的背光对象，菜单走正常 GUI 亮度。PD 启动交接期间

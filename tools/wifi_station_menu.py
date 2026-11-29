@@ -4,7 +4,7 @@ import tomllib
 from battery_boot import arguments
 
 
-def with_bluetooth(template, qualification):
+def with_bluetooth(template, qualification, *, pd_charge=False):
     if not qualification or not all(qualification.get(key) is True for key in (
         'station_trial', 'wifi_battery_runtime_trial', 'sideband_pins_trial',
     )):
@@ -18,18 +18,31 @@ def with_bluetooth(template, qualification):
     if 'elden-wcn-power' in old:
         raise ValueError('Unexpected existing Bluetooth mode')
 
-    # epd defaults to 0. The PDO observer is optional while PD handoff is off.
-    # Keep UCSI, battery admission, USB logging and recovery enabled.
-    omit = {'epd', 'elden-ucsi-pdos'}
-    tokens = [token for token in args.split() if token.partition('=')[0] not in omit]
-    new_args = ' '.join([*tokens, 'elden-wcn-power=4'])
-    expected = {key: value for key, value in old.items() if key not in omit}
-    if arguments(new_args) != dict(expected, **{'elden-wcn-power': '4'}):
-        raise ValueError('Unrelated station boot arguments changed')
+    if pd_charge:
+        # Keep elden-ucsi-pdos and switch epd=0 -> epd=2; ewt=1 already selects
+        # shared WCN power mode 4, keeping the boot-args buffer within 1023 bytes.
+        tokens = ['epd=2' if token == 'epd=0' else token for token in args.split()]
+        new_args = ' '.join(tokens)
+        expected = dict(old, epd='2')
+        if arguments(new_args) != expected:
+            raise ValueError('Unrelated station boot arguments changed')
+    else:
+        # epd defaults to 0. The PDO observer is optional while PD handoff is off.
+        # Keep UCSI, battery admission, USB logging and recovery enabled.
+        omit = {'epd', 'elden-ucsi-pdos'}
+        tokens = [token for token in args.split() if token.partition('=')[0] not in omit]
+        new_args = ' '.join([*tokens, 'elden-wcn-power=4'])
+        expected = {key: value for key, value in old.items() if key not in omit}
+        if arguments(new_args) != dict(expected, **{'elden-wcn-power': '4'}):
+            raise ValueError('Unrelated station boot arguments changed')
     if len(new_args.replace('@SESSION@', '0' * 16).encode()) > 1023:
         raise ValueError('Coexistence entry exceeds the XNU boot argument buffer')
 
-    title = 'Wi-Fi SM8750 WPA2 + Bluetooth and data + USB - TEST'
+    title = (
+        'Wi-Fi SM8750 WPA2 + PD 9V Charge + USB - TEST'
+        if pd_charge
+        else 'Wi-Fi SM8750 WPA2 + Bluetooth and data + USB - TEST'
+    )
     old_args_line = f'args = "{args}"'
     old_title_line = f'title = "{primary["title"]}"'
     if template.count(old_args_line) != 1 or template.count(old_title_line) != 1:
