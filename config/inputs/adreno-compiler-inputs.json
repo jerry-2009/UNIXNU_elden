@@ -71,7 +71,9 @@
     "patches/mesa/turnip-darwin-bo-finish-clears-under-lock.patch",
     "patches/mesa/freedreno-a830-chip-id-variants.patch",
     "patches/mesa/ir3-bindless-ubo-const-gating.patch",
-    "patches/mesa/ir3-array-to-ssa-phi-chains.patch"
+    "patches/mesa/ir3-array-to-ssa-phi-chains.patch",
+    "patches/mesa/tu-a8xx-lrz-reset-cntl-after-flush.patch",
+    "patches/mesa/mesa-darwin-os-misc-sysctl.patch"
   ],
   "integer_fma_reference": {
     "repository": "https://github.com/ucb-bar/berkeley-softfloat-3",

@@ -73,8 +73,8 @@
     },
     "scripts/data/adreno-compiler-inputs.json": {
       "worktree_file": "config/inputs/adreno-compiler-inputs.json",
-      "sha256": "4c0898149b313be0c2ba0c110800677d942546e17c04855882bb6a36446b2db3",
-      "note": "opt-007: upstream 8542980 pin set + 3 ArmadaOS A830/IR3 patches appended (0002/0003/0015 folded; 0001 excluded)"
+      "sha256": "bbb36d8f37fcd15dbdfe1799e26620e3631c56e15745b14bb42a5770eb42d107",
+      "note": "opt-007 + M0.2-Fix: upstream 8542980 pin set + 3 ArmadaOS A830/IR3 patches + A8xx LRZ CNTL reset + Darwin os_misc sysctl OOM fix"
     },
     "patches/mesa/freedreno-a830-chip-id-variants.patch": {
       "worktree_file": "config/inputs/mesa-patches/freedreno-a830-chip-id-variants.patch",
@@ -93,6 +93,18 @@
       "sha256": "8652eba5cb2cda0c0b5a16c217c801aa1a97c38e93ff0a8649cb526b0bdbc98f",
       "additive": true,
       "note": "opt-007 ArmadaOS fold: lookup_value follows trivial PHI chains with self-cycle guard; verbatim ArmadaOS 0015"
+    },
+    "patches/mesa/tu-a8xx-lrz-reset-cntl-after-flush.patch": {
+      "worktree_file": "config/inputs/mesa-patches/tu-a8xx-lrz-reset-cntl-after-flush.patch",
+      "sha256": "f2504dd0a353f744a5d925ff4d4e08f2131ea8d87c5757c0ecb15a335aa0d3b4",
+      "additive": true,
+      "note": "M0.2-Fix A830 guardrail: reset GRAS_LRZ_CNTL after FD_LRZ_FLUSH in tu_lrz_tiling_end (Banners-Turnip 0001 ported to Mesa 85fda3b36405)"
+    },
+    "patches/mesa/mesa-darwin-os-misc-sysctl.patch": {
+      "worktree_file": "config/inputs/mesa-patches/mesa-darwin-os-misc-sysctl.patch",
+      "sha256": "881ed8fa5a42ebf87ee1be3283042f6c8236ab73c2b02e1f8d57245d92007e6d",
+      "additive": true,
+      "note": "M0.2-Fix Darwin stability: UniXNU@0251c95b02 os_misc sysctl + tu_knl_darwin heap.size safety net (fixes WebKit.GPU OOM)"
     }
   },
   "compatibility_reason": "metal 450a406 merges AdrenoMetal-official 4a04695 with the A830 fork adaptation layer; tooling and bridge builder both b6ac063 supply the cda5fd8f chain (0058 rollup) and Cargo manifest inputs. Raw Git blob export bypasses Windows archive/autocrlf conversion. opt-006: tooling upgraded to UniXNU-official 8542980, metal to the cc0a4e8 merge 32dc141; translator 779eb522 pin native via config/inputs worktree overrides.",
