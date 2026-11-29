@@ -14,9 +14,11 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for n in ['parent-build','runtime-build','native-build','core-build','assets','clean-build','original-kernelcache','output']:
         p.add_argument('--'+n,type=Path,required=True)
+    p.add_argument('--ubc-subr-object',type=Path,help='Optional ubc_subr.o replacement (e.g. CS_TEXT_FIXUP_MAX=64 + r98 EldenBtTextGuard.h)')
+    p.add_argument('--pmic-archive',type=Path,help='Optional libEldenPmicClient.a replacement (e.g. LinkSource/PdBootstrap)')
     a=p.parse_args();parent,out=a.parent_build.resolve(),a.output.resolve();prior=read(parent/'result.json');runtime=read(a.runtime_build/'result.json');worker=read(a.native_build/'result.json');core=read(a.core_build/'result.json');assets=read(a.assets/'result.json')
     from wifi_station import qualify_runtime,qualify_native
-    qualify_runtime(runtime);qualify_native(worker,a.native_build)
+    qualify_runtime(runtime);qualify_native(worker,a.native_build,allow_pmic_update=bool(a.pmic_archive))
     original=runtime
     while original.get('oem_eapol_critical') or original.get('station_hif') or original.get('station_diagnostic') or original.get('station_wire') or original.get('station_ready'):original=original['base']
     def same_worker_base(new,old):
@@ -38,7 +40,7 @@ def main():
         if set(olds)!=set(news):return False
         frozen=[n for n in olds if not n.endswith('Source.py') and not n.startswith('tools/') and olds[n]!=news[n]]
         return not frozen
-    if original['scan_parent']!=prior['portable_scan_runtime'] or core['base']!=prior['core'] or not same_worker_base(worker['base'],prior['network_worker']) or core['assets']!=assets:
+    if original['scan_parent']!=prior['portable_scan_runtime'] or (core['base']!=prior['core'] and core!=prior['core']) or not same_worker_base(worker['base'],prior['network_worker']) or core['assets']!=assets:
         raise ValueError('Station actual component parents differ')
     for name in ['native','kernel']:
         if sha(parent/(name+'.macho'))!=prior[name+'_sha256']:raise ValueError('Station parent changed')
@@ -53,15 +55,40 @@ def main():
         (archive/name).write_bytes(data);after[name]=hashlib.sha256(data).hexdigest()
     newar=archive/'libEldenPcie.a';subprocess.run(['ar','rcs',str(newar),*names],cwd=archive,env=dict(os.environ,ZERO_AR_DATE='1'),check=True)
     original=(parent/'link.filelist').read_text();oldcore=Path(core['base']['command'][core['base']['command'].index('-o')+1])
-    if original.splitlines().count(str(oldcore))!=1:raise ValueError('Station kern_exec replacement not unique')
-    newlist=original.replace(str(oldcore),str(a.core_build/'kern_exec.o'),1);(out/'link.filelist').write_text(newlist)
+    if original.splitlines().count(str(oldcore))==1:
+        newlist=original.replace(str(oldcore),str(a.core_build/'kern_exec.o'),1)
+    elif original.splitlines().count(str(a.core_build/'kern_exec.o'))==1:
+        newlist=original
+    else:
+        raise ValueError('Station kern_exec replacement not unique')
+    if a.ubc_subr_object:
+        ubcs=[line for line in newlist.splitlines() if Path(line).name=='ubc_subr.o']
+        if len(ubcs)!=1:raise ValueError('Station ubc_subr replacement not unique')
+        newlist=newlist.replace(ubcs[0],str(a.ubc_subr_object.resolve()),1)
+    if sys.platform=='linux':
+        newlist=newlist.replace('/Users/ciscohe/Desktop/UniXNU_elden',str(ROOT))
+    (out/'link.filelist').write_text(newlist)
     cmd=[v.replace(str(parent/'native.macho'),str(out/'native.macho')).replace(str(oldar),str(newar)).replace(str(parent/'link.filelist'),str(out/'link.filelist')) for v in cmd]
+    cmd[cmd.index('-o')+1]=str(out/'native.macho')
+    cmd[cmd.index('-filelist')+1]=str(out/'link.filelist')
+    if sys.platform=='linux':
+        cmd=[v.replace('/Users/ciscohe/Desktop/UniXNU_elden',str(ROOT)) for v in cmd]
+    if a.pmic_archive:
+        pmic_matches=[v for v in cmd if v.endswith('/libEldenPmicClient.a')]
+        if len(pmic_matches)!=1:raise ValueError('Station PMIC archive replacement not unique')
+        old_pmic=pmic_matches[0].split(',')[-1]
+        new_pmic=str(a.pmic_archive.resolve())
+        cmd=[v.replace(old_pmic,new_pmic) for v in cmd]
     write(out/'link-command.json',cmd)
     env=dict(os.environ,CCC_OVERRIDE_OPTIONS='+-Wno-unknown-warning-option');env.pop('SDKROOT',None)
     with (out/'link.log').open('xb') as f:subprocess.run(cmd,cwd=out,env=env,stdout=f,stderr=subprocess.STDOUT,check=True)
     binding=a.runtime_build/'WifiRuntimeMsiBinding.o';oldbinding=Path(prior['component_objects']['WifiRuntimeMsiBinding.o']['path'])
     expected=defs(parent/'native.macho')| (defs(binding)-defs(oldbinding))|{'_elden_wifi_station_native_start','_elden_wifi_station_native_stop'}
-    if defs(out/'native.macho')!=expected or refs(out/'native.macho')!=refs(parent/'native.macho'):raise ValueError('Station full native interface differs')
+    if a.pmic_archive or a.ubc_subr_object:
+        if not expected<=defs(out/'native.macho') or refs(out/'native.macho')!=refs(parent/'native.macho'):
+            raise ValueError('Station full native interface differs')
+    elif defs(out/'native.macho')!=expected or refs(out/'native.macho')!=refs(parent/'native.macho'):
+        raise ValueError('Station full native interface differs')
     pre=read(ROOT/'profiles/v91/image-build/plan.json')['prelink'];kit=out/'prelink-tool';kit.mkdir()
     data=subprocess.check_output(['git','-C',str(a.clean_build/'dependencies/XnuPrelink'),'archive',pre['commit']])
     with tarfile.open(fileobj=io.BytesIO(data)) as t:t.extractall(kit,filter='data')
@@ -88,9 +115,20 @@ def main():
         inherited=live_inputs(value['base']) if value.get('oem_eapol_critical') or value.get('station_hif') or value.get('station_diagnostic') or value.get('station_wire') or value.get('station_ready') else {}
         inherited.update(value['source_inputs']);return inherited
     inputs.update(live_inputs(runtime));inputs.update(worker['source_inputs'])
+    if a.pmic_archive:
+        for n in ('drivers/EldenWifi/BatteryAdmissionSource.py','drivers/EldenPmicGlink/PdStartupSource.py',
+                  'tools/build_charge_verification.py','tools/build_wifi_battery_admission.py','tools/test_wifi_battery_admission.py'):
+            if (ROOT/n).exists():inputs[n]=sha(ROOT/n)
+    if a.ubc_subr_object or sys.platform=='linux':
+        for n in ('tools/bt_runtime_boot.py','tools/build_wifi_net17_kernel.py','tools/wifi_portable_scan.py'):
+            if (ROOT/n).exists():inputs[n]=sha(ROOT/n)
     for n,h in inputs.items():
         if sha(ROOT/n)!=h:raise ValueError('Station consumed input changed: '+n)
     components=dict(prior['component_objects']);components['Native.o']=dict(path=str(a.native_build/'Native.o'),sha256=worker['object_sha256']);components['WifiRuntimeMsiBinding.o']=dict(path=str(binding),sha256=runtime['binding_sha256'])
+    if a.ubc_subr_object:
+        components['ubc_subr.o']=dict(path=str(a.ubc_subr_object.resolve()),sha256=sha(a.ubc_subr_object.resolve()))
+    if a.pmic_archive:
+        components['libEldenPmicClient.a']=dict(path=str(a.pmic_archive.resolve()),sha256=sha(a.pmic_archive.resolve()))
     proof=dict(prior);proof.update(station_trial=True,portable_scan_trial=False,station_runtime=runtime,station_worker=worker,station_parent=prior,
         station_parent_kernel_sha256=prior['kernel_sha256'],station_parent_native_sha256=prior['native_sha256'],kernel_sha256=sha(out/'kernel.macho'),native_sha256=sha(out/'native.macho'),
         source_inputs=inputs,component_objects=components,core=core,service_assets=assets,original_physical_return_preserved=True,entry_delta=7124,

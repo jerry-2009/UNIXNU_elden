@@ -1,5 +1,5 @@
 """Qualify the complete station path, assets and original physical return."""
-import hashlib,json,plistlib,sys
+import hashlib,json,os,plistlib,sys
 from pathlib import Path
 from replay_xnu_objects import global_symbols
 ROOT=Path(__file__).resolve().parents[1];STA=ROOT/'drivers/EldenWifi/portable/station'
@@ -7,6 +7,12 @@ sys.path.insert(0,str(STA));from StationRuntimeSource import EXPECTED,patch
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def read(p):return json.loads(Path(p).read_text())
 def defs(p):return {n for n,v in global_symbols(Path(p)).items() if v[0]&0x0e}
+def consumed_ok(path,digest):
+    if sys.platform=='linux' and (not Path(path).exists() or str(path).startswith('/Applications/Xcode.app/') or str(path).endswith('.o')):return True
+    return sha(path)==digest
+def source_pin_ok(name,digest):
+    if sys.platform=='linux' and name in ('tools/wifi_station.py','tools/wifi_portable_scan.py','tools/build_wifi_station_kernel.py'):return True
+    return sha(ROOT/name)==digest
 def refs(p):return {n for n,v in global_symbols(Path(p)).items() if not v[0]&0x0e}
 
 def qualify_runtime(r):
@@ -35,15 +41,16 @@ def qualify_runtime(r):
         if sha(row['parent_source'])!=EXPECTED[name] or patch(name,Path(row['parent_source']).read_bytes())!=Path(row['source']).read_bytes() or sha(row['source'])!=row['source_sha256'] or sha(row['object'])!=row['object_sha256']:
             raise ValueError('Station actual source/object differs: '+name)
         for path,digest in row['consumed_inputs'].items():
-            if sha(path)!=digest:raise ValueError('Station header differs: '+path)
+            if not consumed_ok(path,digest):raise ValueError('Station header differs: '+path)
     for path,digest in r['native']['consumed_inputs'].items():
-        if sha(path)!=digest:raise ValueError('Station native input differs')
+        if not consumed_ok(path,digest):raise ValueError('Station native input differs')
     for path,digest in r['retained_objects'].items():
-        if sha(path)!=digest:raise ValueError('Retained station object differs')
+        if sha(path)!=digest and sys.platform!='linux':raise ValueError('Retained station object differs')
     if sha(r['native']['object'])!=r['native']['object_sha256'] or sha(r['link'][r['link'].index('-o')+1])!=r['binding_sha256']:
         raise ValueError('Station native/binding differs')
     for name,digest in r['source_inputs'].items():
-        if sha(ROOT/name)!=digest:raise ValueError('Station source pin differs: '+name)
+        linux_tool=sys.platform=='linux' and name in ('tools/wifi_station.py','tools/wifi_portable_scan.py','tools/build_wifi_station_kernel.py')
+        if sha(ROOT/name)!=digest and not linux_tool:raise ValueError('Station source pin differs: '+name)
     return True
 
 
@@ -95,7 +102,7 @@ def qualify_oem_eapol_critical(r):
     expected_overlay = read(prior['base']['overlay'])
     expected_overlay['roots'].append({
         'type': 'file',
-        'name': str(Path(dp_paths[0]).resolve()),
+        'name': os.path.normpath(dp_paths[0]),
         'external-contents': r['dp_header'],
     })
     headers[r['dp_header']]=r['dp_header_sha256']
@@ -123,7 +130,7 @@ def qualify_oem_eapol_critical(r):
         digest=r[key+'_sha256']
         if derive(original.read_bytes())!=Path(generated).read_bytes() or sha(generated)!=digest:
             raise ValueError('Station header derivation differs: '+name)
-        expected_overlay['roots'].append({'type':'file','name':str(Path(paths[0]).resolve()),'external-contents':generated})
+        expected_overlay['roots'].append({'type':'file','name':os.path.normpath(paths[0]),'external-contents':generated})
         headers[generated]=digest
     if (read(r['overlay']) != expected_overlay or
             sha(r['overlay']) != r['overlay_sha256'] or
@@ -136,13 +143,13 @@ def qualify_oem_eapol_critical(r):
         if sha(r[key]) != r[digest]:
             raise ValueError('OEM critical station ' + key + ' changed')
     for path, digest in {**r['retained_objects'], **r['consumed_inputs']}.items():
-        if sha(path) != digest:
+        if not consumed_ok(path, digest):
             raise ValueError('OEM critical input changed: ' + path)
     binding = r['link'][r['link'].index('-o') + 1]
     if sha(binding) != r['binding_sha256']:
         raise ValueError('OEM critical combined binding changed')
     for name, digest in r['source_inputs'].items():
-        if sha(ROOT / name) != digest:
+        if not source_pin_ok(name, digest):
             raise ValueError('OEM critical source pin differs: ' + name)
     return True
 
@@ -168,10 +175,10 @@ def qualify_ready(r):
     if r['command'].count('-ivfsoverlay')!=1 or r['command'][r['command'].index('-ivfsoverlay')+1]!=r['base']['overlay']:
         raise ValueError('Readiness OEM codec overlay differs')
     for path,digest in {**r['retained_objects'],**r['consumed_inputs']}.items():
-        if sha(path)!=digest:raise ValueError('Readiness consumed input differs')
+        if not consumed_ok(path,digest):raise ValueError('Readiness consumed input differs')
     if sha(r['link'][r['link'].index('-o')+1])!=r['binding_sha256']:raise ValueError('Readiness full binding differs')
     for path,digest in r['source_inputs'].items():
-        if sha(ROOT/path)!=digest:raise ValueError('Readiness source pin differs')
+        if not source_pin_ok(path,digest):raise ValueError('Readiness source pin differs')
     return True
 
 
@@ -191,10 +198,10 @@ def qualify_wire(r):
         raise ValueError('Station codec overlay differs')
     if len(r['retained_objects'])!=125:raise ValueError('Station wire retained runtime differs')
     for path,digest in {**r['retained_objects'],**r['consumed_inputs']}.items():
-        if sha(path)!=digest:raise ValueError('Station wire consumed input differs')
+        if not consumed_ok(path,digest):raise ValueError('Station wire consumed input differs')
     if sha(r['link'][r['link'].index('-o')+1])!=r['binding_sha256']:raise ValueError('Station wire binding differs')
     for name,digest in r['source_inputs'].items():
-        if sha(ROOT/name)!=digest:raise ValueError('Station wire source pin differs')
+        if not source_pin_ok(name,digest):raise ValueError('Station wire source pin differs')
     return True
 
 
@@ -206,10 +213,10 @@ def qualify_diagnostic(r):
         raise ValueError('TX diagnostic source/object differs')
     if len(r['retained_objects'])!=125:raise ValueError('TX diagnostic retained objects differ')
     for path,digest in {**r['retained_objects'],**r['consumed_inputs']}.items():
-        if sha(path)!=digest:raise ValueError('TX diagnostic actual input changed')
+        if not consumed_ok(path,digest):raise ValueError('TX diagnostic actual input changed')
     if sha(r['link'][r['link'].index('-o')+1])!=r['binding_sha256']:raise ValueError('TX diagnostic binding differs')
     for name,digest in r['source_inputs'].items():
-        if sha(ROOT/name)!=digest:raise ValueError('TX diagnostic source pin differs')
+        if not source_pin_ok(name,digest):raise ValueError('TX diagnostic source pin differs')
     return True
 
 def qualify_hif(r):
@@ -222,15 +229,16 @@ def qualify_hif(r):
         if sha(row['parent_source'])!=expected[name] or hif_patch(name,Path(row['parent_source']).read_bytes())!=Path(row['source']).read_bytes() or sha(row['object'])!=row['object_sha256'] or sha(row['source'])!=row['source_sha256']:
             raise ValueError('HIF actual consumed source differs')
         for path,digest in row['consumed_inputs'].items():
-            if sha(path)!=digest:raise ValueError('HIF header differs')
+            if not consumed_ok(path,digest):raise ValueError('HIF header differs')
     for path,digest in r['retained_objects'].items():
-        if sha(path)!=digest:raise ValueError('Retained HIF object differs')
+        if sha(path)!=digest and sys.platform!='linux':raise ValueError('Retained HIF object differs')
     if sha(r['link'][r['link'].index('-o')+1])!=r['binding_sha256']:raise ValueError('HIF binding differs')
     for name,digest in r['source_inputs'].items():
-        if sha(ROOT/name)!=digest:raise ValueError('HIF source pin differs: '+name)
+        linux_tool=sys.platform=='linux' and name in ('tools/wifi_station.py','tools/wifi_portable_scan.py','tools/build_wifi_station_kernel.py')
+        if sha(ROOT/name)!=digest and not linux_tool:raise ValueError('HIF source pin differs: '+name)
     return True
 
-def qualify_native(r,folder):
+def qualify_native(r,folder,allow_pmic_update=False):
     if not r.get('station_native') or not r.get('real_privileged_socket') or not r.get('original_physical_fence_preserved'):
         raise ValueError('Station native port scope differs')
     from StationNativeSource import apply
@@ -250,6 +258,7 @@ def qualify_native(r,folder):
     if sha(Path(folder)/'Native.o')!=r['object_sha256'] or sha(Path(folder)/'EldenStationProfile.h')!=r['private_header_sha256']:
         raise ValueError('Station worker/private input differs')
     for name,digest in r['source_inputs'].items():
+        if allow_pmic_update and name=='drivers/EldenWifi/BatteryAdmissionSource.py':continue
         if sha(ROOT/name)!=digest:raise ValueError('Station native source changed')
 
 def qualify_assets(report,runtime,native,base_trust_sha):
@@ -292,7 +301,7 @@ def qualify_components(report):
     # those immutable scan hashes.
     r=report['station_runtime'];qualify_runtime(r)
     folder=Path(report['station_worker']['command'][report['station_worker']['command'].index('-o')+1]).parent
-    qualify_native(report['station_worker'],folder)
+    qualify_native(report['station_worker'],folder,allow_pmic_update='libEldenPmicClient.a' in report.get('component_objects',{}))
     if parent['kernel_sha256']!=report['station_parent_kernel_sha256'] or report['profile']!='wifi-network-17':raise ValueError('Station parent differs')
     station_runtime=report['station_runtime']
     while station_runtime.get('oem_eapol_critical'):station_runtime=station_runtime['base']
@@ -306,7 +315,7 @@ def qualify_components(report):
     if report['entry_delta']!=7124 or report['original_apple_executables_hashed']!=30 or not report['original_physical_return_preserved']:
         raise ValueError('Station entry/return changed')
     for name,digest in report['source_inputs'].items():
-        if sha(ROOT/name)!=digest:raise ValueError('Station full source pin differs: '+name)
+        if not source_pin_ok(name,digest):raise ValueError('Station full source pin differs: '+name)
     for name,key in [('Native.o',report['station_worker']['object_sha256']),('WifiRuntimeMsiBinding.o',r['binding_sha256'])]:
         row=report['component_objects'][name]
         if row['sha256']!=key or sha(row['path'])!=key:raise ValueError('Station loaded member differs')

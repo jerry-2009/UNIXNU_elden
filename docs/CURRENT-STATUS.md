@@ -1,5 +1,7 @@
 # Elden 当前状态 · 2026-11-29
 
+> **构建环境提示**：`CiscoMac` 当前离线，全部内核/驱动构建均在本机 WSL `Ubuntu-22.04` 中执行，命令模板、基线与避坑要点见 [WSL 编译现状与手册](WSL-BUILD-STATUS.md)（GPU 分支仍须等 Stage 6 全部通过后再按 [GPU-MERGE.md](GPU-MERGE.md) 合入）。
+
 ## 已固化基线：Wi-Fi r98（Stage 1 完成）
 
 Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、受控端口开放、DHCP DORA 及 `en0` L3 双向收发，固化为后续所有阶段的唯一主线联网基线：[r98 实机实录](evidence/wifi-station-r98-hardware-20261129.json)。
@@ -21,7 +23,7 @@ Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、
 | CPU／RAM | 八核实际 online/work/timers/ipis=ff；诊断 RAM 6GiB、GUI 8GiB 有独立实录 | 全 16GB 安全地址压力验证；不要强制全核满载 |
 | UFS／Data | 多槽 IRQ/DMA 与自动空闲唤醒已有实机；2GiB sparse Data 独立 GUI 路径通过 | 诊断仍用旧 RAM Data；持久 Data、完整应用容量与压力（Stage 3） |
 | USB／回程 | 内核 CDC 日志、会话绑定 RPC、panic 定时 SDAM 返回 fastboot，完整 stock 恢复 | 断线／异常供电长期恢复 |
-| 蓝牙 | v138 实机有 349 条完整扩展广播交给系统 HCI socket；共享 WCN 候选尚待合并 r98 station | 基于 r98 基线实测 Settings 列表、配对、双向数据、睡眠与 WLAN 共存（Stage 4） |
+| 蓝牙（Stage 4 推进） | `bt-r2`/`bt-r3`（`ac5625ef...`，`1738713600/0/3`）在共享 WCN（`r98` station + `elden-wcn-power=4`）实测通过 BLE 扩展扫描（`bt-r2 ext=226`、`bt-r3 ext=151` `incomplete=0 malformed=0`）、HCI `out=75/up=226 dropped=0` 及双无线电优雅停机回程 fastboot（`BT_UART release=0 dropped-on-stop=0`、`HIF wake-release=1`）；同期 Wi-Fi 达 `stage=714 auth=1 assoc=1 EAPOL=2/1 done=0 ack=0`。[实录](evidence/bt-wifi-coex-r2-r3-hardware-20261129.json) | 同一启动窗口内 Wi-Fi 完成 `port=1 keys=2` + DHCP `192.168.68.50` + L3 双向并发、Settings 列表、配对、双向数据与睡眠恢复 |
 | 其他外设 | `offline-peripheral-fixes` 有笔/触觉/运动/RTC/相机离线交付；GPU 另在独立工作树 | 主线逐项评审及实机（Stage 5）；GPU 最后独立衔接（Stage 7）；马达和喇叭未经讨论衰减保护保持禁用 |
 
 ## 当前主线阶段顺序

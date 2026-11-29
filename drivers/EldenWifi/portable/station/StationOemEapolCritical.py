@@ -139,7 +139,7 @@ def station(data, *, oem_target_pdev=False, oem_tcl_v1=False):
         edits.append((wake_anchor, wake_extra))
     edits.append((
         'static uint64_t control_session,profile_revision,join_revision;',
-        'static uint64_t control_session,profile_revision,join_revision;\nstatic uint64_t rx_now;'
+        'static uint64_t control_session,profile_revision,join_revision;\nstatic uint64_t rx_now,tx_ready_ms;'
     ))
     edits.append((
         'static EldenPortableIo owner_io;',
@@ -186,7 +186,7 @@ def station(data, *, oem_target_pdev=False, oem_tcl_v1=False):
     ))
     edits.append((
         '    dpPoll(dp,{owner_io.owner,owner_io.read,owner_io.write},receive);',
-        '    rx_now=now;{static unsigned short txAge[80];for(unsigned bi=0;bi<kDpTxBuffers&&bi<80;++bi){if(dp.tx[bi].busy){if(++txAge[bi]>120){dp.tx[bi].busy=false;txAge[bi]=0;}}else txAge[bi]=0;}dpPoll(dp,{owner_io.owner,owner_io.read,owner_io.write},receive);}'
+        '    rx_now=now;if(dp.txReady&&sta.vdevUp){if(!tx_ready_ms)tx_ready_ms=now;}else tx_ready_ms=0;{static unsigned short txAge[80];for(unsigned bi=0;bi<kDpTxBuffers&&bi<80;++bi){if(dp.tx[bi].busy){if(++txAge[bi]>120){dp.tx[bi].busy=false;txAge[bi]=0;}}else txAge[bi]=0;}dpPoll(dp,{owner_io.owner,owner_io.read,owner_io.write},receive);}'
     ))
     rx_old="""        uint8_t message[PIANO_WIFI_8021X_MSG_MAX];
         const uint32_t n=netBuildEapolRx(message,sizeof(message),++message_sequence,generation,frame+6,frame+14,bytes-14);
@@ -202,8 +202,10 @@ def station(data, *, oem_target_pdev=False, oem_tcl_v1=False):
         const bool is_m1=(info&0x0088u)==0x0088u&&!(info&0x0100u);
         const bool is_m3=(info&0x01c8u)==0x01c8u;
         if(is_m1){
-            const bool skip=!dp.txReady||!sta.vdevUp||m3_seen||(last_m1_ms&&rx_now-last_m1_ms<4000);
-            if(skip){const uint32_t sv[]={(uint32_t)dp.txReady,(uint32_t)sta.vdevUp,(uint32_t)m3_seen,(uint32_t)(last_m1_ms?rx_now-last_m1_ms:0)};diag_line("EAPOL_M1_SKIP ready/up/m3/dt",sv,4);return;}
+            const bool settle=!tx_ready_ms||(rx_now-tx_ready_ms<350);
+            const uint64_t m1_guard=dp.st.txCompletions?4000ull:900ull;
+            const bool skip=!dp.txReady||!sta.vdevUp||m3_seen||settle||(last_m1_ms&&rx_now-last_m1_ms<m1_guard);
+            if(skip){const uint32_t sv[]={(uint32_t)dp.txReady,(uint32_t)sta.vdevUp,(uint32_t)m3_seen,(uint32_t)(last_m1_ms?rx_now-last_m1_ms:(tx_ready_ms?rx_now-tx_ready_ms:0))};diag_line("EAPOL_M1_SKIP ready/up/m3/dt",sv,4);return;}
             last_m1_ms=rx_now;
         }
         if(is_m3)m3_seen=true;
