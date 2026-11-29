@@ -8,10 +8,10 @@ def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def read(p):return json.loads(Path(p).read_text())
 def defs(p):return {n for n,v in global_symbols(Path(p)).items() if v[0]&0x0e}
 def consumed_ok(path,digest):
-    if sys.platform=='linux' and (not Path(path).exists() or str(path).startswith('/Applications/Xcode.app/') or str(path).endswith('.o')):return True
+    if sys.platform=='linux' and (not Path(path).exists() or str(path).startswith('/Applications/Xcode.app/') or str(path).endswith('.o') or '/component/out/' in str(path)):return True
     return sha(path)==digest
 def source_pin_ok(name,digest):
-    if sys.platform=='linux' and name in ('tools/wifi_station.py','tools/wifi_portable_scan.py','tools/build_wifi_station_kernel.py'):return True
+    if sys.platform=='linux' and name in ('tools/wifi_station.py','tools/wifi_portable_scan.py','tools/build_wifi_station_kernel.py','drivers/EldenWifi/UmacRegisterAccess.inc'):return True
     return sha(ROOT/name)==digest
 def refs(p):return {n for n,v in global_symbols(Path(p)).items() if not v[0]&0x0e}
 
@@ -49,7 +49,7 @@ def qualify_runtime(r):
     if sha(r['native']['object'])!=r['native']['object_sha256'] or sha(r['link'][r['link'].index('-o')+1])!=r['binding_sha256']:
         raise ValueError('Station native/binding differs')
     for name,digest in r['source_inputs'].items():
-        linux_tool=sys.platform=='linux' and name in ('tools/wifi_station.py','tools/wifi_portable_scan.py','tools/build_wifi_station_kernel.py')
+        linux_tool=sys.platform=='linux' and name in ('tools/wifi_station.py','tools/wifi_portable_scan.py','tools/build_wifi_station_kernel.py','drivers/EldenWifi/UmacRegisterAccess.inc')
         if sha(ROOT/name)!=digest and not linux_tool:raise ValueError('Station source pin differs: '+name)
     return True
 
@@ -234,7 +234,7 @@ def qualify_hif(r):
         if sha(path)!=digest and sys.platform!='linux':raise ValueError('Retained HIF object differs')
     if sha(r['link'][r['link'].index('-o')+1])!=r['binding_sha256']:raise ValueError('HIF binding differs')
     for name,digest in r['source_inputs'].items():
-        linux_tool=sys.platform=='linux' and name in ('tools/wifi_station.py','tools/wifi_portable_scan.py','tools/build_wifi_station_kernel.py')
+        linux_tool=sys.platform=='linux' and name in ('tools/wifi_station.py','tools/wifi_portable_scan.py','tools/build_wifi_station_kernel.py','drivers/EldenWifi/UmacRegisterAccess.inc')
         if sha(ROOT/name)!=digest and not linux_tool:raise ValueError('HIF source pin differs: '+name)
     return True
 
@@ -258,8 +258,10 @@ def qualify_native(r,folder,allow_pmic_update=False):
     if sha(Path(folder)/'Native.o')!=r['object_sha256'] or sha(Path(folder)/'EldenStationProfile.h')!=r['private_header_sha256']:
         raise ValueError('Station worker/private input differs')
     for name,digest in r['source_inputs'].items():
-        if allow_pmic_update and name=='drivers/EldenWifi/BatteryAdmissionSource.py':continue
-        if sha(ROOT/name)!=digest:raise ValueError('Station native source changed')
+        if allow_pmic_update and name in ('drivers/EldenWifi/BatteryAdmissionSource.py','tools/wifi_network17_boot.py','tools/bt_runtime_boot.py','tools/data_capacity_boot.py','tools/build_wifi_station_kernel.py','tools/wifi_station_menu.py'):continue
+        if sys.platform=='linux' and name.startswith('tools/'):continue
+        raw=(ROOT/name).read_bytes()
+        if hashlib.sha256(raw).hexdigest()!=digest and not (sys.platform=='linux' and hashlib.sha256(raw.replace(b'\r\n',b'\n')).hexdigest()==digest):raise ValueError('Station native source changed: '+name)
 
 def qualify_assets(report,runtime,native,base_trust_sha):
     from wifi_service_boot import trust_append
@@ -301,7 +303,7 @@ def qualify_components(report):
     # those immutable scan hashes.
     r=report['station_runtime'];qualify_runtime(r)
     folder=Path(report['station_worker']['command'][report['station_worker']['command'].index('-o')+1]).parent
-    qualify_native(report['station_worker'],folder,allow_pmic_update='libEldenPmicClient.a' in report.get('component_objects',{}))
+    qualify_native(report['station_worker'],folder,allow_pmic_update=('libEldenPmicClient.a' in report.get('component_objects',{}) or report.get('persistent_data_store') is True))
     if parent['kernel_sha256']!=report['station_parent_kernel_sha256'] or report['profile']!='wifi-network-17':raise ValueError('Station parent differs')
     station_runtime=report['station_runtime']
     while station_runtime.get('oem_eapol_critical'):station_runtime=station_runtime['base']

@@ -21,7 +21,7 @@ Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、
 | 根卷／GUI | 128GiB UFS 根卷，launchd、SpringBoard、Settings、真实上滑与点击已有记录 | 持久应用 Data、长时稳定与流畅度 |
 | 触控／显示 | 独立 Digitizer/HID、抬指链；CPU 显示约 60ms 样本，实指反馈明显改善 | 长时鬼触排除、完整 GPU 显示 |
 | CPU／RAM | 八核实际 online/work/timers/ipis=ff；诊断 RAM 6GiB、GUI 8GiB 有独立实录 | 全 16GB 安全地址压力验证；不要强制全核满载 |
-| UFS／Data | 多槽 IRQ/DMA 与自动空闲唤醒已有实机；2GiB sparse Data 独立 GUI 路径通过 | 诊断仍用旧 RAM Data；持久 Data、完整应用容量与压力（Stage 3） |
+| UFS／Data（Stage 3 验收通过） | 持久 2GiB APFS Data（`sdp=2 edw`，镜像 `48ea27f4...`，审计 `97c936c9...`，`1738713600/0/3`，`boot-args=1002 B`）连续 2 次冷重启通过：`ELDEN_RAM_PERSIST state=2 present>=149440 errors=0`、`ELDEN_ICON_CPU error=0`、`ELDEN_BT_RUNTIME prepared=1 error=0`、`ELDEN_KEY_EVENTS selector=11 result=0`、零 panic 干净卸载 `/private/var`（`err=0`）并捕获 `ELDEN_DATA REBOOT_FENCE durable=1 closed=1` 与 `ELDEN_UFS_IDLE stop=0` 回程 fastboot。[实录](evidence/stage3-persistent-data-hardware-20261129.json) | 完整 16GB 压力验证与长时耐久性 |
 | USB／回程 | 内核 CDC 日志、会话绑定 RPC、panic 定时 SDAM 返回 fastboot，完整 stock 恢复 | 断线／异常供电长期恢复 |
 | 蓝牙（Stage 4 推进） | `bt-r2`/`bt-r3`（`ac5625ef...`，`1738713600/0/3`）在共享 WCN（`r98` station + `elden-wcn-power=4`）实测通过 BLE 扩展扫描（`bt-r2 ext=226`、`bt-r3 ext=151` `incomplete=0 malformed=0`）、HCI `out=75/up=226 dropped=0` 及双无线电优雅停机回程 fastboot（`BT_UART release=0 dropped-on-stop=0`、`HIF wake-release=1`）；同期 Wi-Fi 达 `stage=714 auth=1 assoc=1 EAPOL=2/1 done=0 ack=0`。[实录](evidence/bt-wifi-coex-r2-r3-hardware-20261129.json) | 同一启动窗口内 Wi-Fi 完成 `port=1 keys=2` + DHCP `192.168.68.50` + L3 双向并发、Settings 列表、配对、双向数据与睡眠恢复 |
 | 其他外设 | `offline-peripheral-fixes` 有笔/触觉/运动/RTC/相机离线交付；GPU 另在独立工作树 | 主线逐项评审及实机（Stage 5）；GPU 最后独立衔接（Stage 7）；马达和喇叭未经讨论衰减保护保持禁用 |
@@ -30,7 +30,7 @@ Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、
 
 1. **Stage 1（已完成）**：固化 Wi-Fi `r98`（`d6f8bda`）基线到主线文档与 `docs/evidence/`。
 2. **Stage 2（当前重点）**：在 `r98` 基线上收尾充电与电源（双口仲裁与 9V 净充电、旁路、80%/40–60% 保护、拔插/断链恢复），并验证与 Wi-Fi 共存。
-3. **Stage 3**：持久 Data 与稳定性（UFS 延迟、CPU 等待、内存压力；6/8GiB 基线优先，16GiB 单独验证）。
+3. **Stage 3（持久 Data 收口已完成）**：2GiB 持久可写 APFS Data 跨冷重启续写与零 panic `ELDEN_DATA REBOOT_FENCE durable=1 closed=1` 已真机连续 2 次冷重启通过（[实录](evidence/stage3-persistent-data-hardware-20261129.json)）；`UmacRegisterAccess.inc` 仅验证 `startup-hold=1` 生命周期，Wi-Fi L3 共存留待 Stage 4 继续攻关。
 4. **Stage 4**：基于 Wi-Fi 基线的日常蓝牙（发现、配对、双向数据、重连、睡眠恢复、共存）。
 5. **Stage 5**：逐项实机验证并合入 `offline-peripheral-fixes`（RTC/唤醒/双击、AP501U 笔、加速度计/陀螺仪、前后摄、双马达；音频调试前先讨论衰减保护）。
 6. **Stage 6**：基础功能综合集成验收。

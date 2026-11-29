@@ -7,6 +7,7 @@ elden_icon_cpu_directory(proc_t p,user_addr_t scratch,const char *path,mount_t m
     int error=copyout(path,scratch,strlen(path)+1);int32_t result=0;
     if (error) return error;
     struct mkdir_args md={.path=scratch,.mode=0755};error=mkdir(p,&md,&result);
+    if (error==EEXIST) { extern volatile uint32_t native_data_persist_state; if (native_data_persist_state==2) error=0; }
     if (error && (error!=EEXIST || fresh)) return error;
     vnode_t vp=NULLVP;vfs_context_t ctx=vfs_context_current();
     error=vnode_lookup(path,VNODE_LOOKUP_NOFOLLOW,&vp,ctx);

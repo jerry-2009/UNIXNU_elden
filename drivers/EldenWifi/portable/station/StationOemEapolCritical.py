@@ -59,7 +59,7 @@ def station(data, *, oem_target_pdev=False, oem_tcl_v1=False):
         if(false&&f->eapol&&sta.phy.qos)dp.tid=7;
         const bool sent=dpSend(dp,{{owner_io.owner,owner_io.read,owner_io.write}},f->bytes,f->length,{critical_arg});
         dp.tid=normal_tid;
-        if(sent)(void)owner_io.read(owner_io.owner,kDpWbm2Sw0R2);
+        if(sent)(void)owner_io.read(owner_io.owner,dp.tcl.r2);
         if(sent&&!f->eapol&&f->length>=14){{
             static unsigned en0_tx_log,en0_tx_arp,en0_tx_v6;
             const uint32_t et=(((uint32_t)f->bytes[12])<<8)|f->bytes[13];

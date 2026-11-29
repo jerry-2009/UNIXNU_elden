@@ -12,8 +12,14 @@ def patch_ufs(folder):
         '#if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE\n#include "EldenDataCommandGate.inc"\n#endif\n#include "RootCommands.h"','owner declarations')
     text=once(text,'#include "EldenSdamRecovery.inc"',
         '#include "EldenSdamRecovery.inc"\n#if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE\n#include "EldenDataInspect.inc"\n#endif','read-only inspector hook')
+    text=once(text,'    if (!PE_parse_boot_argn ("sheng-data-persist", &value, sizeof (value)) || value > 2) value = 0;',
+        '    if ((!PE_parse_boot_argn ("sheng-data-persist", &value, sizeof (value)) && !PE_parse_boot_argn ("sdp", &value, sizeof (value))) || value > 2) value = 0;',
+        'sdp short alias')
     anchor='extern "C" unsigned native_ufs_store_mode (void) { return storeMode (); }'
     text=once(text,anchor,'#if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE\n#include "EldenDataStore.inc"\n#endif\n'+anchor,'fixed store adapter')
+    text=once(text,'  if(!eldenArmSdamRecovery())panic("ELDEN_RECOVERY SDAM refused stage=%u status=%x old=%x after=%x",gEldenSdam.stage,gEldenSdam.status,gEldenSdam.before,gEldenSdam.after);',
+        '  if(!eldenArmSdamRecovery())panic("ELDEN_RECOVERY SDAM refused stage=%u status=%x old=%x after=%x",gEldenSdam.stage,gEldenSdam.status,gEldenSdam.before,gEldenSdam.after);\n#if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE\n  elden_data_inspect_start();\n#endif',
+        'auto-start read-only inspect on sdp=1')
     for name,call in [('native_ufs_store_open','eldenDataStoreOpen(blocks,firstLba,why)'),
                       ('native_ufs_store_read','eldenDataStoreRead(rel,blocks,dst)'),
                       ('native_ufs_store_write','eldenDataStoreWrite(rel,blocks,src)'),
@@ -22,7 +28,146 @@ def patch_ufs(folder):
         body='\n#if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE\n  return '+call+';\n#endif'
         if not text[at:].startswith(body):text=text[:at]+body+text[at:]
     p.write_text(text,newline='\n')
+    sdam=folder/'EldenSdamRecovery.inc'
+    if sdam.is_file():
+        stext=sdam.read_text()
+        old_rb=('  int rebootFlags=RB_QUICK;\n'
+                '#if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE\n'
+                '  if(storeMode()==2)rebootFlags=0; // process shutdown and both VFS unmount stages\n'
+                '#endif')
+        new_rb=('  int rebootFlags=RB_QUICK;\n'
+                '#if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE\n'
+                '  if(storeMode()==2)eldenShutdownPersistentData();\n'
+                '#endif')
+        helper=('''#if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE
+#pragma pack(4)
+struct elden_vfsstatfs {
+  uint32_t f_bsize; size_t f_iosize;
+  uint64_t f_blocks,f_bfree,f_bavail,f_bused,f_files,f_ffree;
+  struct { int32_t val[2]; } f_fsid;
+  uint32_t f_owner; uint64_t f_flags;
+  char f_fstypename[16]; char f_mntonname[1024]; char f_mntfromname[1024];
+  uint32_t f_fssubtype; void *f_reserved[2];
+};
+#pragma pack()
+extern "C" {
+  int elden_data_reboot_fence(void);
+  void *vfs_context_kernel(void);
+  int vnode_lookup(const char *,int,void **,void *);
+  void *vnode_mount(void *);
+  int vnode_put(void *);
+  struct elden_vfsstatfs *vfs_statfs(void *);
+  int vfs_unmountbyfsid(void *,int,void *);
+}
+static int eldenUnmountMountPath(const char *path,const char *expectFs,bool writableOnly){
+  void *ctx=vfs_context_kernel();if(!ctx)return 22;
+  int lastErr=0;
+  for(unsigned iter=0;iter<4;iter++){
+    void *vp=nullptr;int err=vnode_lookup(path,0x01,&vp,ctx);
+    if(err||!vp)return iter?0:err;
+    void *mp=vnode_mount(vp);struct elden_vfsstatfs *sf=mp?vfs_statfs(mp):nullptr;
+    bool match=sf&&!strcmp(sf->f_fstypename,expectFs)&&(!writableOnly||!(sf->f_flags&1ULL));
+    struct { int32_t val[2]; } fsid={{0,0}};if(match){fsid.val[0]=sf->f_fsid.val[0];fsid.val[1]=sf->f_fsid.val[1];}
+    vnode_put(vp);
+    if(!match)return lastErr;
+    lastErr=vfs_unmountbyfsid(&fsid,0x00080000,ctx);
+    char line[160];snprintf(line,sizeof(line),"\\nELDEN_DATA UNMOUNT path=%s fs=%s err=%d\\n",path,expectFs,lastErr);eldenSdamLog(line);
+    if(lastErr||writableOnly)return lastErr;
+  }
+  return lastErr;
+}
+static void eldenShutdownPersistentData(void){
+  static const char *const overlays[]={"/System/Library/xpc","/usr/libexec","/usr/sbin","/System/Library/CoreServices"};
+  for(unsigned i=0;i<sizeof(overlays)/sizeof(overlays[0]);i++)(void)eldenUnmountMountPath(overlays[i],"bindfs",false);
+  int derr=eldenUnmountMountPath("/private/var","apfs",true);
+  if(derr){char line[128];snprintf(line,sizeof(line),"\\nELDEN_DATA UNMOUNT_WARN path=/private/var err=%d\\n",derr);eldenSdamLog(line);}
+  (void)elden_data_reboot_fence();
+}
+#endif
+static void eldenRecoveryShutdown(void){''')
+        stext=once(stext,'static void eldenRecoveryShutdown(void){',helper,'persistent Data unmount and reboot fence helper')
+        stext=once(stext,old_rb,new_rb,'avoid vfs_unmountall(FALSE) root VBAD panic by unmounting Data and fencing before RB_QUICK')
+        old_dl='  return native_data_persist_state==0&&native_owner_data_seed_size==536870912ULL&&'
+        new_dl=('  bool persistOk=native_data_persist_state==0;\n'
+                '#if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE\n'
+                '  persistOk=persistOk||((native_data_persist_state==1||native_data_persist_state==2||native_data_persist_state==3)&&elden_data_rpc_ready());\n'
+                '#endif\n'
+                '  return persistOk&&native_owner_data_seed_size==536870912ULL&&')
+        stext=once(stext,old_dl,new_dl,'allow qualified persistent Data in eldenDeadlineDataReady')
+        sdam.write_text(stext,newline='\n')
     p=folder/'RootCommands.h';text=p.read_text()
+    if 'NativeSlotGuard' in text:
+        # v173+ UfsSlot/AH8-based RootCommands.h
+        old='''  if (!cdb || !cdbLength || cdbLength > 16 || dataBytes > (prds ? kXferMax : kDataMax) || direction > 2 ||
+      (dataBytes & 3) || (dataBytes ? !direction : direction)) return kIOReturnBadArgument;'''
+        new=old+'''
+#if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE
+  const bool scopedData=eldenDataCommandAllowed(lun,cdb,cdbLength,direction,dataBytes);
+  if (!scopedData && (direction == 1 || (cdb[0] != 0 && cdb[0] != 0x12 && cdb[0] != 0x25 && cdb[0] != 0x28 &&
+      !(cdbLength == 6 && cdb[0] == 0x1b && !cdb[1] && !cdb[2] && !cdb[3] && cdb[4] == 0x10 && !cdb[5]))))
+    return kIOReturnBadArgument;
+#endif'''
+        text=once(text,old,new,'v173 command filter')
+        old='''static bool hostInWindow (uint64_t lba, uint32_t blocks)
+{'''
+        new=old+'''\n#if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE
+  return eldenDataWriteRange(lba,blocks);
+#endif'''
+        text=once(text,old,new,'v173 WRITE range')
+        old='''static bool hostStoreOpen (uint64_t first, uint64_t blocks)
+{ return false; }'''
+        new='''static bool hostStoreOpen (uint64_t first, uint64_t blocks)
+{
+#if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE
+  if (!gHost.ready || gStoreOpen || !gEldenDataLayout.valid || gEldenDataCommand.fence.mode!=2 ||
+      gEldenDataCommand.fence.closed || gEldenDataCommand.fence.poisoned ||
+      first!=gEldenDataCommand.fence.window.first || blocks!=gEldenDataCommand.fence.window.blocks ||
+      !elden_data_contains(gEldenDataLayout.data,first,blocks)) return false;
+  gStoreFirst = first; gStoreBlocks = blocks; gStoreOpen = true;
+  return true;
+#else
+  return false;
+#endif
+}'''
+        text=once(text,old,new,'v173 hostStoreOpen')
+        old='''static IOReturn hostWrite4k (uint8_t lun, uint64_t lba, uint32_t blocks, const void *src, bool fua = false)
+{ return kIOReturnNotWritable; }'''
+        new='''static IOReturn hostWrite4k (uint8_t lun, uint64_t lba, uint32_t blocks, const void *src, bool fua = false)
+{
+#if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE
+  if (!gHost.ready || !src || !blocks || blocks > kDataMax / 4096 || lun != 0 || !hostInWindow (lba, blocks))
+    return kIOReturnBadArgument;
+  NativeSlotGuard guard; if (!guard.valid) return kIOReturnNotReady;
+  const UfsSlot &slot = guard.slot; slot.diagnostic->lba = lba;
+  memcpy (slot.data, src, blocks * 4096U);
+  uint8_t cdb[10] = { 0x2a, uint8_t (fua ? 0x08 : 0), uint8_t (lba >> 24), uint8_t (lba >> 16), uint8_t (lba >> 8), uint8_t (lba),
+                      0, uint8_t (blocks >> 8), uint8_t (blocks), 0 };
+  uint32_t scsi = 0;
+  return hostScsiDir (slot, 0, cdb, 10, 1, blocks * 4096U, 2000000, &scsi);
+#else
+  return kIOReturnNotWritable;
+#endif
+}'''
+        text=once(text,old,new,'v173 hostWrite4k')
+        old='''static IOReturn hostSyncCache (void)
+{ return kIOReturnNotWritable; }'''
+        new='''static IOReturn hostSyncCache (void)
+{
+#if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE
+  if (!gHost.ready || !eldenDataSyncScope ()) return kIOReturnNotReady;
+  NativeSlotGuard guard; if (!guard.valid) return kIOReturnNotReady;
+  const UfsSlot &slot = guard.slot;
+  uint8_t cdb[10] = { 0x35 };
+  uint32_t scsi = 0;
+  return hostScsiDir (slot, 0, cdb, 10, 0, 0, 10000000, &scsi);
+#else
+  return kIOReturnNotWritable;
+#endif
+}'''
+        text=once(text,old,new,'v173 hostSyncCache')
+        p.write_text(text,newline='\n')
+        return {'native_before_sha256':before,'native_after_sha256':hashlib.sha256((folder/'NativeUfs.cpp').read_bytes()).hexdigest(),
+                'commands_sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'original_read_only_define_retained':True,'v173_slot_mode':True}
     old='''  if (direction == 1 || (cdb[0] != 0 && cdb[0] != 0x12 && cdb[0] != 0x25 && cdb[0] != 0x28 &&
       !(cdbLength == 6 && cdb[0] == 0x1b && !cdb[1] && !cdb[2] && !cdb[3] && cdb[4] == 0x10 && !cdb[5])))
     return kIOReturnBadArgument;'''

@@ -20,7 +20,7 @@ static void eldenDataInspectWorker(void *,wait_result_t){
 }
 extern "C" void elden_data_inspect_start(void){
     unsigned mode=0;PE_parse_boot_argn("elden-data-layout-inspect",&mode,sizeof(mode));
-    if(mode!=1||__atomic_exchange_n(&gEldenDataInspectStarted,1,__ATOMIC_ACQ_REL))return;
+    if((mode!=1&&storeMode()!=1)||__atomic_exchange_n(&gEldenDataInspectStarted,1,__ATOMIC_ACQ_REL))return;
     thread_t thread=nullptr;
     if(kernel_thread_start(eldenDataInspectWorker,nullptr,&thread)==KERN_SUCCESS)thread_deallocate(thread);
 }

@@ -101,6 +101,51 @@ extern "C" int elden_recovery_rpc_ready(void){
     __atomic_load_n(&gEldenRpcState,__ATOMIC_ACQUIRE)==0 && native_owner_cache_status==0 &&
     native_owner_data_status==0 && dataQualified;
 }
+#if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE
+#pragma pack(4)
+struct elden_vfsstatfs {
+  uint32_t f_bsize; size_t f_iosize;
+  uint64_t f_blocks,f_bfree,f_bavail,f_bused,f_files,f_ffree;
+  struct { int32_t val[2]; } f_fsid;
+  uint32_t f_owner; uint64_t f_flags;
+  char f_fstypename[16]; char f_mntonname[1024]; char f_mntfromname[1024];
+  uint32_t f_fssubtype; void *f_reserved[2];
+};
+#pragma pack()
+extern "C" {
+  int elden_data_reboot_fence(void);
+  void *vfs_context_kernel(void);
+  int vnode_lookup(const char *,int,void **,void *);
+  void *vnode_mount(void *);
+  int vnode_put(void *);
+  struct elden_vfsstatfs *vfs_statfs(void *);
+  int vfs_unmountbyfsid(void *,int,void *);
+}
+static int eldenUnmountMountPath(const char *path,const char *expectFs,bool writableOnly){
+  void *ctx=vfs_context_kernel();if(!ctx)return 22;
+  int lastErr=0;
+  for(unsigned iter=0;iter<4;iter++){
+    void *vp=nullptr;int err=vnode_lookup(path,0x01,&vp,ctx);
+    if(err||!vp)return iter?0:err;
+    void *mp=vnode_mount(vp);struct elden_vfsstatfs *sf=mp?vfs_statfs(mp):nullptr;
+    bool match=sf&&!strcmp(sf->f_fstypename,expectFs)&&(!writableOnly||!(sf->f_flags&1ULL));
+    struct { int32_t val[2]; } fsid={{0,0}};if(match){fsid.val[0]=sf->f_fsid.val[0];fsid.val[1]=sf->f_fsid.val[1];}
+    vnode_put(vp);
+    if(!match)return lastErr;
+    lastErr=vfs_unmountbyfsid(&fsid,0x00080000,ctx);
+    char line[160];snprintf(line,sizeof(line),"\nELDEN_DATA UNMOUNT path=%s fs=%s err=%d\n",path,expectFs,lastErr);eldenSdamLog(line);
+    if(lastErr||writableOnly)return lastErr;
+  }
+  return lastErr;
+}
+static void eldenShutdownPersistentData(void){
+  static const char *const overlays[]={"/System/Library/xpc","/usr/libexec","/usr/sbin","/System/Library/CoreServices"};
+  for(unsigned i=0;i<sizeof(overlays)/sizeof(overlays[0]);i++)(void)eldenUnmountMountPath(overlays[i],"bindfs",false);
+  int derr=eldenUnmountMountPath("/private/var","apfs",true);
+  if(derr){char line[128];snprintf(line,sizeof(line),"\nELDEN_DATA UNMOUNT_WARN path=/private/var err=%d\n",derr);eldenSdamLog(line);}
+  (void)elden_data_reboot_fence();
+}
+#endif
 static void eldenRecoveryShutdown(void){
   __atomic_store_n(&gEldenRpcHoldLogs,0,__ATOMIC_RELEASE);
   if(elden_wcn_request_stop){
@@ -148,7 +193,7 @@ static void eldenRecoveryShutdown(void){
   // RB_QUICK still syncs it and executes the normal kernel reboot sequence.
   int rebootFlags=RB_QUICK;
 #if defined(ELDEN_DATA_STORE) && ELDEN_DATA_STORE
-  if(storeMode()==2)rebootFlags=0; // process shutdown and both VFS unmount stages
+  if(storeMode()==2)eldenShutdownPersistentData();
 #endif
   int error=reboot_kernel(rebootFlags,nullptr);
   char line[100];snprintf(line,sizeof(line),"\nELDEN_RPC reboot_kernel returned %d; no second request\n",error);eldenSdamLog(line);

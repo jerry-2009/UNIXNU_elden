@@ -42,6 +42,7 @@ def glue():
         if text.count(a)!=1:raise ValueError('Ambiguous Elden key-store glue delta')
         text=text.replace(a,b)
     replace('return stateRequested==1 && __atomic_load_n(&admitted,__ATOMIC_ACQUIRE)==1 &&','return (stateRequested==1 || stateRequested==2) && __atomic_load_n(&admitted,__ATOMIC_ACQUIRE)==1 &&')
+    replace('native_owner_data_seed_size==536870912ULL && native_data_persist_state==0;','native_owner_data_seed_size==536870912ULL && (native_data_persist_state==0 || native_data_persist_state==2 || native_data_persist_state==3);')
     marker='extern "C" uint32_t native_aks_lock_state(void){return 0;}'
     replace(marker,'''static uint8_t device_identity[8];
 static unsigned device_identity_ready;
@@ -67,6 +68,7 @@ extern "C" size_t native_aks_device_id(uint8_t *out,size_t capacity){
     }
     OSSafeReleaseNULL(chosen);''')
     replace('    if(ephemeral!=1 || native_owner_data_status!=0','    if((stateRequested==2 && !device_identity_ready) || ephemeral!=1 || native_owner_data_status!=0')
+    replace('native_data_persist_state!=0 || !elden_recovery_armed()){','(native_data_persist_state!=0 && native_data_persist_state!=2 && native_data_persist_state!=3) || !elden_recovery_armed()){')
     replace('key-operations=off\\n",stateRequested);','key-operations=%s\\n",stateRequested,native_aks_key_operations_enabled()?"software":"off");')
     replace('if(stateRequested>1)','if(stateRequested>2)')
     return text.encode()

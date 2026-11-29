@@ -4,7 +4,7 @@
 
 1. **Stage 1（已完成）— 固化 Wi-Fi r98 联网基线**：将 `d6f8bda`（镜像 SHA `8058d2edffb617f513cb23a4790918f982dba88504f1e64801cd4e73f2966d6d`，session `df7ebf17fc46d426`，静态审计 SHA `4de820b42961165321152511c8a83284dec76415d31a91dd75066798dacfa7ac`，EDL 冷启 DHCP `192.168.68.50` 实录 `evidence/wifi-station-r98-hardware-20261129.json`）固化为主线基线，后续阶段保持联网正常。
 2. **Stage 2（当前推进）— 收尾充电与电源**：基于 `r98` 基线解决双口仲裁（长边 PC 数据 + 短边 PD 9V）下正常亮度的净放电问题，推进稳定净充电、真实旁路、80%／40–60% 完整保护周期与拔插／GLINK 断链恢复。验收同时记录输入电压／电流／功率、电池净电流与 Wi-Fi 联网共存；以本机原厂代码／HAL／实测仪表为准，失败不强写 FET／OTG 或绕温控。
-3. **Stage 3 — 持久 Data 与稳定性**：持久 Data（设置／应用数据／配对跨重启保留）优先于全 16GB；保留 8GiB GUI 与 6GiB 诊断独立基线，实测 UFS 延迟、CPU 等待与内存压力后再优化，不全核拉满。
+3. **Stage 3（持久 Data 收口已完成）— 持久 Data 与稳定性**：2GiB 持久可写 APFS Data（`sdp=2 edw`，镜像 `48ea27f4...`，session `2ab6d38ac85b3fd8`，审计 `97c936c9...`，`1738713600/0/3`，`boot-args=1002 B`）已通过真机连续 2 次冷重启与零 panic `ELDEN_DATA REBOOT_FENCE durable=1 closed=1` + `ELDEN_UFS_IDLE stop=0` 验收（`evidence/stage3-persistent-data-hardware-20261129.json`）；后续按需补充 16GB 独立压力验证。
 4. **Stage 4 — 日常蓝牙（基于 Wi-Fi 基线）**：在 `r98` 基线上合并验证蓝牙发现、配对、双向数据、重连、睡眠恢复以及与 WLAN 共享 WCN owner 的共存。
 5. **Stage 5 — 逐项验证并合入 `offline-peripheral-fixes`**：按独立工作树 `docs/peripherals/STATUS.md` 逐件评审、单件编译并实机验证（RTC／唤醒／双击、AP501U 笔、加速度计／陀螺仪 + CoreMotion、前后摄 + AVFoundation、双马达校准）。音频输出在未与用户讨论衰减保护方案前保持禁用。
 6. **Stage 6 — 基础功能综合集成验收**：在统一主线镜像上完成全部基础外设与日常可用性综合回归。

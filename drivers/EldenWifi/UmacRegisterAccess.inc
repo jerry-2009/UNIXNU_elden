@@ -17,6 +17,10 @@ static bool elden_umac_access_enabled;
 static int elden_umac_wake_get(struct ath12k_base *ab)
 {
     struct ath12k_pci *pci;
+    struct mhi_device *device;
+    unsigned checks = 0;
+    u32 after = 0xffffffffU;
+    int ret;
     if (!elden_wifi_umac_hold_requested()) return 0;
     if (!ab || ab->hw_rev != ATH12K_HW_PEACH_HW20 || !ab->mem ||
         ab->mem_len < WINDOW_START +
@@ -25,11 +29,31 @@ static int elden_umac_wake_get(struct ath12k_base *ab)
     pci = ath12k_pci_priv(ab);
     if (!pci || !pci->mhi_ctrl || !pci->mhi_ctrl->mhi_dev) return -ENODEV;
     if (elden_umac_owner) return -EBUSY;
+    device = pci->mhi_ctrl->mhi_dev;
+    ret = mhi_device_get_sync(device);
+    if (ret) return ret;
+    elden_pci_write32_raw(ab, ELDEN_UMAC_WAKE_OFFSET, 1);
+    for (checks = 0; checks < ELDEN_UMAC_CHECKS; checks++) {
+        after = elden_pci_read32_raw(ab, ELDEN_UMAC_SCRATCH_OFFSET);
+        if (after == ELDEN_UMAC_AWAKE || after == 0xffffffffU) break;
+        if (checks + 1 < ELDEN_UMAC_CHECKS) udelay(ELDEN_UMAC_DELAY_US);
+    }
+    ret = after == ELDEN_UMAC_AWAKE ? 0 :
+          after == 0xffffffffU ? -EIO : -ETIMEDOUT;
+    if (ret) {
+        elden_pci_write32_raw(ab, ELDEN_UMAC_WAKE_OFFSET, 0);
+        mhi_device_put(device);
+        ath12k_warn(ab, "ELDEN_UMAC_REG bound=0 startup-hold=1 err=%d scratch=%x checks=%u\n",
+                    ret, after, checks < ELDEN_UMAC_CHECKS ? checks + 1 : checks);
+        return ret;
+    }
     spin_lock_init(&elden_umac_access_lock);
     elden_umac_owner = ab;
-    elden_umac_device = pci->mhi_ctrl->mhi_dev;
+    elden_umac_device = device;
+    elden_umac_access_refs = 1;
     elden_umac_access_enabled = true;
-    ath12k_warn(ab, "ELDEN_UMAC_REG bound=1 startup-hold=0 threshold=fe0 checks=11\n");
+    ath12k_warn(ab, "ELDEN_UMAC_REG bound=1 startup-hold=1 scratch=%x checks=%u refs=1\n",
+                after, checks < ELDEN_UMAC_CHECKS ? checks + 1 : checks);
     return 0;
 }
 
@@ -107,12 +131,19 @@ static void elden_umac_register_end(struct ath12k_base *ab, bool taken)
 
 static void elden_umac_wake_put(struct ath12k_base *ab)
 {
+    struct mhi_device *device;
     if (ab != elden_umac_owner || !elden_umac_device) return;
-    if (READ_ONCE(elden_umac_access_refs)) {
+    if (READ_ONCE(elden_umac_access_refs) > 1) {
         ath12k_warn(ab, "ELDEN_UMAC_REG unbind-refused refs=%u\n", elden_umac_access_refs);
         return;
     }
-    ath12k_warn(ab, "ELDEN_UMAC_REG unbound=1 refs=0 fault=%d no-startup-ref=1\n",
+    device = elden_umac_device;
+    if (elden_umac_access_refs == 1) {
+        elden_umac_access_refs = 0;
+        elden_pci_write32_raw(ab, ELDEN_UMAC_WAKE_OFFSET, 0);
+        mhi_device_put(device);
+    }
+    ath12k_warn(ab, "ELDEN_UMAC_REG unbound=1 refs=0 fault=%d startup-hold=1\n",
                 elden_umac_access_fault);
     elden_umac_access_enabled = false;
     elden_umac_owner = NULL;
