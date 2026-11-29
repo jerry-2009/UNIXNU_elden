@@ -31,6 +31,7 @@ def main():
     if v=='-D' and j+1<len(original):defines+=['-D',original[j+1]]
     elif v.startswith('-D') and len(v)>2:defines.append(v)
    cmd+=defines
+   if sys.platform!='darwin':cmd+=['-Wno-unused-but-set-global']
   if src.suffix=='.c':
    clang=a.llvm/'clang';resource=subprocess.check_output([str(clang),'-print-resource-dir'],text=True).strip()
    cmd=[str(clang),'-target','arm64-apple-ios17.0','-std=c11','-O2','-ffreestanding','-fno-builtin','-fno-stack-protector','-mgeneral-regs-only',
