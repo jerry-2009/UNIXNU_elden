@@ -11,6 +11,9 @@ boot image:
   layout, the ``LC_UNIXTHREAD`` entry point and the 256 MiB window bound;
 * ``AdtNode`` accepts the flattened ADT, finds the optional ramdisk,
   trust-cache and GPU-addon placeholders and reads ``darwinboot-memory-size``;
+* ``darwinboot-memory-outside`` (outside-window physical ranges) and
+  ``payload-disk-outside=0`` (safe fallback switch) are validated fail-closed
+  against ``dts/elden-firmware-memory.dts``, UEFI FD, GOP and initrd carveouts;
 * the optional ``.trustcache``/``.gpuaddon`` sidecars match those placeholders
   the same way ``Boot`` requires them to.
 
@@ -22,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import struct
 import sys
 from pathlib import Path
@@ -32,6 +36,21 @@ WINDOW_MAX = 0x200000000
 BLOCK_SIZE = 0x200000
 MAX_SEGMENTS = 64
 MAX_UINT64 = (1 << 64) - 1
+PAGE_SIZE = 0x1000
+LOW_4G_LIMIT = 0x100000000
+MAX_OUTSIDE_SLOTS = 64
+UEFI_FD_BASE = 0xFF300000
+UEFI_FD_SIZE = 0x00400000
+ANDROID_INITRD_BASE = 0xB74AC000
+ANDROID_INITRD_END = 0xB7FFEE30
+ANDROID_INITRD_SIZE = ANDROID_INITRD_END - ANDROID_INITRD_BASE
+DEFAULT_FIRMWARE_DTS = (
+    Path(__file__).resolve().parents[1] / "dts" / "elden-firmware-memory.dts"
+)
+FIXED_FIRMWARE_CARVEOUTS: tuple[tuple[str, int, int], ...] = (
+    ("uefi-fd", UEFI_FD_BASE, UEFI_FD_SIZE),
+    ("android-initrd", ANDROID_INITRD_BASE, ANDROID_INITRD_SIZE),
+)
 
 
 def _u32(data: bytes, offset: int) -> int:
@@ -133,6 +152,192 @@ def window_size_valid(size: int) -> bool:
     return WINDOW_SIZE <= size <= WINDOW_MAX and not size & (BLOCK_SIZE - 1)
 
 
+def _strip_dts_comments(text: str) -> str:
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+    text = re.sub(r"//[^\n]*", "", text)
+    return text
+
+
+def _iter_dts_child_blocks(body: str) -> list[tuple[str, str]]:
+    """Return immediate ``(node_name, block_body)`` pairs inside a DTS node body."""
+    children: list[tuple[str, str]] = []
+    length = len(body)
+    index = 0
+    while index < length:
+        brace = body.find("{", index)
+        if brace < 0:
+            break
+        header = body[index:brace]
+        # Take the text after the last statement terminator before '{'.
+        stmt_start = max(header.rfind(";"), header.rfind("}")) + 1
+        node_name = header[stmt_start:].strip()
+        depth = 1
+        cursor = brace + 1
+        while cursor < length and depth > 0:
+            ch = body[cursor]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+            cursor += 1
+        if depth != 0:
+            raise ValueError(f"unbalanced braces in DTS node {node_name!r}")
+        children.append((node_name, body[brace + 1:cursor - 1]))
+        index = cursor
+    return children
+
+
+def _parse_reg_tuples(block: str) -> list[tuple[int, int]]:
+    """Parse 2-address-cell, 2-size-cell ``reg = <...>;`` tuples from a DTS block."""
+    match = re.search(r"\breg\s*=\s*(.*?);", block, flags=re.DOTALL)
+    if not match:
+        return []
+    cells = [int(tok, 0) for tok in re.findall(r"0x[0-9a-fA-F]+|\b\d+\b", match.group(1))]
+    if not cells or len(cells) % 4 != 0:
+        raise ValueError("DTS reg property does not contain 4-cell (addr64, size64) tuples")
+    tuples: list[tuple[int, int]] = []
+    for offset in range(0, len(cells), 4):
+        base = (cells[offset] << 32) | cells[offset + 1]
+        size = (cells[offset + 2] << 32) | cells[offset + 3]
+        tuples.append((base, size))
+    return tuples
+
+
+def load_firmware_memory_layout(dts_path: Path = DEFAULT_FIRMWARE_DTS) -> dict:
+    """Parse available DRAM and reserved/firmware carveout ranges from firmware DTS."""
+    if not dts_path.is_file():
+        raise ValueError(f"firmware memory DTS not found: {dts_path}")
+    clean = _strip_dts_comments(dts_path.read_text(encoding="utf-8"))
+    root_blocks = _iter_dts_child_blocks(clean)
+    root_body = next((body for name, body in root_blocks if name == "/"), None)
+    if root_body is None:
+        raise ValueError(f"firmware memory DTS {dts_path} has no root '/' node")
+
+    dram_ranges: list[tuple[int, int]] = []
+    reserved_ranges: list[tuple[str, int, int]] = []
+
+    for node_name, node_body in _iter_dts_child_blocks(root_body):
+        if node_name == "memory" or node_name.startswith("memory@"):
+            for base, size in _parse_reg_tuples(node_body):
+                if size > 0:
+                    dram_ranges.append((base, size))
+        elif node_name == "reserved-memory":
+            for child_name, child_body in _iter_dts_child_blocks(node_body):
+                for base, size in _parse_reg_tuples(child_body):
+                    if size > 0:
+                        reserved_ranges.append((child_name, base, size))
+        elif node_name == "chosen":
+            for child_name, child_body in _iter_dts_child_blocks(node_body):
+                if child_name.startswith("framebuffer"):
+                    for base, size in _parse_reg_tuples(child_body):
+                        if size > 0:
+                            reserved_ranges.append((f"chosen/{child_name}", base, size))
+
+    for name, base, size in FIXED_FIRMWARE_CARVEOUTS:
+        reserved_ranges.append((name, base, size))
+
+    if not dram_ranges or not reserved_ranges:
+        raise ValueError(f"firmware memory DTS {dts_path} is missing memory or reserved-memory ranges")
+    return {"dram": dram_ranges, "reserved": reserved_ranges}
+
+
+def _parse_int_token(token: str) -> int:
+    cleaned = token.strip().replace("_", "")
+    if not cleaned:
+        raise ValueError("empty integer in outside-memory range")
+    try:
+        return int(cleaned, 0)
+    except ValueError as error:
+        raise ValueError(f"invalid integer {token!r} in outside-memory range") from error
+
+
+def parse_range_spec(spec: str) -> tuple[int, int]:
+    """Parse an outside-memory range in ``BASE:SIZE`` or ``BASE..END`` form."""
+    text = spec.strip()
+    if ".." in text:
+        start_s, sep, end_s = text.partition("..")
+        if not sep or ".." in end_s:
+            raise ValueError(f"malformed outside-memory range {spec!r}")
+        base = _parse_int_token(start_s)
+        end = _parse_int_token(end_s)
+        if end <= base:
+            raise ValueError(f"outside-memory range {spec!r} has end <= base")
+        return base, end - base
+    if ":" in text:
+        base_s, sep, size_s = text.partition(":")
+        if not sep or ":" in size_s:
+            raise ValueError(f"malformed outside-memory range {spec!r}")
+        return _parse_int_token(base_s), _parse_int_token(size_s)
+    raise ValueError(f"outside-memory range {spec!r} must use BASE:SIZE or BASE..END")
+
+
+def parse_payload_disk_outside(boot_args: str | None) -> int | None:
+    """Extract ``payload-disk-outside={0,1}`` from a boot-args string."""
+    if not boot_args:
+        return None
+    value: int | None = None
+    for token in boot_args.split():
+        if token.startswith("payload-disk-outside="):
+            raw = token.split("=", 1)[1]
+            if raw not in ("0", "1"):
+                raise ValueError(
+                    f"payload-disk-outside must be 0 or 1, got {raw!r}"
+                )
+            value = int(raw)
+    return value
+
+
+def validate_outside_memory_ranges(
+    ranges: list[tuple[int, int]],
+    layout: dict | None = None,
+    dts_path: Path = DEFAULT_FIRMWARE_DTS,
+) -> list[tuple[int, int]]:
+    """Fail-closed collision, redline, alignment and DRAM-containment checks."""
+    if layout is None:
+        layout = load_firmware_memory_layout(dts_path)
+    validated: list[tuple[int, int]] = []
+    for base, size in ranges:
+        if base < 0 or size <= 0:
+            raise ValueError(
+                f"outside-memory range ({base:#x}, {size:#x}) must have non-negative base and positive size"
+            )
+        if base > MAX_UINT64 - size:
+            raise ValueError(f"outside-memory range ({base:#x}, {size:#x}) overflows uint64")
+        if (base & (PAGE_SIZE - 1)) or (size & (PAGE_SIZE - 1)):
+            raise ValueError(
+                f"outside-memory range [{base:#x}, {base + size:#x}) is not 4 KiB page-aligned"
+            )
+        end = base + size
+        for name, r_base, r_size in layout["reserved"]:
+            r_end = r_base + r_size
+            if base < r_end and r_base < end:
+                raise ValueError(
+                    f"outside-memory range [{base:#x}, {end:#x}) overlaps reserved region "
+                    f"{name} [{r_base:#x}, {r_end:#x})"
+                )
+        if base < LOW_4G_LIMIT:
+            raise ValueError(
+                f"outside-memory range [{base:#x}, {end:#x}) violates low-4GiB redline (< {LOW_4G_LIMIT:#x})"
+            )
+        in_dram = any(
+            d_base <= base and end <= d_base + d_size
+            for d_base, d_size in layout["dram"]
+        )
+        if not in_dram:
+            raise ValueError(
+                f"outside-memory range [{base:#x}, {end:#x}) is not contained in an available DRAM range"
+            )
+        for prev_base, prev_size in validated:
+            prev_end = prev_base + prev_size
+            if base < prev_end and prev_base < end:
+                raise ValueError(
+                    f"outside-memory range [{base:#x}, {end:#x}) overlaps another outside range "
+                    f"[{prev_base:#x}, {prev_end:#x})"
+                )
+        validated.append((base, size))
+    return validated
+
+
 def adt_walk(data: bytes) -> dict:
     """Mirror ``AdtNode`` from DarwinBoot.c."""
     size = len(data)
@@ -142,6 +347,10 @@ def adt_walk(data: bytes) -> dict:
         "gpuaddon": None,
         "window": 0,
         "keep_packed": False,
+        "outside_memory_slots": 0,
+        "outside_memory_ranges": [],
+        "boot_args": None,
+        "payload_disk_outside": None,
     }
 
     def walk(offset: int, depth: int, parent_path: int) -> int:
@@ -154,6 +363,7 @@ def adt_walk(data: bytes) -> dict:
             raise ValueError(f"ADT node at depth {depth} claims too many properties")
         name = None
         candidate = trust_candidate = addon_candidate = memory_candidate = None
+        outside_candidate = boot_args_candidate = None
         for _ in range(properties):
             if size - offset < 36:
                 raise ValueError("ADT property header is truncated")
@@ -189,6 +399,17 @@ def adt_walk(data: bytes) -> dict:
                 if memory_candidate is not None or length != 8:
                     raise ValueError("ADT darwinboot-memory-size is duplicated or not 8 bytes")
                 memory_candidate = value_offset
+            if key == b"darwinboot-memory-outside":
+                if (outside_candidate is not None or length == 0
+                        or length % 16 != 0 or length > MAX_OUTSIDE_SLOTS * 16):
+                    raise ValueError(
+                        "ADT darwinboot-memory-outside is duplicated or has invalid table length"
+                    )
+                outside_candidate = (value_offset, length)
+            if key == b"boot-args":
+                if boot_args_candidate is not None:
+                    raise ValueError("ADT boot-args is duplicated")
+                boot_args_candidate = (value_offset, length)
             offset += length
             if ((offset + 3) & ~3) > size:
                 raise ValueError("ADT property padding runs past the tree")
@@ -218,6 +439,28 @@ def adt_walk(data: bytes) -> dict:
             result["window"] = _u64(data, memory_candidate)
             if not window_size_valid(result["window"]):
                 raise ValueError(f"ADT window {result['window']:#x} is not a valid allocation size")
+        if outside_candidate is not None:
+            if path != 1 or result["outside_memory_slots"] != 0:
+                raise ValueError("ADT darwinboot-memory-outside is not a single /chosen property")
+            out_offset, out_length = outside_candidate
+            slots = out_length // 16
+            result["outside_memory_slots"] = slots
+            for slot in range(slots):
+                pair_base = _u64(data, out_offset + slot * 16)
+                pair_size = _u64(data, out_offset + slot * 16 + 8)
+                if pair_base == 0 and pair_size == 0:
+                    continue
+                if pair_base == 0 or pair_size == 0:
+                    raise ValueError(
+                        f"ADT darwinboot-memory-outside slot {slot} has malformed (base={pair_base:#x}, size={pair_size:#x})"
+                    )
+                result["outside_memory_ranges"].append((pair_base, pair_size))
+        if boot_args_candidate is not None and path == 1:
+            ba_offset, ba_length = boot_args_candidate
+            raw_args = data[ba_offset:ba_offset + ba_length]
+            decoded = raw_args.split(b"\0", 1)[0].decode("utf-8", errors="strict")
+            result["boot_args"] = decoded
+            result["payload_disk_outside"] = parse_payload_disk_outside(decoded)
         if children > (size - offset) // 8:
             raise ValueError(f"ADT node at depth {depth} claims too many children")
         for _ in range(children):
@@ -239,6 +482,29 @@ def main() -> None:
     parser.add_argument("--adt", type=Path, required=True)
     parser.add_argument("--expect-kernel-bytes", type=int)
     parser.add_argument("--expect-kernel-sha256")
+    parser.add_argument(
+        "--outside-range",
+        action="append",
+        default=[],
+        metavar="BASE:SIZE|BASE..END",
+        help="outside-window physical range (e.g. DARWIN_INPUT_PAYLOAD_DISK) to validate fail-closed",
+    )
+    parser.add_argument(
+        "--boot-args",
+        help="optional boot-args string to inspect for payload-disk-outside={0,1}",
+    )
+    parser.add_argument(
+        "--payload-disk-outside",
+        type=int,
+        choices=(0, 1),
+        help="explicit override for payload-disk-outside switch (0 = safe fallback mode)",
+    )
+    parser.add_argument(
+        "--firmware-dts",
+        type=Path,
+        default=DEFAULT_FIRMWARE_DTS,
+        help="firmware memory DTS used for reserved-memory and DRAM collision checks",
+    )
     args = parser.parse_args()
 
     kernel = args.kernel.read_bytes()
@@ -261,6 +527,26 @@ def main() -> None:
             raise SystemExit(f"{name} sidecar is present but the ADT has no matching placeholder")
         if not present_here and placeholder is not None:
             raise SystemExit(f"ADT has a {name} placeholder but the sidecar is missing")
+
+    outside_switch = tree["payload_disk_outside"]
+    cli_boot_args_switch = parse_payload_disk_outside(args.boot_args)
+    if cli_boot_args_switch is not None:
+        outside_switch = cli_boot_args_switch
+    if args.payload_disk_outside is not None:
+        outside_switch = args.payload_disk_outside
+
+    outside_ranges = list(tree["outside_memory_ranges"])
+    outside_ranges.extend(parse_range_spec(spec) for spec in args.outside_range)
+    outside_status = None
+    if outside_switch == 0:
+        outside_status = "FALLBACK (payload-disk-outside=0)"
+    elif outside_ranges:
+        validated = validate_outside_memory_ranges(outside_ranges, dts_path=args.firmware_dts)
+        formatted = ", ".join(f"{base:#x}..{base + size:#x}" for base, size in validated)
+        outside_status = f"OK ranges={formatted}"
+    elif tree["outside_memory_slots"] > 0:
+        outside_status = f"PLACEHOLDER slots={tree['outside_memory_slots']}"
+
     print(
         f"kernel: OK segments={parsed['segments']} base={parsed['base']:#x} "
         f"end={parsed['end']:#x} entry={parsed['entry']:#x} span={parsed['span']:#x} "
@@ -273,6 +559,8 @@ def main() -> None:
         f"trustcache={'present' if tree['trustcache'] is not None else 'absent'} "
         f"gpuaddon={'present' if tree['gpuaddon'] is not None else 'absent'}"
     )
+    if outside_status is not None:
+        print(f"outside-memory: {outside_status}")
     if present["trustcache"] or present["gpuaddon"]:
         print("sidecars: " + ", ".join(name for name, here in present.items() if here))
     print("darwinboot preflight: OK")
