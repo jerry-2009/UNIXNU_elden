@@ -19,12 +19,14 @@ def with_bluetooth(template, qualification, *, pd_charge=False):
         raise ValueError('Unexpected existing Bluetooth mode')
 
     if pd_charge:
-        # Keep elden-ucsi-pdos and switch epd=0 -> epd=2; ewt=1 already selects
-        # shared WCN power mode 4, keeping the boot-args buffer within 1023 bytes.
-        tokens = ['epd=2' if token == 'epd=0' else token for token in args.split()]
-        new_args = ' '.join(tokens)
-        expected = dict(old, epd='2')
-        if arguments(new_args) != expected:
+        # Omit epd=0 and elden-ucsi-pdos, keep elden-wcn-power=4 (required for
+        # shared WCN7850 BT/WLAN bringup so step=628 succeeds) and append ep2
+        # (compact alias for epd=2 + elden-ucsi-pdos=1) within 1023 bytes.
+        omit = {'epd', 'elden-ucsi-pdos'}
+        tokens = [token for token in args.split() if token.partition('=')[0] not in omit]
+        new_args = ' '.join([*tokens, 'elden-wcn-power=4', 'ep2'])
+        expected = {key: value for key, value in old.items() if key not in omit}
+        if arguments(new_args) != dict(expected, **{'elden-wcn-power': '4', 'ep2': '1'}):
             raise ValueError('Unrelated station boot arguments changed')
     else:
         # epd defaults to 0. The PDO observer is optional while PD handoff is off.

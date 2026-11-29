@@ -15,7 +15,7 @@ Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、
 | 项目 | 当前证据 | 仍缺验收 |
 | --- | --- | --- |
 | Wi-Fi（Stage 1 基线） | `r98`（`d6f8bda`，`8058d2ed...`）EDL 首次冷启一次通过：`port=1 keys=2 RX=112 TX=71 EAPOL=4/2 done=42 ack=14`，DHCP DORA 获取 `192.168.68.50`，ARP/IGMPv3/mDNS/SSDP 双向收发。[r98 实录](evidence/wifi-station-r98-hardware-20261129.json) | 系统设置交互、重连、睡眠恢复及与蓝牙共享 WCN 共存 |
-| 电源（Stage 2 推进中） | 原厂 ADSP／GLINK／BMS 已接入。正常 GUI 亮度候选实测第二口 9 V／3 A 合同和 PD 交接完成，但交接后 10 个样本全为净放电（−736 至 −49 mA）。[实录](evidence/charge-link-pd-hardware-20261123.json) | 双口仲裁与 9V 稳定净充、断链恢复、真实旁路、80% 与 40–60% 完整周期和持久化 |
+| 电源（Stage 2 收尾） | `pd-r3`/`pd-r4` 已合入 `LinkSource`、`PdBootstrap` 错峰/无 20s 掉电/干净 `stop=1` 与 `elden-wcn-power=4 + ep2`（1023 B）：PPS 9V/5A 交接 `phase=1→6 error=0 restored=1`、`WLS 9.035V×506mA≈4.57W`（原厂 `i_sdp=500` 限幅）、`bypass,80,40-60,stock` 四模式 `charge_errors=[]`，突破 `step=628`（`bss=32` `EAPOL=2/1`）。[实录](evidence/charge-pd-link-r3-r4-hardware-20261129.json) | 突破原厂 `i_sdp=500` 的合法持续正净充电、9V PD 并发完成 DHCP `192.168.68.50`、真实物理旁路及完整低 SOC 周期 |
 | 根卷／GUI | 128GiB UFS 根卷，launchd、SpringBoard、Settings、真实上滑与点击已有记录 | 持久应用 Data、长时稳定与流畅度 |
 | 触控／显示 | 独立 Digitizer/HID、抬指链；CPU 显示约 60ms 样本，实指反馈明显改善 | 长时鬼触排除、完整 GPU 显示 |
 | CPU／RAM | 八核实际 online/work/timers/ipis=ff；诊断 RAM 6GiB、GUI 8GiB 有独立实录 | 全 16GB 安全地址压力验证；不要强制全核满载 |

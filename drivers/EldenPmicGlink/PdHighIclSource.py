@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 USB_ICL_PATH = ROOT / "profiles/v91/sources/power/UsbIcl.c"
+PD_BOOTSTRAP_PATH = ROOT / "profiles/v91/sources/power/PdBootstrap.c"
 
 
 def replace(text, old, new):
@@ -16,6 +17,22 @@ def replace(text, old, new):
         raise ValueError("PdHighIcl anchor changed: " + old[:90])
     return text.replace(old, new, 1)
 
+
+def pd_bootstrap():
+    """Stagger PD thermal pulse past Wi-Fi cold-boot and drop the 20s suspend_icl=0 window."""
+    text = PD_BOOTSTRAP_PATH.read_text(encoding="utf-8")
+    old_wait = "        if(s->stable<2)break;"
+    new_wait = "        if(s->stable<2||in->cycle<20)break;"
+    if text.count(old_wait) != 2:
+        raise ValueError("PdBootstrap stable wait anchor changed")
+    # Only stagger the first occurrence (EldenPdBootWait -> EldenPdBootPulse), not EldenPdBootContract.
+    text = text.replace(old_wait, new_wait, 1)
+    old_suspend = """        if(s->mode==1){s->phase=EldenPdBootDone;s->restored=true;}
+        else{s->phase=EldenPdBootSuspend;s->expires=in->now_ms+20000;s->saw_zero=false;}"""
+    new_suspend = """        if(s->mode==1||s->mode==2){s->phase=EldenPdBootDone;s->restored=true;}
+        else{s->phase=EldenPdBootSuspend;s->expires=in->now_ms+20000;s->saw_zero=false;}"""
+    text = replace(text, old_suspend, new_suspend)
+    return text.encode("utf-8")
 
 def usb_icl():
     text = USB_ICL_PATH.read_text(encoding="utf-8")
@@ -55,6 +72,17 @@ def client():
     new_var = "static unsigned usbIclSends;\nstatic uint32_t pdHighIclSeen;"
     text = replace(text, old_var, new_var)
 
+    old_pdos = """    unsigned pdos=0;PE_parse_boot_argn("elden-ucsi-pdos",&pdos,sizeof(pdos));
+    elden_ucsi_enable_pdos(&ucsi,pdos==1);
+    unsigned bootMode=0,thermalMode=0;if(!PE_parse_boot_argn("elden-pd-bootstrap",&bootMode,sizeof(bootMode)))PE_parse_boot_argn("epd",&bootMode,sizeof(bootMode));"""
+    new_pdos = """    unsigned pdos=0;PE_parse_boot_argn("elden-ucsi-pdos",&pdos,sizeof(pdos));
+    unsigned ep2=0;if(PE_parse_boot_argn("ep2",&ep2,sizeof(ep2))&&ep2==1&&!pdos)pdos=1;
+    elden_ucsi_enable_pdos(&ucsi,pdos==1);
+    unsigned bootMode=0,thermalMode=0;if(!PE_parse_boot_argn("elden-pd-bootstrap",&bootMode,sizeof(bootMode))){
+        if(!PE_parse_boot_argn("epd",&bootMode,sizeof(bootMode))&&ep2==1)bootMode=2;
+    }"""
+    text = replace(text, old_pdos, new_pdos)
+
     old_high = "bool high=ucsiFresh&&!elden_pd_contract(pd.source_pdos,pd.pdo_count,pd.rdo,&contract)&&contract.type==0&&contract.exact_voltage&&"
     new_high = "bool high=ucsiFresh&&!elden_pd_contract(pd.source_pdos,pd.pdo_count,pd.rdo,&contract)&&(contract.type==0||contract.type==3)&&contract.exact_voltage&&"
     text = replace(text, old_high, new_high)
@@ -65,6 +93,7 @@ def client():
                 notify.registered&&!notify.quarantined,budget,request);"""
     new_call = """            uint32_t iclBudget=budget;
             if(bootMode==2&&bootstrap.phase==EldenPdBootDone&&bootstrap.restored&&
+                !__atomic_load_n(&bootstrapStop,__ATOMIC_ACQUIRE)&&
                 budget==500000&&!icl.suspend_requested&&
                 ucsiCommittedExpiry&&now<ucsiCommittedExpiry&&ucsi.phase!=EldenUcsiFailed&&
                 poll.committed.value[EldenChargeUsb2Online].raw==1&&

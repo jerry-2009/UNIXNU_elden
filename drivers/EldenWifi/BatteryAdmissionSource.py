@@ -9,9 +9,21 @@ def replace(text,old,new):
     return text.replace(old,new,1)
 
 
+def charge_policy_header():
+    sys.path.insert(0,str(ROOT/'drivers/EldenPmicGlink'))
+    from LinkSource import header as link_header
+    return link_header()
+
+
+def charge_policy_source():
+    sys.path.insert(0,str(ROOT/'drivers/EldenPmicGlink'))
+    from LinkSource import policy as link_policy
+    return link_policy()
+
+
 def client():
     sys.path.insert(0,str(ROOT/'drivers/EldenPmicGlink'))
-    from PdStartupSource import client as original
+    from PdStartupSource import recovery_client as original
     text=original().decode()
     text=replace(text,'#include "ChargePolicy.h"','#include "ChargePolicy.h"\n#include "BatteryAdmission.h"')
     marker='static void publishRaw(const EldenChargePoll &poll,uint64_t ageMs) {'
