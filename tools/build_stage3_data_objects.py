@@ -487,6 +487,13 @@ def build_umac_runtime(out_dir: Path):
     old_g_start = pci_src.index('static int elden_umac_wake_get(struct ath12k_base *ab)\n{')
     old_g_end = pci_src.index('\n}\n', old_g_start) + 2
     pci_patched = pci_src[:old_g_start] + new_get + pci_src[old_g_end:]
+    # Also sync elden_umac_register_begin from UmacRegisterAccess.inc
+    b_start = umac_inc.index('static int elden_umac_register_begin(struct ath12k_base *ab, u32 offset, bool *taken)\n{')
+    b_end = umac_inc.index('\n}\n', b_start) + 2
+    new_begin = umac_inc[b_start:b_end]
+    old_b_start = pci_patched.index('static int elden_umac_register_begin(struct ath12k_base *ab, u32 offset, bool *taken)\n{')
+    old_b_end = pci_patched.index('\n}\n', old_b_start) + 2
+    pci_patched = pci_patched[:old_b_start] + new_begin + pci_patched[old_b_end:]
     old_put = (
         '    if (ab != elden_umac_owner || !elden_umac_device) return;\n'
         '    if (READ_ONCE(elden_umac_access_refs)) {\n'
@@ -634,14 +641,48 @@ def build_umac_runtime(out_dir: Path):
     }, indent=2))
 
 
+def build_pcie_root_object(out_dir: Path):
+    """Compile drivers/EldenPcie/Root.c with scalar freestanding flags for libEldenPcie.a."""
+    import re
+    sys.path.insert(0, str(ROOT / 'tools'))
+    from replay_xnu_objects import global_symbols, sections
+    out_dir.mkdir(parents=True, exist_ok=True)
+    d = ROOT / 'drivers/EldenPcie'
+    obj = out_dir / 'Root.o'
+    cmd = [
+        '/root/llvm-20/bin/clang', '-target', 'arm64-apple-ios17.0',
+        '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+        '-ffreestanding', '-fno-builtin', '-fno-stack-protector', '-mgeneral-regs-only',
+        '-c', str(d / 'Root.c'), '-o', str(obj),
+    ]
+    r = subprocess.run(cmd, cwd=out_dir, capture_output=True)
+    (out_dir / 'Root.log').write_bytes(r.stdout + r.stderr)
+    if r.returncode != 0:
+        raise RuntimeError('Root.c compile failed:\n' + r.stderr.decode(errors='ignore')[-2000:])
+    asm = subprocess.check_output(['/root/llvm-20/bin/llvm-objdump', '-dr', str(obj)], text=True)
+    assert not re.search(r'^\s*[0-9a-f]+:\s+[0-9a-f]{8}\s+.*\b[qvdshb]\d+(?:\b|\.)', asm, re.M), 'SIMD/FP in Root.o'
+    assert not any(n.endswith('/__mod_init_func') for n in sections(obj)), 'mod_init_func in Root.o'
+    syms = global_symbols(obj)
+    exports = sorted(n for n, v in syms.items() if v[0] & 0x0e)
+    imports = sorted(n for n, v in syms.items() if not v[0] & 0x0e)
+    assert imports == ['_elden_pcie_phy_start'], f'unexpected Root.o imports: {imports}'
+    res = {'root_object': str(obj), 'root_sha256': sha(obj), 'source_sha256': sha(d / 'Root.c'), 'exports': exports, 'imports': imports}
+    (out_dir / 'root_result.json').write_text(json.dumps(res, indent=2) + '\n')
+    print(json.dumps(res, indent=2))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--package-kernel', type=Path, help='Skip object build and package/audit G0/G1/G2 from this kernel dir')
     p.add_argument('--build-umac-runtime', action='store_true', help='Build ath12k_pci.o (startup-hold=1) + Station.o (dp.tcl.r2) + WifiRuntimeMsiBinding.o')
+    p.add_argument('--build-pcie-root', action='store_true', help='Build drivers/EldenPcie/Root.o for libEldenPcie.a')
     p.add_argument('--live-dir', type=Path, default=Path('/mnt/d/Desktop/Git/Patch/Y700-Elden/edl_work/live-stage3-persist-20261129'))
     a = p.parse_args()
     out = a.output.resolve()
+    if a.build_pcie_root:
+        build_pcie_root_object(out)
+        return
     if a.build_umac_runtime:
         build_umac_runtime(out)
         return

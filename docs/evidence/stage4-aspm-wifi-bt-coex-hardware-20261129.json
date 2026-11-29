@@ -1,0 +1,75 @@
+{
+  "date": "2026-11-29",
+  "stage": "Stage 4 PCIe RC ASPM L0s/L1 Clear + UMAC Rewake + CEPWR_TX Coex Hardware Test",
+  "base_commit": "6ef839d",
+  "build_host": "DESKTOP-QXZH WSL Ubuntu-22.04 incremental pipeline (CiscoMac offline)",
+  "full_asset_source_closure": false,
+  "changes": [
+    "drivers/EldenPcie/Root.c: clear RC Link Control ASPM L0s/L1 bits (lctl & 0xfffcu) before writing Link Control 2 in root_config(); TestRoot.c 1844 scenarios / 3605158 checks passed; Root.o recompiled (a68bebb5...) and archived into libEldenPcie.a",
+    "drivers/EldenWifi/UmacRegisterAccess.inc & tools/build_stage3_data_objects.py: check 0x3004 != 1U in elden_umac_register_begin() with rewake=1 telemetry, synced into ath12k_pci.o (5330cab2...)",
+    "drivers/EldenWifi/portable/station/StationOemEapolCritical.py: added CEPWR_TX scratch/wake/win/ee/err/ev telemetry when dp.st.txFrames && !dp.st.txCompletions (Station.o 2a54b0bf..., WifiRuntimeMsiBinding.o 5a8dc93d...)",
+    "tools/build_wifi_station_kernel.py: added --pcie-root-object to replace Root.o in libEldenPcie.a"
+  ],
+  "artifact": {
+    "image_path": "edl_work/live-stage4-aspm-20261129/boot-signed-stage3-resume.img",
+    "image_sha256": "30bb1224839a6e81366d542b5eebb607a8541ea420909bb879f28f9767cfd0c3",
+    "audit_path": "edl_work/live-stage4-aspm-20261129/audit-stage3-resume.json",
+    "audit_sha256": "7f2e995cc1e6b0e1fd7a3bd93ebac830a1c18d49d02af8b204b54f1f2b0706b5",
+    "kernel_prelink_sha256": "4ef6361a73b480bf0306b69b57a2a8cc81a9b3c15631d658d1c7550f219f5b9d",
+    "kernel_entry_sha256": "d378bb47ef36b1d3b53e534689a355d7894508a1b9e283db8f4c279c6cc55aff",
+    "root_o_before_sha256": "c60809bb1740bbe2a22878cb7e4ee3e6516e4cc551654c8c382d103651656aa4",
+    "root_o_after_sha256": "a68bebb58148918b03560dd66811c51b5a4276d59c232d2a1c442ffb7068d39f",
+    "ath12k_pci_o_sha256": "5330cab2fb283c3a4e4976f63a76aaa2380c4685a1ed15454cf5ab61bf8fdc7f",
+    "station_o_sha256": "2a54b0bf202e261c218d9bbdd022cbb4500c8a6136f3bb4948fad48a30590a00",
+    "binding_o_sha256": "5a8dc93dccf44dfc3a2aad0b7de420e6b4a934dfd52b69eaddf930375e5a5075",
+    "session": "f3ccead4613dd2c1",
+    "boot_args_bytes": 1002,
+    "floor": [1738713600, 0, 3],
+    "accepted_static": true,
+    "flash_result_sha256": "c5f0b89bfd8f226ac237f01e60924aece00c4348c494ed30eecedc7c8a02f9d3",
+    "flash_full_readback_sha256": "30bb1224839a6e81366d542b5eebb607a8541ea420909bb879f28f9767cfd0c3"
+  },
+  "runs": {
+    "boot1": {
+      "raw_path": "edl_work/live-stage4-aspm-20261129/boot1-console/20261129-130705.bin",
+      "raw_sha256": "76b0367725dca8177965d4e4957d5d5eec7f1a01bb16d21709b26659b69a4dbe",
+      "raw_bytes": 225557,
+      "cepwr_scan_count": 0,
+      "umac_rewake_count": 0,
+      "wifi_observed": "stage=714 auth=1 assoc=1 port=0 keys=0 RX=2 TX=1 EAPOL=2/1 done=0 ack=0; TCL_CONFIG HP=8 TP=8, WBM_CONFIG HP=0 TP=0; CEPWR_TX scratch=00000002 wake=00000001 win=4000003c ee=00000002 err=cafecace ev=00000353 (WMI events froze at 851 after TX #1 despite UMAC/PCIe/MHI remaining awake in Mission Mode; no DHCP 192.168.68.50)",
+      "bt_observed": "ELDEN_BT_DISCOVERY ext=100 incomplete=0 malformed=0; ELDEN_BT_HOST withdrawn guard=1 out=69 up=169 dropped=0",
+      "persist_data": "ELDEN_RAM_PERSIST state=2 present=153125 -> ELDEN_DATA_PERSIST_SUMMARY writes=37882 syncs=4686 present=167586 errors=0",
+      "panics": 0,
+      "clean_shutdown": "5/5 unmounts err=0; ELDEN_DATA REBOOT_FENCE durable=1 closed=1; ELDEN_UFS_IDLE stop=0; ELDEN_WCN stop=0; ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7"
+    },
+    "boot2": {
+      "raw_path": "edl_work/live-stage4-aspm-20261129/boot2-console/20261129-131245.bin",
+      "raw_sha256": "76b708f5957058d73b1e1553fd6fcd94d311f1666e3d96c26809e680a6e68041",
+      "raw_bytes": 203081,
+      "cepwr_scan_count": 0,
+      "umac_rewake_count": 0,
+      "wifi_observed": "stage=714 auth=1 assoc=1 port=0 keys=0 RX=4 TX=0 EAPOL=4/0 done=0 ack=0; with TX=0, WMI events climbed continuously to 1247 without freezing across 85s+ uptime (no DHCP)",
+      "bt_observed": "ELDEN_BT_DISCOVERY ext=54 incomplete=0 malformed=0; ELDEN_BT_HOST withdrawn guard=1 out=63 up=117 dropped=0",
+      "persist_data": "ELDEN_RAM_PERSIST state=2 present=167586 -> ELDEN_DATA_PERSIST_SUMMARY writes=27993 syncs=4020 present=167883 errors=0",
+      "panics": 0,
+      "clean_shutdown": "5/5 unmounts err=0; ELDEN_DATA REBOOT_FENCE durable=1 closed=1; ELDEN_UFS_IDLE stop=0 phase=4 error=0 active=0; ELDEN_WCN stop=0 uart-close=0 state=0 boot-shared-votes-retained=1; ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7"
+    }
+  },
+  "conclusions": {
+    "cepwr_scan_eliminated": true,
+    "bt_coex_ble_scan_passed": true,
+    "stage3_persistent_data_passed": true,
+    "wifi_dhcp_60s_l3_passed": false,
+    "next_diagnosis": "CEPWR_TX proved scratch=2 wake=1 win=4000003c ee=2 err=cafecace after TX #1, falsifying PCIe/UMAC sleep as the sole cause of post-TX WBM=0/WMI freeze. Boot #2 (TX=0) ran to events=1247 without freezing, whereas Boot #1 (TX=1) froze at events=851 while BLE extended scan (ext=100) was concurrently active (unlike r98 where BT client=0). Next focus: isolate concurrent BT BLE scan vs Wi-Fi TX path (WMI BTCOEX / BTC arbitration or TX buffer DMA/SMMU on persistent-Data+BT kernel)."
+  },
+  "physical_fastboot_return": true,
+  "stock_restore": {
+    "result_path": "edl_work/live-stage4-aspm-20261129/restore-stock/result.json",
+    "result_sha256": "f4f1ac9b87bf34cb1d8c4f5770944e44cf4bde4914043a4fb96b3695779d6753",
+    "battery_mv": 4406,
+    "full_readback_stock_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "verified_boot_state": "green",
+    "adb_battery_level": 98,
+    "adb_battery_mv": 4435
+  }
+}

@@ -63,6 +63,8 @@ static int elden_umac_register_begin(struct ath12k_base *ab, u32 offset, bool *t
     unsigned checks = 0;
     u32 after = 0xffffffffU;
     int ret;
+    bool need_wake;
+    bool rewake = false;
     *taken = false;
     if (!elden_umac_access_enabled || ab->hw_rev != ATH12K_HW_PEACH_HW20 ||
         offset < ACCESS_ALWAYS_OFF ||
@@ -81,7 +83,10 @@ static int elden_umac_register_begin(struct ath12k_base *ab, u32 offset, bool *t
     spin_lock_bh(&elden_umac_access_lock);
     ret = elden_umac_access_fault;
     if (!ret && elden_umac_access_refs == ~0U) ret = -EOVERFLOW;
-    if (!ret && !elden_umac_access_refs) {
+    need_wake = !ret && (!elden_umac_access_refs ||
+                         elden_pci_read32_raw(ab, ELDEN_UMAC_WAKE_OFFSET) != 1U);
+    if (need_wake) {
+        rewake = elden_umac_access_refs > 0;
         elden_pci_write32_raw(ab, ELDEN_UMAC_WAKE_OFFSET, 1);
         for (checks = 0; checks < ELDEN_UMAC_CHECKS; checks++) {
             after = elden_pci_read32_raw(ab, ELDEN_UMAC_SCRATCH_OFFSET);
@@ -103,6 +108,10 @@ static int elden_umac_register_begin(struct ath12k_base *ab, u32 offset, bool *t
     }
     spin_unlock_bh(&elden_umac_access_lock);
     if (ret) mhi_device_put(elden_umac_device);
+    if (rewake)
+        ath12k_warn(ab, "ELDEN_UMAC_REG rewake=1 ret=%d offset=%x scratch=%x checks=%u refs=%u\n",
+                    ret, offset, after, checks < ELDEN_UMAC_CHECKS ? checks + 1 : checks,
+                    elden_umac_access_refs);
     if (ret || elden_umac_access_notes++ < 8)
         ath12k_warn(ab, "ELDEN_UMAC_REG begin=%d offset=%x scratch=%x checks=%u refs=%u\n",
                     ret, offset, after, checks < ELDEN_UMAC_CHECKS ? checks + 1 : checks,

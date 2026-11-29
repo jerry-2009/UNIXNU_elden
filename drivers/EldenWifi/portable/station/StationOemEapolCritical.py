@@ -125,7 +125,16 @@ def station(data, *, oem_target_pdev=False, oem_tcl_v1=False):
         dp.st.lastTxSource,dp.st.lastTxReason,dp.st.txNotAcked,dp.st.txBadCookie,
         dp.st.rxEntries,dp.st.excEntries
     };
-    diag_line("WBM_SUM src/rsn/nAck/badC/rx/exc",wbm_sum,6);'''
+    diag_line("WBM_SUM src/rsn/nAck/badC/rx/exc",wbm_sum,6);
+    if(dp.st.txFrames&&!dp.st.txCompletions){
+        const uint32_t bhi=owner_io.read(owner_io.owner,0x28u);
+        const uint32_t cepwr_tx[]={
+            owner_io.read(owner_io.owner,0x1e04040u),owner_io.read(owner_io.owner,0x3004u),
+            owner_io.read(owner_io.owner,0x3278u),
+            bhi<0x10000u?owner_io.read(owner_io.owner,bhi+0x28u):0xffffffffu,
+            bhi<0x10000u?owner_io.read(owner_io.owner,bhi+0x30u):0xffffffffu,link.events
+        };
+        diag_line("CEPWR_TX scratch/wake/win/ee/err/ev",cepwr_tx,6);}'''
         edits.append((diag_anchor, diag_extra))
         wake_anchor = 'follow(now);key_turn(now);transmit();tx_diagnostic(now);port_replies();publish_snapshot();protocol_status(out);'
         wake_extra = wake_anchor + '''

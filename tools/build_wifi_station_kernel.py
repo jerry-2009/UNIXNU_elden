@@ -20,6 +20,7 @@ def main():
     p.add_argument('--ramblock-archive',type=Path,help='Optional libRamBlock.a replacement (e.g. Stage 3 ELDEN_DATA_STORE PersistOverlay)')
     p.add_argument('--display-archive',type=Path,help='Optional libNativeLegacyDisplay.late.a replacement (e.g. Stage 3 EldenKeyEventsGlue)')
     p.add_argument('--kern-exec-object',type=Path,help='Optional kern_exec.o replacement (e.g. Stage 3 2GiB guard + edus alias)')
+    p.add_argument('--pcie-root-object',type=Path,help='Optional Root.o replacement inside libEldenPcie.a (e.g. RC ASPM L0s/L1 clear)')
     p.add_argument('--expanded-data-seed',type=Path,help='Optional 2GiB data seed result.json to mark expanded_data + persistent_data_store')
     a=p.parse_args();parent,out=a.parent_build.resolve(),a.output.resolve();prior=read(parent/'result.json');runtime=read(a.runtime_build/'result.json');worker=read(a.native_build/'result.json');core=read(a.core_build/'result.json');assets=read(a.assets/'result.json')
     from wifi_station import qualify_runtime,qualify_native
@@ -57,6 +58,7 @@ def main():
         data=subprocess.check_output(['ar','p',str(oldar),name]);before[name]=hashlib.sha256(data).hexdigest()
         if name=='Native.o':data=(a.native_build/name).read_bytes()
         if name=='WifiRuntimeMsiBinding.o':data=(a.runtime_build/name).read_bytes()
+        if name=='Root.o' and a.pcie_root_object:data=a.pcie_root_object.resolve().read_bytes()
         (archive/name).write_bytes(data);after[name]=hashlib.sha256(data).hexdigest()
     newar=archive/'libEldenPcie.a';subprocess.run(['ar','rcs',str(newar),*names],cwd=archive,env=dict(os.environ,ZERO_AR_DATE='1'),check=True)
     original=(parent/'link.filelist').read_text();oldcore=Path(core['base']['command'][core['base']['command'].index('-o')+1])
@@ -142,6 +144,9 @@ def main():
                   'scripts/driver-patches/EldenDataStore.inc','scripts/driver-patches/EldenDataInspect.inc','scripts/driver-patches/EldenDataCommandGate.inc',
                   'patches/xnu/EldenWatchdogPolicy.inc','patches/xnu/EldenIconCpuStage.inc','drivers/EldenWifi/UmacRegisterAccess.inc'):
             if (ROOT/n).exists():inputs[n]=sha(ROOT/n)
+    if a.pcie_root_object:
+        if (ROOT/'drivers/EldenPcie/Root.c').exists():
+            inputs['drivers/EldenPcie/Root.c']=sha(ROOT/'drivers/EldenPcie/Root.c')
     if sys.platform=='linux':
         for n in list(inputs):
             if (ROOT/n).exists() and (n.startswith('tools/') or hashlib.sha256((ROOT/n).read_bytes().replace(b'\r\n',b'\n')).hexdigest()==inputs[n]):
@@ -161,6 +166,8 @@ def main():
         components['libNativeLegacyDisplay.late.a']=dict(path=str(a.display_archive.resolve()),sha256=sha(a.display_archive.resolve()))
     if a.kern_exec_object:
         components['kern_exec.o']=dict(path=str(a.kern_exec_object.resolve()),sha256=sha(a.kern_exec_object.resolve()))
+    if a.pcie_root_object:
+        components['Root.o']=dict(path=str(a.pcie_root_object.resolve()),sha256=sha(a.pcie_root_object.resolve()))
     proof=dict(prior);proof.update(station_trial=True,portable_scan_trial=False,station_runtime=runtime,station_worker=worker,station_parent=prior,
         station_parent_kernel_sha256=prior['kernel_sha256'],station_parent_native_sha256=prior['native_sha256'],kernel_sha256=sha(out/'kernel.macho'),native_sha256=sha(out/'native.macho'),
         source_inputs=inputs,component_objects=components,core=core,service_assets=assets,original_physical_return_preserved=True,entry_delta=7124,

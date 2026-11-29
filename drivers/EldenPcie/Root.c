@@ -139,11 +139,13 @@ static int root_config(EldenPcieRoot *r){
         cap=(value>>8)&255u;
     }
     if(cap||!r->root_pcie_cap||r->root_pcie_cap>0xcc)return -19;
-    uint32_t cmd=0,ctl2=0;
+    uint32_t cmd=0,lctl=0,ctl2=0;
     if((rc=rd(r,EldenPcieDbi,4,&cmd,false))||(rc=wr(r,EldenPcieDbi,4,(cmd&0xffffu)|6u))||
        (rc=wait_bits(r,EldenPcieDbi,4,6,6,1000))||
        (rc=update(r,EldenPcieDbi,0x18,UINT32_MAX,0x00010100))||
        (rc=update(r,EldenPcieDbi,0xb40,UINT32_MAX,20))||
+       (rc=rd(r,EldenPcieDbi,r->root_pcie_cap+0x10,&lctl,false))||
+       (rc=wr(r,EldenPcieDbi,r->root_pcie_cap+0x10,lctl&0xfffcu))||
        (rc=rd(r,EldenPcieDbi,r->root_pcie_cap+0x30,&ctl2,false))||
        (rc=wr(r,EldenPcieDbi,r->root_pcie_cap+0x30,(ctl2&0xfff0u)|r->max_gen)))return rc;
     return wait_bits(r,EldenPcieDbi,r->root_pcie_cap+0x30,15,r->max_gen,1000);
