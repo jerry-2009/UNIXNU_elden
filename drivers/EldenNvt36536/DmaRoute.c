@@ -13,7 +13,7 @@ static bool span(uint64_t a,size_t n,unsigned bits){
 /* 0=boot baseline, 1=owned active route, 2=owned invalid SMR tombstone. */
 static int snapshot(EldenTouchDmaRouteOwner *p,unsigned state){
     const EldenTouchRouteIo *io=&p->io;
-    if(io->read(io->context,0)!=ELDEN_TOUCH_DMA_CR0||
+    if(!elden_touch_dma_cr0_supported(io->read(io->context,0))||
        io->read(io->context,0x20)!=ELDEN_TOUCH_DMA_ID0||
        io->read(io->context,0x24)!=ELDEN_TOUCH_DMA_ID1||
        io->read(io->context,0x28)!=ELDEN_TOUCH_DMA_ID2)return -95;

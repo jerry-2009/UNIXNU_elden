@@ -18,7 +18,8 @@ int elden_smmu_select_boot_domain(const EldenSmmuSelectIo *io,EldenSmmuSelection
     s->stage=1;
     if((rc=rd(io,s,0,&s->cr0))||(rc=rd(io,s,0x20,&s->id0))||
        (rc=rd(io,s,0x24,&s->id1))||(rc=rd(io,s,0x28,&s->id2)))return fail(s,rc);
-    if(s->cr0!=ELDEN_TOUCH_DMA_CR0||s->id0!=ELDEN_TOUCH_DMA_ID0||s->id1!=ELDEN_TOUCH_DMA_ID1||s->id2!=ELDEN_TOUCH_DMA_ID2)return fail(s,-95);
+    if(!elden_touch_dma_cr0_supported(s->cr0)||s->id0!=ELDEN_TOUCH_DMA_ID0||
+       s->id1!=ELDEN_TOUCH_DMA_ID1||s->id2!=ELDEN_TOUCH_DMA_ID2)return fail(s,-95);
     if((rc=rd(io,s,0x48,&value)))return fail(s,rc);
     if(value)return fail(s,-5);
     s->stage=2;const uint32_t boot[]=ELDEN_TOUCH_DMA_ACTIVE_SMR;

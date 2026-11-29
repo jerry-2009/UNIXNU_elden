@@ -51,6 +51,11 @@ int main(void){
     reset();EldenTouchDmaRouteOwner baseline={0};CHECK(!attach(&baseline));CHECK(!elden_touch_route_detach(&baseline,37));
     CHECK(m.cb0==0xe0&&m.writes==3&&elden_smmu_boot_route_state()==EldenSmmuBootSealedEmpty);
     CHECK(elden_smmu_boot_route_reserve(&m,&route)==-16); /* late install forbidden */
+    reset();m.regs[0]=0x00250406u;
+    EldenTouchDmaRouteOwner r85={0};CHECK(!attach(&r85));CHECK(!elden_touch_route_detach(&r85,37));
+    CHECK(m.regs[0]==0x00250406u&&m.writes==3);
+    reset();m.regs[0]=0x00350406u;
+    EldenTouchDmaRouteOwner unknown={0};CHECK(attach(&unknown)==-95&&!m.writes&&!m.held);
     reset();publish();install_model();uint32_t before[0x2000/4];memcpy(before,m.regs,sizeof(before));
     EldenTouchDmaRouteOwner known={0};CHECK(!attach(&known));CHECK(!elden_touch_route_observe(&known,37));
     CHECK(!elden_touch_route_detach(&known,37));before[0xc1c/4]=0;

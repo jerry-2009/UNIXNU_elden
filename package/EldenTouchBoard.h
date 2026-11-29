@@ -26,6 +26,12 @@
 #define ELDEN_TOUCH_DMA_ID0 0x4c017e84u
 #define ELDEN_TOUCH_DMA_ID1 0x60000053u
 #define ELDEN_TOUCH_DMA_ID2 0x00005111u
+/* The 2026-11-29 r85 probe found a second CR0 value with the same IDs.
+ * Only MemAttr differs; MTCFG is clear in both snapshots. */
+static inline int elden_touch_dma_cr0_supported(uint32_t cr0)
+{
+    return cr0 == ELDEN_TOUCH_DMA_CR0 || cr0 == 0x00250406u;
+}
 #define ELDEN_TOUCH_DMA_SLOTS 132u
 #define ELDEN_TOUCH_DMA_BANKS 83u
 #define ELDEN_TOUCH_DMA_UNUSED_S2CR 0x0300006eu

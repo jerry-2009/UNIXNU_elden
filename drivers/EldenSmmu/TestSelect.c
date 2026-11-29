@@ -24,6 +24,10 @@ int main(void){
     CHECK(s.ready&&s.route.slot==8&&s.route.bank==7&&s.asid==1&&s.cb0_sctlr==0xe0);
     unsigned calls=m.calls;uint32_t original[0x100000/4];memcpy(original,m.r,sizeof(original));
     CHECK(!elden_smmu_select_boot_domain(&io,&s)&&!memcmp(original,m.r,sizeof(original)));
+    reset();m.r[0]=0x00250406u;
+    CHECK(!elden_smmu_select_boot_domain(&io,&s)&&s.ready&&s.cr0==0x00250406u);
+    reset();m.r[0]=0x00350406u;
+    CHECK(elden_smmu_select_boot_domain(&io,&s)==-95&&!s.ready&&s.stage==1&&s.reads==4);
     for(unsigned i=1;i<=calls;i++){reset();m.fail_at=i;CHECK(elden_smmu_select_boot_domain(&io,&s)==-5&&!s.ready);}
     reset();m.r[(0x81000)/4]=1;m.r[(0x81000+0x24)/4]=1u<<16;m.r[(0x81000+0x2c)/4]=2u<<16;
     CHECK(!elden_smmu_select_boot_domain(&io,&s)&&s.asid==3);
