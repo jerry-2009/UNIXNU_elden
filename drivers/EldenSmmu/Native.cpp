@@ -177,8 +177,9 @@ extern "C" int elden_wifi_smmu_early_initialize(void){
     unsigned expected=0;if(enabled!=1||!__atomic_compare_exchange_n(&run,&expected,1,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))return -16;
     Context *c=new Context;if(!c){finish(nullptr,-12);return -12;}
     unsigned emo=0;PE_parse_boot_argn("emo",&emo,sizeof(emo));
+    unsigned eca=0;PE_parse_boot_argn("eca",&eca,sizeof(eca));
     __atomic_store_n(&active,c,__ATOMIC_RELEASE);
-    int rc=(emo==1)?initialize_w2_shared(c):initialize(c);
+    int rc=(emo==1||eca==1)?initialize_w2_shared(c):initialize(c);
     if(!rc&&__atomic_load_n(&c->fault_claimed,__ATOMIC_ACQUIRE))rc=-5;
     finish(c,rc);return rc;
 }

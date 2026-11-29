@@ -13,6 +13,10 @@ namespace {
 static constexpr uint32_t kW2SensorSession = 3u;
 static constexpr uint64_t kW2SensorIova = 0x40000000ULL;
 static constexpr uint32_t kW2SensorBytes = (2u << 20) + 4096u;
+#ifdef ELDEN_SMMU_WITH_CAMERA
+static constexpr uint64_t kW3CameraIova = 0x20000000ULL;
+static constexpr uint64_t kW3CameraAperture = 0x08000000ULL; /* 128 MiB */
+#endif
 static constexpr uint64_t kW2Epoch = 1ULL;
 
 struct W2SharedState {
@@ -27,6 +31,13 @@ struct W2SharedState {
     EldenSmmuSharedLease wifi_lease = {};
     EldenSmmuSharedLease sensor_lease = {};
     EldenSensorMemoryView sensor_view = {};
+#ifdef ELDEN_SMMU_WITH_CAMERA
+    EldenCameraNativeDma *camera_dma = nullptr;
+    EldenSmmuSharedLease camera_lease = {};
+    EldenCameraDmaView camera_view = {};
+    uint32_t camera_actlr = 0;
+    uint32_t camera_enabled = 0;
+#endif
     EldenSmmuSharedConfig config = {};
     uint32_t wifi_actlr = 0;
     uint32_t sensor_actlr = 0;
@@ -49,10 +60,25 @@ static int w2_admit(void *v, uint64_t owner, uint64_t epoch, int cleanup) {
     if (ml_at_interrupt_context() || !armcpu_gic_ready) return -11;
     if (!cleanup) {
         if (__atomic_load_n(&stopping, __ATOMIC_ACQUIRE)) return -11;
-        if (!elden_wifi_smmu_early_guard()) return -11;
+        if (!__atomic_load_n(&w->committed, __ATOMIC_ACQUIRE) && !elden_wifi_smmu_early_guard()) return -11;
     }
     return 0;
 }
+
+#ifdef ELDEN_SMMU_WITH_CAMERA
+extern "C" int elden_smmu_w3_camera_info(EldenCameraNativeDma **dma_out, EldenSmmuNativeStatus *status_out, uint64_t *owner_out, uint64_t *epoch_out) {
+    W2SharedState *w = __atomic_load_n(&gW2Shared, __ATOMIC_ACQUIRE);
+    if (!w || !__atomic_load_n(&w->committed, __ATOMIC_ACQUIRE) || !w->camera_enabled || !w->native || !w->camera_dma) return -19;
+    if (dma_out) *dma_out = w->camera_dma;
+    if (owner_out) *owner_out = (uint64_t)(uintptr_t)w->ctx;
+    if (epoch_out) *epoch_out = kW2Epoch;
+    if (status_out) {
+        int rc = elden_smmu_native_status(w->native, status_out);
+        if (rc) return rc;
+    }
+    return 0;
+}
+#endif
 
 static int w2_mapping(void *v, uint64_t owner, uint64_t epoch,
                       const EldenSmmuNativeMapping *smmu,
@@ -86,6 +112,11 @@ static int w2_quiesced(void *v, uint64_t owner, uint64_t epoch, unsigned group) 
     if (group == EldenSmmuSharedSensor) {
         return 0;
     }
+#ifdef ELDEN_SMMU_WITH_CAMERA
+    if (group == EldenSmmuSharedCamera && w->camera_enabled) {
+        return 0;
+    }
+#endif
     return -22;
 }
 
@@ -104,6 +135,12 @@ static int w2_memory(void *v, uint64_t owner, uint64_t epoch, unsigned group,
         if (m->data_bytes != kW2SensorBytes) return -116;
         return 0;
     }
+#ifdef ELDEN_SMMU_WITH_CAMERA
+    if (group == EldenSmmuSharedCamera && w->camera_enabled) {
+        if (!m->data_bytes || m->data_bytes > kW3CameraAperture) return -116;
+        return 0;
+    }
+#endif
     return -22;
 }
 
@@ -115,22 +152,60 @@ static int w2_bank(void *v, uint64_t owner, uint64_t epoch, unsigned group,
     if (!lease || lease->bank < 7 || lease->bank >= 83 || !lease->asid || lease->route_epoch != epoch) return -22;
     if (group == EldenSmmuSharedWifi) { w->wifi_actlr = actlr; return 0; }
     if (group == EldenSmmuSharedSensor) { w->sensor_actlr = actlr; return 0; }
+#ifdef ELDEN_SMMU_WITH_CAMERA
+    if (group == EldenSmmuSharedCamera && w->camera_enabled) { w->camera_actlr = actlr; return 0; }
+#endif
     return -22;
 }
 
 static int w2_touch(void *v, uint64_t owner, uint64_t epoch, uint32_t off, uint32_t baseline, uint32_t *out) {
+    auto *w = static_cast<W2SharedState *>(v);
     int rc = w2_admit(v, owner, epoch, 1);
     if (rc) return rc;
     if (!out) return -22;
-    (void)off;
+    uint32_t cur = 0;
+    if (w && w->ctx && w->ctx->smmu.read32(off, &cur) == 0) {
+        if (off == 0x800u + 4u * 7u && cur == 0x800000a3u) {
+            *out = cur;
+            return 0;
+        }
+        if (off == 0xc00u + 4u * 7u && cur == 0u) {
+            *out = cur;
+            return 0;
+        }
+    }
     *out = baseline;
     return 0;
 }
 
 static int w2_periph_admit(void *v, uint64_t owner, uint64_t epoch, unsigned group, int cleanup) {
-    if (group != EldenSmmuSharedSensor) return -22;
+    if (group != EldenSmmuSharedSensor
+#ifdef ELDEN_SMMU_WITH_CAMERA
+        && group != EldenSmmuSharedCamera
+#endif
+    ) return -22;
     return w2_admit(v, owner, epoch, cleanup);
 }
+
+#ifdef ELDEN_SMMU_WITH_CAMERA
+static int w3_periph_camera_mem(void *v, const EldenCameraDmaView *view, int cleanup) {
+    auto *w = static_cast<W2SharedState *>(v);
+    int rc = w2_admit(v, (uint64_t)(uintptr_t)w->ctx, kW2Epoch, cleanup);
+    if (rc) return rc;
+    if (!view || view->stream_id != 0x1c00u || view->iova != kW3CameraIova ||
+        !view->allocation_bytes || view->allocation_bytes > kW3CameraAperture)
+        return -116;
+    return 0;
+}
+
+static int w3_periph_camera_visible(void *v, const EldenCameraDmaView *view, const EldenCameraBuffer *buf) {
+    auto *w = static_cast<W2SharedState *>(v);
+    int rc = w3_periph_camera_mem(v, view, 0);
+    if (rc) return rc;
+    if (!buf || !buf->bytes || buf->iova < kW3CameraIova) return -116;
+    return 0;
+}
+#endif
 
 static int w2_periph_sensor_mem(void *v, const EldenSensorMemoryView *view, int cleanup) {
     auto *w = static_cast<W2SharedState *>(v);
@@ -143,11 +218,19 @@ static int w2_periph_sensor_mem(void *v, const EldenSensorMemoryView *view, int 
 
 static int initialize_w2_shared(Context *c) {
     c->stage = 1;
-    log("\nELDEN_SMMU_SHARED begin early=1 groups=wifi+sensor session=%u camera=0\n", kW2SensorSession);
+    unsigned eca = 0;
+#ifdef ELDEN_SMMU_WITH_CAMERA
+    PE_parse_boot_argn("eca", &eca, sizeof(eca));
+#endif
+    log("\nELDEN_SMMU_SHARED begin early=1 groups=%s session=%u camera=%u\n",
+        (eca == 1) ? "wifi+sensor+camera" : "wifi+sensor", kW2SensorSession, (eca == 1) ? 1u : 0u);
     if (!c->wlan.map(0x0f110000, 4096) || !c->smmu.map(0x15000000, 0x100000)) return -12;
     W2SharedState *w = new W2SharedState;
     if (!w) return -12;
     w->ctx = c;
+#ifdef ELDEN_SMMU_WITH_CAMERA
+    w->camera_enabled = (eca == 1) ? 1u : 0u;
+#endif
     if (!w->gic.map(0x16000000, 0x10000)) { w->error = -12; return -12; }
     __atomic_store_n(&gW2Shared, w, __ATOMIC_RELEASE);
 
@@ -162,6 +245,12 @@ static int initialize_w2_shared(Context *c) {
     w->config.sensor_session = kW2SensorSession;
     w->config.apertures[EldenSmmuSharedWifi] = { EldenWifiDmaIova, EldenWifiDmaBytes };
     w->config.apertures[EldenSmmuSharedSensor] = { kW2SensorIova, kW2SensorBytes };
+#ifdef ELDEN_SMMU_WITH_CAMERA
+    if (w->camera_enabled) {
+        w->config.groups |= (1u << EldenSmmuSharedCamera);
+        w->config.apertures[EldenSmmuSharedCamera] = { kW3CameraIova, kW3CameraAperture };
+    }
+#endif
 
     EldenSmmuNativeAuthority auth = {};
     auth.context = w;
@@ -190,6 +279,12 @@ static int initialize_w2_shared(Context *c) {
     if (rc) { w->error = rc; return rc; }
     rc = elden_smmu_shared_lease(w->shared, owner, kW2Epoch, EldenSmmuSharedSensor, &w->sensor_lease);
     if (rc) { w->error = rc; return rc; }
+#ifdef ELDEN_SMMU_WITH_CAMERA
+    if (w->camera_enabled) {
+        rc = elden_smmu_shared_lease(w->shared, owner, kW2Epoch, EldenSmmuSharedCamera, &w->camera_lease);
+        if (rc) { w->error = rc; return rc; }
+    }
+#endif
 
     c->selection.route.bank = w->wifi_lease.bank;
     c->selection.route.slot = w->wifi_lease.first_slot;
@@ -232,6 +327,12 @@ static int initialize_w2_shared(Context *c) {
     EldenSmmuPeripheralOps pops = {};
     pops.context = w;
     pops.admit = w2_periph_admit;
+#ifdef ELDEN_SMMU_WITH_CAMERA
+    if (w->camera_enabled) {
+        pops.camera_memory = w3_periph_camera_mem;
+        pops.camera_visible = w3_periph_camera_visible;
+    }
+#endif
     pops.sensor_memory = w2_periph_sensor_mem;
     rc = elden_smmu_peripheral_open(&w->peripheral, w->shared, &w->config, &pops);
     if (rc) { w->error = rc; return rc; }
@@ -248,20 +349,52 @@ static int initialize_w2_shared(Context *c) {
         w->sensor_lease.asid);
     if (rc) { w->error = rc; return rc; }
 
+#ifdef ELDEN_SMMU_WITH_CAMERA
+    if (w->camera_enabled) {
+        EldenCameraDmaOwner cowner = {};
+        rc = elden_smmu_camera_owner(&w->peripheral, &cowner);
+        if (rc) { w->error = rc; return rc; }
+        EldenCameraDmaConfig ccfg = { kW3CameraIova, { 2u, 2u } };
+        rc = elden_camera_dma_prepare_batch(&ccfg, &cowner, &w->camera_dma);
+        log("\nELDEN_SMMU_SHARED prepare-camera rc=%d sid=0x1c00 bank=%u slot=%u asid=%u\n",
+            rc, w->camera_lease.bank, w->camera_lease.first_slot, w->camera_lease.asid);
+        if (rc) { w->error = rc; return rc; }
+    }
+#endif
+
     c->stage = 5;
     rc = elden_smmu_shared_commit(w->shared, owner, kW2Epoch);
-    log("\nELDEN_SMMU_SHARED commit rc=%d routes=5\n", rc);
+    log("\nELDEN_SMMU_SHARED commit rc=%d routes=%u\n", rc, (eca == 1) ? 6u : 5u);
     if (rc) { w->error = rc; return rc; }
 
     rc = elden_smmu_peripheral_activate(&w->peripheral, owner, kW2Epoch);
     if (!rc) rc = elden_sensor_memory_native_activate(w->sensor_mem, owner, kW2Epoch);
     if (!rc) rc = elden_sensor_memory_native_view(w->sensor_mem, owner, kW2Epoch, &w->sensor_view);
+#ifdef ELDEN_SMMU_WITH_CAMERA
+    if (!rc && w->camera_enabled) rc = elden_camera_dma_activate(w->camera_dma, owner, kW2Epoch);
+    if (!rc && w->camera_enabled) rc = elden_camera_dma_view(w->camera_dma, owner, kW2Epoch, &w->camera_view);
+#endif
     if (rc) { w->error = rc; return rc; }
 
     EldenSmmuNativeStatus ns = {};
     (void)elden_smmu_native_status(w->native, &ns);
     __atomic_store_n(&w->committed, 1u, __ATOMIC_RELEASE);
     c->domain.translation_mode = ns.shared.translation_mode;
+#ifdef ELDEN_SMMU_WITH_CAMERA
+    if (w->camera_enabled) {
+        log("\nELDEN_SMMU_SHARED ready=1 groups=%u routes=%u wifi=bank%u/slot%u/asid%u sensor=bank%u/slots%u..%u/asid%u/pa=%llx/iova=%llx camera=bank%u/slot%u/asid%u/sid=0x%x/bufs=%u/iova=%llx fault=%u/%u\n",
+            ns.shared.groups, ns.shared.route_count,
+            w->wifi_lease.bank, w->wifi_lease.first_slot, w->wifi_lease.asid,
+            w->sensor_lease.bank, w->sensor_lease.first_slot, w->sensor_lease.first_slot + w->sensor_lease.slots - 1,
+            w->sensor_lease.asid,
+            (unsigned long long)w->sensor_view.data_physical,
+            (unsigned long long)w->sensor_view.memory.iova,
+            w->camera_lease.bank, w->camera_lease.first_slot, w->camera_lease.asid,
+            w->camera_view.stream_id, w->camera_view.count,
+            (unsigned long long)w->camera_view.iova,
+            ns.global_fault, ns.faulted_groups);
+    } else
+#endif
     log("\nELDEN_SMMU_SHARED ready=1 groups=%u routes=%u wifi=bank%u/slot%u/asid%u sensor=bank%u/slots%u..%u/asid%u/pa=%llx/iova=%llx fault=%u/%u\n",
         ns.shared.groups, ns.shared.route_count,
         w->wifi_lease.bank, w->wifi_lease.first_slot, w->wifi_lease.asid,
