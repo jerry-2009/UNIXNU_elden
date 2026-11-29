@@ -19,7 +19,7 @@ from pathlib import Path
 import argparse, hashlib, json, re, shutil, subprocess, sys, tempfile
 
 SCHEMA = 'elden-gpu-bringup-readiness-dossier/1'
-EXPECTED_PHASE_COUNT = 29
+EXPECTED_PHASE_COUNT = 30
 EXPECTED_GUARDRAIL_COUNT = 17
 HEX64 = re.compile(r'^[0-9a-f]{64}$')
 HEX40 = re.compile(r'^[0-9a-f]{40}$')
@@ -172,7 +172,7 @@ def collect_failures(build, package, verify, repo):
         elden = tree / 'drivers' / 'EldenGpu'
         # derived units (EldenGpuRuntime.cpp) are generated at build time; the branch-carried
         # core inventory is the source-of-truth set below.
-        core_units = ['FrameBridge.cpp', 'Runtime.h', 'RuntimeSource.py', 'MaintenanceSource.py', 'SubmitSource.py']
+        core_units = ['FrameBridge.cpp', 'Runtime.h', 'RuntimeSource.py', 'MaintenanceSource.py', 'SubmitSource.py', 'AbiParitySource.py']
         missing_core = [u for u in core_units if not (elden / u).is_file()]
         if not elden.is_dir() or missing_core:
             failures.append('drivers/EldenGpu core inventory incomplete: %s' % ','.join(missing_core or ['dir-missing']))
@@ -377,7 +377,7 @@ def make_fixture(root, tamper=None):
         'passed': True, 'files': 37, 'bytes': 111504658,
         'archive_sha256': hashlib.sha256(b'archive').hexdigest(),
         'archive_readback_passed': True, 'device_access': False, 'default_enabled': False}))
-    for unit in ('FrameBridge.cpp', 'Runtime.h', 'RuntimeSource.py', 'MaintenanceSource.py', 'SubmitSource.py'):
+    for unit in ('FrameBridge.cpp', 'Runtime.h', 'RuntimeSource.py', 'MaintenanceSource.py', 'SubmitSource.py', 'AbiParitySource.py'):
         (prepared / 'drivers' / 'EldenGpu' / unit).write_text('// synthetic unit\n')
     for i in range(12):
         (prepared / 'tools' / ('test_gpu_syn%02d.py' % i)).write_text('# synthetic\n')

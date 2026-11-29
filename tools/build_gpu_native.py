@@ -45,7 +45,7 @@ def main():
         # and downstream runtime units inheriting these flags).
         swapped={};overlaid={}
         contents=[]
-        for stem in ('NativeAdrenoSubmit','NativeAdrenoVm','NativeAdrenoMemory','NativeAdrenoGpuContext','NativeAdrenoPublish'):
+        for stem in ('NativeAdrenoABI','NativeAdrenoSubmit','NativeAdrenoVm','NativeAdrenoMemory','NativeAdrenoGpuContext','NativeAdrenoUserClient','NativeAdrenoPublish'):
             dcpp=derived/(stem+'.cpp')
             tree_cpp=gpu/(stem+'.cpp')
             if dcpp.is_file():
@@ -57,6 +57,10 @@ def main():
                 if not (gpu/(stem+'.h')).is_file():raise ValueError('Derived '+stem+'.h given but the tree has no '+stem+'.h to shadow')
                 contents.append({'type':'file','name':stem+'.h','external-contents':str(dh)})
                 overlaid[stem+'_h_sha256']=sha(dh)
+        for extra_h in ('NativeAdrenoGlobalImportIndex.h','NativeAdrenoPhysPageIndex.h'):
+            eh=derived/extra_h
+            if eh.is_file():
+                overlaid[extra_h.replace('.','_')+'_sha256']=sha(eh)
         if swapped:
             vfs_overlay=out/'derived-overlay.yaml'
             vfs_overlay.write_text(json.dumps({
@@ -79,6 +83,7 @@ def main():
     xnu=a.xnu_source.resolve()
     if not (xnu/'bsd/sys/resource_private.h').is_file():raise ValueError('Full source XNU private headers required')
     includes=[gpu,tree/'kits/ArmSmmu4K',tree/'kits/AdrenoPM4',tree/'kits/AdrenoFirmware',tree/'kits/Sm8750Platform',xnu/'bsd']
+    if a.submit:includes=[a.submit.resolve(),*includes]
     flags += ['-Werror',*[v for d in includes for v in ('-I',str(d))]]
     if vfs_overlay:flags += ['-ivfsoverlay',str(vfs_overlay)]
     compile_env=dict(os.environ,**(cap.get('environment') or {}))
