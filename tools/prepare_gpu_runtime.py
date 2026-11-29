@@ -28,7 +28,7 @@ def main():
  submit_cpp,submit_h=submit_derive(submit_cpp_src,submit_h_src)
  (out/'NativeAdrenoSubmit.cpp').write_bytes(abi_derive('NativeAdrenoSubmit.cpp',submit_cpp));(out/'NativeAdrenoSubmit.h').write_bytes(abi_derive('NativeAdrenoSubmit.h',submit_h))
  apin=abi_pin()
- for name in ('NativeAdrenoABI.h','NativeAdrenoUserClient.h','NativeAdrenoUserClient.cpp'):
+ for name in ('NativeAdrenoABI.h','NativeAdrenoUserClient.h','NativeAdrenoUserClient.cpp','NativeAdrenoClient.cpp','NativeAdrenoA830HwInit.cpp'):
   src=(a.tree/'drivers/Adreno740'/name).read_bytes()
   if hashlib.sha256(src).hexdigest()!=apin['base_files'][name]:raise ValueError('ABI parity base source differs from pin: '+name)
   (out/name).write_bytes(abi_derive(name,src))

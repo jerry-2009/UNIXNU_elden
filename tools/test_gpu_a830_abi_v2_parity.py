@@ -213,7 +213,7 @@ def run_cpp_suite(tree, derived, out, cxx, cc):
 
     # Frame-size gate (-Wframe-larger-than=2048 -Werror=frame-larger-than) on Submit & UserClient
     frame_ok = True
-    for stem in ('NativeAdrenoSubmit', 'NativeAdrenoUserClient'):
+    for stem in ('NativeAdrenoSubmit', 'NativeAdrenoUserClient', 'NativeAdrenoClient', 'NativeAdrenoA830HwInit'):
         obj = out / (stem + '.frame.o')
         fcmd = [*cxx, *flags, '-Wframe-larger-than=2048', '-Werror=frame-larger-than', '-c', unit(stem), '-o', obj]
         proc = run_cmd(fcmd, out / (stem + '.frame.log'))

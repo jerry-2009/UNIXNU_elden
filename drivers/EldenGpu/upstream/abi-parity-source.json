@@ -28,6 +28,8 @@
   "base_files": {
     "NativeAdrenoABI.h": "c7d8269ba1d4a2cfe9ee42964ae45b0d37a97ab4857cd49666145281aa7bf392",
     "NativeAdrenoUserClient.h": "a01ea3b9622f12d87f52ce248e20c2d6c8c61b6d580e298c475b84da2bfddae3",
-    "NativeAdrenoUserClient.cpp": "5e7b9fa563ebac0b2c4ce3c2f2554d7b159093e84adcc52933975d712f316c6d"
+    "NativeAdrenoUserClient.cpp": "5e7b9fa563ebac0b2c4ce3c2f2554d7b159093e84adcc52933975d712f316c6d",
+    "NativeAdrenoClient.cpp": "305812e022fd8b0c113f07d78591c76579b9d0cff23cb3f2f2a5e9c4d9db717d",
+    "NativeAdrenoA830HwInit.cpp": "6418ec87142e25c8766f48295a48739d0d6ce997c92e02380bf6582816bf0969"
   }
 }

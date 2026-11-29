@@ -919,6 +919,126 @@ def publish_cpp(text):
     return text
 
 
+def client_cpp(text):
+    text = once(text,
+        '#include <IOKit/IOReturn.h>\n'
+        '#include <string.h>\n',
+        '#include <IOKit/IOReturn.h>\n'
+        '#if defined(KERNEL) || defined(NATIVE_ADRENO_HOST_TEST)\n'
+        '#include <IOKit/IOLib.h>\n'
+        '#else\n'
+        '#include <stdlib.h>\n'
+        '#endif\n'
+        '#include <string.h>\n',
+        'client_cpp allocator header')
+    text = once(text,
+        '    NativeAdrenoAbiSubmit request{};\n'
+        '    request.buffer_count=(uint32_t)count;\n'
+        '    request.queue=queue;\n'
+        '    request.wait_fence=wait_fence;\n'
+        '    request.wait_timeout_ns=wait_timeout_ns;\n'
+        '    for(size_t i=0;i<count;++i)request.buffers[i]=buffers[i];\n'
+        '    NativeAdrenoAbiSubmitReply reply{};\n'
+        '    const IOReturn status=transport_.call(transport_.cookie,NativeAdrenoMethodSubmit,\n'
+        '        &request,sizeof(request),&reply,sizeof(reply));\n'
+        '    if(!status)*fence=reply.fence;\n'
+        '    return status;\n',
+        '#if defined(KERNEL) || defined(NATIVE_ADRENO_HOST_TEST)\n'
+        '    NativeAdrenoAbiSubmit *request=static_cast<NativeAdrenoAbiSubmit *>(IOMallocZero(sizeof(*request)));\n'
+        '#else\n'
+        '    NativeAdrenoAbiSubmit *request=static_cast<NativeAdrenoAbiSubmit *>(calloc(1,sizeof(*request)));\n'
+        '#endif\n'
+        '    if(!request)return kIOReturnNoMemory;\n'
+        '    request->buffer_count=(uint32_t)count;\n'
+        '    request->queue=queue;\n'
+        '    request->wait_fence=wait_fence;\n'
+        '    request->wait_timeout_ns=wait_timeout_ns;\n'
+        '    for(size_t i=0;i<count;++i)request->buffers[i]=buffers[i];\n'
+        '    NativeAdrenoAbiSubmitReply reply{};\n'
+        '    const IOReturn status=transport_.call(transport_.cookie,NativeAdrenoMethodSubmit,\n'
+        '        request,sizeof(*request),&reply,sizeof(reply));\n'
+        '#if defined(KERNEL) || defined(NATIVE_ADRENO_HOST_TEST)\n'
+        '    IOFree(request,sizeof(*request));\n'
+        '#else\n'
+        '    free(request);\n'
+        '#endif\n'
+        '    if(!status)*fence=reply.fence;\n'
+        '    return status;\n',
+        'client_cpp submit heap request')
+    return text
+
+
+def hwinit_cpp(text):
+    text = once(text,
+        'IOReturn NativeAdrenoA830HwInit::restoreList(uint8_t *out,size_t capacity,size_t *written)\n'
+        '{\n'
+        '    constexpr size_t ni=sizeof(NativeAdrenoA830Ifpc)/sizeof(uint32_t);\n'
+        '    constexpr size_t np=sizeof(NativeAdrenoA830Pwrup)/sizeof(uint32_t);\n'
+        '    uint32_t ifpc[ni],preempt[np],dynamic[28*7*3];unsigned count=0;\n'
+        '    if(!aperture(0))return kIOReturnIOError;\n'
+        '    for(size_t i=0;i<ni;++i)if(!read(NativeAdrenoA830Ifpc[i],&ifpc[i]))return kIOReturnIOError;\n'
+        '    for(size_t i=0;i<np;++i)if(!read(NativeAdrenoA830Pwrup[i],&preempt[i]))return kIOReturnIOError;\n'
+        '    for(unsigned pipe=1;pipe<8;++pipe) {\n'
+        '        if(!aperture(pipe))return kIOReturnIOError;\n'
+        '        for(const auto &row:NativeAdrenoA830Dynamic)if(row[2]&(1u<<pipe)) {\n'
+        '            dynamic[count*3]=pipe<<12;dynamic[count*3+1]=row[0];\n'
+        '            if(!read(row[0],&dynamic[count*3+2]))return kIOReturnIOError;\n'
+        '            ++count;\n'
+        '        }\n'
+        '    }\n'
+        '    if(!aperture(0))return kIOReturnIOError;\n'
+        '    const NativeAdrenoPwrupCounts counts={ni,np,count};\n'
+        '    return NativeAdrenoPwrupList::pack(counts,NativeAdrenoA830Ifpc,ifpc,NativeAdrenoA830Pwrup,preempt,\n'
+        '        dynamic,out,capacity,written);\n'
+        '}\n',
+        'IOReturn NativeAdrenoA830HwInit::restoreList(uint8_t *out,size_t capacity,size_t *written)\n'
+        '{\n'
+        '    if(!out || !written)return kIOReturnBadArgument;\n'
+        '    *written=0;\n'
+        '    constexpr size_t ni=sizeof(NativeAdrenoA830Ifpc)/sizeof(uint32_t);\n'
+        '    constexpr size_t np=sizeof(NativeAdrenoA830Pwrup)/sizeof(uint32_t);\n'
+        '    uint32_t count=0;\n'
+        '    for(unsigned pipe=1;pipe<8;++pipe)\n'
+        '        for(const auto &row:NativeAdrenoA830Dynamic)if(row[2]&(1u<<pipe))++count;\n'
+        '    if(ni>0xff || np>0xff || count>0xffff)return kIOReturnBadArgument;\n'
+        '    const NativeAdrenoPwrupCounts counts={static_cast<uint32_t>(ni),static_cast<uint32_t>(np),count};\n'
+        '    const size_t needed=NativeAdrenoPwrupList::requiredBytes(counts);\n'
+        '    if(capacity<needed)return kIOReturnNoResources;\n'
+        '    uint32_t *hdr=reinterpret_cast<uint32_t *>(out);\n'
+        '    hdr[0]=0;hdr[1]=0;hdr[2]=0;hdr[3]=0;\n'
+        '    uint32_t *cursor=hdr+4;\n'
+        '    auto clearOut=[&]() {for(size_t i=0;i<needed;++i)out[i]=0;};\n'
+        '    if(!aperture(0)) {clearOut();return kIOReturnIOError;}\n'
+        '    for(size_t i=0;i<ni;++i) {\n'
+        '        uint32_t val=0;\n'
+        '        if(!read(NativeAdrenoA830Ifpc[i],&val)) {clearOut();return kIOReturnIOError;}\n'
+        '        *cursor++=NativeAdrenoA830Ifpc[i];*cursor++=val;\n'
+        '    }\n'
+        '    for(size_t i=0;i<np;++i) {\n'
+        '        uint32_t val=0;\n'
+        '        if(!read(NativeAdrenoA830Pwrup[i],&val)) {clearOut();return kIOReturnIOError;}\n'
+        '        *cursor++=NativeAdrenoA830Pwrup[i];*cursor++=val;\n'
+        '    }\n'
+        '    for(unsigned pipe=1;pipe<8;++pipe) {\n'
+        '        if(!aperture(pipe)) {clearOut();return kIOReturnIOError;}\n'
+        '        for(const auto &row:NativeAdrenoA830Dynamic)if(row[2]&(1u<<pipe)) {\n'
+        '            uint32_t val=0;\n'
+        '            if(!read(row[0],&val)) {clearOut();return kIOReturnIOError;}\n'
+        '            *cursor++=pipe<<12;*cursor++=row[0];*cursor++=val;\n'
+        '        }\n'
+        '    }\n'
+        '    if(!aperture(0)) {clearOut();return kIOReturnIOError;}\n'
+        '    out[12]=static_cast<uint8_t>(counts.ifpc);\n'
+        '    out[13]=static_cast<uint8_t>(counts.preemption);\n'
+        '    out[14]=static_cast<uint8_t>(counts.dynamic&0xff);\n'
+        '    out[15]=static_cast<uint8_t>((counts.dynamic>>8)&0xff);\n'
+        '    *written=needed;\n'
+        '    return kIOReturnSuccess;\n'
+        '}\n',
+        'hwinit_cpp restoreList direct pack')
+    return text
+
+
 def derive(file, raw):
     text = raw.decode('utf-8').replace('\r\n', '\n')
     if file == 'NativeAdrenoABI.h':
@@ -941,6 +1061,10 @@ def derive(file, raw):
         text = userclient_cpp(text)
     elif file == 'NativeAdrenoPublish.cpp':
         text = publish_cpp(text)
+    elif file == 'NativeAdrenoClient.cpp':
+        text = client_cpp(text)
+    elif file == 'NativeAdrenoA830HwInit.cpp':
+        text = hwinit_cpp(text)
     else:
         raise ValueError('no ABI parity derivation for ' + file)
     return text.encode('utf-8')

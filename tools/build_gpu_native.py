@@ -53,7 +53,7 @@ def main():
         # and downstream runtime units inheriting these flags).
         swapped={};overlaid={}
         contents=[]
-        for stem in ('NativeAdrenoABI','NativeAdrenoSubmit','NativeAdrenoVm','NativeAdrenoMemory','NativeAdrenoGpuContext','NativeAdrenoUserClient','NativeAdrenoPublish'):
+        for stem in ('NativeAdrenoABI','NativeAdrenoSubmit','NativeAdrenoVm','NativeAdrenoMemory','NativeAdrenoGpuContext','NativeAdrenoUserClient','NativeAdrenoPublish','NativeAdrenoClient','NativeAdrenoA830HwInit'):
             dcpp=derived/(stem+'.cpp')
             tree_cpp=gpu/(stem+'.cpp')
             if dcpp.is_file():
