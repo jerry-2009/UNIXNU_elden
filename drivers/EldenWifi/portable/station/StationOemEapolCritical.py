@@ -59,17 +59,37 @@ def station(data, *, oem_target_pdev=False, oem_tcl_v1=False):
         if(false&&f->eapol&&sta.phy.qos)dp.tid=7;
         const bool sent=dpSend(dp,{{owner_io.owner,owner_io.read,owner_io.write}},f->bytes,f->length,{critical_arg});
         dp.tid=normal_tid;
+        if(sent)(void)owner_io.read(owner_io.owner,kDpWbm2Sw0R2);
         if(sent&&!f->eapol&&f->length>=14){{
-            static unsigned en0_tx_log;
-            if(en0_tx_log<16){{
+            static unsigned en0_tx_log,en0_tx_arp,en0_tx_v6;
+            const uint32_t et=(((uint32_t)f->bytes[12])<<8)|f->bytes[13];
+            const bool log_it=(et==0x0800u&&en0_tx_log<32)||(et==0x0806u&&en0_tx_arp<4)||(et==0x86ddu&&en0_tx_v6<2);
+            if(log_it){{
+                if(et==0x0806u)++en0_tx_arp;
+                else if(et==0x86ddu)++en0_tx_v6;
                 ++en0_tx_log;
-                const uint32_t et=(((uint32_t)f->bytes[12])<<8)|f->bytes[13];
-                const uint32_t pr=(et==0x0800u&&f->length>=34)?f->bytes[23]:0u;
-                const uint32_t sp=(pr==17u&&f->length>=38)?((((uint32_t)f->bytes[34])<<8)|f->bytes[35]):0u;
-                const uint32_t dp_p=(pr==17u&&f->length>=38)?((((uint32_t)f->bytes[36])<<8)|f->bytes[37]):0u;
-                const uint32_t op=(pr==17u&&(sp==68u||dp_p==67u)&&f->length>=43)?f->bytes[42]:0u;
-                const uint32_t v[]={{en0_tx_log,et,f->length,pr,sp,dp_p,op}};
-                diag_line("EN0_TX n/et/len/proto/sp/dp/dhcpOp",v,7);
+                uint32_t pr=0,sp=0,dp_p=0,sip=0,dip=0,aux=0;
+                if(et==0x0800u&&f->length>=34){{
+                    const uint32_t ihl=((uint32_t)(f->bytes[14]&0x0fu))*4u;
+                    const uint32_t l4=14u+(ihl>=20u?ihl:20u);
+                    pr=f->bytes[23];
+                    sip=(((uint32_t)f->bytes[26])<<24)|(((uint32_t)f->bytes[27])<<16)|(((uint32_t)f->bytes[28])<<8)|f->bytes[29];
+                    dip=(((uint32_t)f->bytes[30])<<24)|(((uint32_t)f->bytes[31])<<16)|(((uint32_t)f->bytes[32])<<8)|f->bytes[33];
+                    if((pr==17u||pr==6u)&&f->length>=l4+4u){{
+                        sp=(((uint32_t)f->bytes[l4])<<8)|f->bytes[l4+1u];
+                        dp_p=(((uint32_t)f->bytes[l4+2u])<<8)|f->bytes[l4+3u];
+                        if(pr==17u&&(sp==68u||dp_p==67u)&&f->length>=l4+9u)aux=f->bytes[l4+8u];
+                        else if(pr==6u&&f->length>=l4+14u)aux=f->bytes[l4+13u];
+                    }}else if(pr==1u&&f->length>=l4+2u){{
+                        sp=f->bytes[l4];dp_p=f->bytes[l4+1u];
+                    }}
+                }}else if(et==0x0806u&&f->length>=42){{
+                    pr=(((uint32_t)f->bytes[20])<<8)|f->bytes[21];
+                    sip=(((uint32_t)f->bytes[28])<<24)|(((uint32_t)f->bytes[29])<<16)|(((uint32_t)f->bytes[30])<<8)|f->bytes[31];
+                    dip=(((uint32_t)f->bytes[38])<<24)|(((uint32_t)f->bytes[39])<<16)|(((uint32_t)f->bytes[40])<<8)|f->bytes[41];
+                }}
+                const uint32_t v[]={{en0_tx_log,et,f->length,pr,sp,dp_p,sip,dip,aux}};
+                diag_line("EN0_TX n/et/len/proto/sp/dp/srcIp/dstIp/aux",v,9);
             }}
         }}'''
     edits = [(send, replacement)]
@@ -100,201 +120,23 @@ def station(data, *, oem_target_pdev=False, oem_tcl_v1=False):
             (tx_setup, tx_replace),
         ])
         diag_anchor = '    diag_line("TX_DESC metadata-only words2..7",desc,6);'
-        ms_old = '''static void tx_diagnostic(uint64_t now){
-    static uint64_t first_tx;static unsigned sampled;
-    if(!dp.st.txFrames||sampled)return;
-    if(!first_tx){first_tx=now;return;}
-    if(now-first_tx<2000)return;
-    sampled=1;
-    const ChipIo io{owner_io.owner,owner_io.read,owner_io.write};'''
-        ms_new = '''static void tx_diagnostic(uint64_t now){
-    static uint64_t first_tx;static unsigned sampled;
-    if(!dp.st.txFrames||sampled>=5)return;
-    if(!first_tx){first_tx=now;return;}
-    if(now-first_tx<1500ull*(uint64_t)(sampled+1))return;
-    ++sampled;
-    const ChipIo io{owner_io.owner,owner_io.read,owner_io.write};
-    {
-    const uint32_t whp[]={sampled,
-        io.read(io.ctx,kDpWbm2Sw0R2),io.read(io.ctx,kDpWbm2Sw0R2+4),
-        io.read(io.ctx,kDpWbm2Sw0R2+kDpWbm2SwR2Stride),io.read(io.ctx,kDpWbm2Sw0R2+kDpWbm2SwR2Stride+4),
-        io.read(io.ctx,kDpWbm2Sw0R2+2*kDpWbm2SwR2Stride),io.read(io.ctx,kDpWbm2Sw0R2+2*kDpWbm2SwR2Stride+4),
-        io.read(io.ctx,kDpWbm2Sw0R2+3*kDpWbm2SwR2Stride),io.read(io.ctx,kDpWbm2Sw0R2+3*kDpWbm2SwR2Stride+4),
-        io.read(io.ctx,kDpWbm2Sw0R2+4*kDpWbm2SwR2Stride),io.read(io.ctx,kDpWbm2Sw0R2+4*kDpWbm2SwR2Stride+4)};
-    diag_line("WBMHP n/HP0/TP0/HP1/TP1/HP2/TP2/HP3/TP3/HP4/TP4",whp,11);
-    const uint32_t idl[]={sampled,io.read(io.ctx,kDpIdleLinkR2),io.read(io.ctx,kDpIdleLinkR2+4),
-        io.read(io.ctx,dp.tcl.r2),io.read(io.ctx,dp.tcl.r2+4)};
-    diag_line("WBMIDL n/idleHP/idleTP/tclHP/tclTP",idl,5);
-    const uint8_t *rb[4]={dp.txComp.va,dp.txComp2.va,dp.txComp1.va,dp.rel3.va};
-    for(unsigned r=0;r<4;r++){
-        uint32_t ew[9];ew[0]=r;
-        for(unsigned w=0;w<8;w++)ew[w+1]=dpdetail::get32(rb[r]+w*4);
-        diag_line("WBMENT ring0-2-4-3/w0..w7",ew,9);
-    }
-    }
-    if(sampled>1)return;'''
-
         diag_extra = diag_anchor + '''
-    const uint32_t lw=(dp.txComp.ours+dp.txComp.entries-1)%dp.txComp.entries;
-    const uint8_t *we=dp.txComp.va+lw*dp.txComp.words*4;
-    const uint32_t wbm_diag[]={
-        dpdetail::get32(we+8),dpdetail::get32(we+12),dpdetail::get32(we+16),
-        dp.st.lastTxSource,dp.st.lastTxReason,dp.st.txNotAcked,
-        io.read(io.ctx,kDpIdleLinkR2),io.read(io.ctx,kDpIdleLinkR2+4),
-        dp.st.relEntries,dp.st.txFwReleased,dp.st.txOtherRelease,dp.st.txBadCookie
+    const uint32_t wbm_sum[]={
+        dp.st.lastTxSource,dp.st.lastTxReason,dp.st.txNotAcked,dp.st.txBadCookie,
+        dp.st.rxEntries,dp.st.excEntries
     };
-    diag_line("WBM_DIAG w2/w3/w4/src/rsn/nAck/idleHP-TP/rel/fwRel/oth/badC",wbm_diag,12);
-    const uint32_t wbm_w01[]={dpdetail::get32(dp.txComp.va+0),dpdetail::get32(dp.txComp.va+4),dp.tx[0].busy,dp.st.txBadCookie};
-    diag_line("WBM_W01 w0/w1/busy/badC",wbm_w01,4);'''
-        diag_extra = diag_extra + '''
-    const uint32_t tx_hdr[]={
-        dp.tx[0].va?dpdetail::get32(dp.tx[0].va+0x00):0,dp.tx[0].va?dpdetail::get32(dp.tx[0].va+0x04):0,
-        dp.tx[0].va?dpdetail::get32(dp.tx[0].va+0x08):0,dp.tx[0].va?dpdetail::get32(dp.tx[0].va+0x0c):0,
-        io.read(io.ctx,kDpWbm2Sw0R2+8),io.read(io.ctx,kDpWbm2Sw0R2+16),
-        io.read(io.ctx,kDpWbm2Sw0R2+24),io.read(io.ctx,kDpWbm2Sw0R2+32)
-    };
-    diag_line("TX_HDR payload0..3/wbm1..4HP",tx_hdr,8);'''
-        diag_extra = diag_extra + '''
-    const uint32_t tx_w01[]={
-        dpdetail::get32(dp.tcl.va+0),dpdetail::get32(dp.tcl.va+4),
-        (uint32_t)dp.tx[0].bus,(uint32_t)(dp.tx[0].bus>>32),
-        dp.reoCookieCfg,dp.wbmCookieConvert,
-        io.read(io.ctx,kDpReoSwCookieCfg1),io.read(io.ctx,kDpWbmCookieConvert)
-    };
-    diag_line("TX_W01 w0/w1/busLo/Hi/reoCC0/wbmCC0/reoCC/wbmCC",tx_w01,8);
-    const uint32_t tx_w4=dpdetail::get32(dp.tcl.va+16);
-    const uint32_t tx_pkt[]={tx_w4,(tx_w4>>23)&0x1ffu,tx_w4&0xffffu,dpdetail::get32(dp.tx[0].va+0x00)};
-    diag_line("TX_PKT w4/pktOff/len/payload0",tx_pkt,4);
-    const uint32_t dp_sw[]={
-        htt.t2hMessages,
-        (htt.t2hTypes[0]&0xffu)|((htt.t2hTypes[1]&0xffu)<<8)|((htt.t2hTypes[2]&0xffu)<<16)|((htt.t2hTypes[3]&0xffu)<<24),
-        (htt.t2hTypes[4]&0xffu)|((htt.t2hTypes[5]&0xffu)<<8)|((htt.t2hTypes[6]&0xffu)<<16)|((htt.t2hTypes[7]&0xffu)<<24),
-        htt.errorsSeen,dp.st.excEntries,dp.st.rxEntries,dp.st.rxErrors
-    };
-    diag_line("DP_SW httN/t0..3/t4..7/httErr/exc/rx/rxErr",dp_sw,7);'''
-        diag_extra = diag_extra + '''
-    const uint32_t tcl_r0[]={
-        io.read(io.ctx,dp.tcl.r0),io.read(io.ctx,dp.tcl.r0+4),
-        io.read(io.ctx,dp.tcl.r0+8),io.read(io.ctx,dp.tcl.r0+0x10),
-        io.read(io.ctx,dp.tcl.r0+0x1c),io.read(io.ctx,dp.tcl.r0+0x20),
-        dp.tcl.theirs?*dp.tcl.theirs:0xffffffffu,
-        io.read(io.ctx,dp.tcl.r2),io.read(io.ctx,dp.tcl.r2+4)
-    };
-    diag_line("TCL_R0 lo/msb/id/misc/tpLo/tpHi/theirs/hp/tp",tcl_r0,9);
-    const DpRelRecord *rr=dp.st.relRecorded?&dp.st.rel[0]:nullptr;
-    const uint32_t rel_dec[]={
-        dp.st.relEntries,dp.st.relRecycled,dp.st.relOther,dp.st.relRecorded,
-        rr?rr->source:0,rr?rr->rxdmaPush:0,rr?rr->rxdmaError:0,rr?rr->reoPush:0,rr?rr->reoError:0
-    };
-    diag_line("REL3_DEC ent/rec/oth/cnt/src/rxP/rxE/reoP/reoE",rel_dec,9);'''
-        bhi_anchor = 'follow(now);key_turn(now);transmit();tx_diagnostic(now);port_replies();publish_snapshot();protocol_status(out);'
-        bhi_extra = bhi_anchor + '''
-    {static uint64_t t0;static uint32_t last_st,nlog;
-     if(dp.st.txFrames&&nlog<8){if(!t0)t0=now;
-       const ChipIo io{owner_io.owner,owner_io.read,owner_io.write};
-       const uint32_t dt=(uint32_t)(now-t0),st=io.read(io.ctx,0x48);
-       static const uint32_t marks[]={0,50,200,500,1000,2000,5000,15000};
-       const bool due=(st!=last_st)||(dt>=marks[nlog]);
-       if(due){last_st=st;++nlog;
-         const uint32_t bhi=io.read(io.ctx,0x28);
-         const uint32_t v[]={dt,st,bhi,io.read(io.ctx,bhi+0x28),io.read(io.ctx,bhi+0x2c),
-           io.read(io.ctx,bhi+0x30),io.read(io.ctx,bhi+0x34),io.read(io.ctx,bhi+0x38),
-           io.read(io.ctx,bhi+0x3c),link.events,io.read(io.ctx,0x3004)};
-         diag_line("BHI_WATCH dt/mhiSt/bhi/ee/st/err/dbg1..3/ev/wake",v,11);}}}'''
-        bhi_extra = bhi_extra + '''
-    {static uint32_t st_req;static uint64_t st_t0;
-     if(dp.txReady){
-       if(dp.st.txFrames&&!st_t0)st_t0=now;
-       const bool want=(st_req==0)||(st_req==1&&st_t0&&now-st_t0>=600)||(st_req==2&&st_t0&&now-st_t0>=2500);
-       if(want){
-         uint8_t sb[64];WmiWriter ww;wmiBegin(ww,sb,sizeof(sb),kWmiCmdRequestStats);
-         uint8_t *sc=wmiStruct(ww,kWmiTagRequestStatsCmd,5);
-         if(sc){wmiPut(sc,0,kWmiStatsPdev);wmiPut(sc,1,0);wmiPut(sc,4,kWmiPdevIdSoc);}
-         const uint32_t sl=wmiEnd(ww);
-         if(sl&&linkSendWmi(link,sb,sl)==1){
-           const uint32_t sv[]={st_req,dp.st.txFrames,(uint32_t)(st_t0?now-st_t0:0),link.events};
-           diag_line("STATS_REQ n/tx/dt/ev",sv,4);
-           if(st_req==0){
-             const ChipIo cio{owner_io.owner,owner_io.read,owner_io.write};
-             const uint32_t pre_whp[]={
-               cio.read(cio.ctx,kDpWbm2Sw0R2),cio.read(cio.ctx,kDpWbm2Sw0R2+4),
-               cio.read(cio.ctx,kDpWbm2Sw0R2+kDpWbm2SwR2Stride),cio.read(cio.ctx,kDpWbm2Sw0R2+kDpWbm2SwR2Stride+4),
-               cio.read(cio.ctx,kDpTclBankConfig),cio.read(cio.ctx,kDpTclBankConfig+4),
-               cio.read(cio.ctx,dp.tcl.r2),cio.read(cio.ctx,dp.tcl.r2+4)};
-             diag_line("PRE_TX w0hp/tp/w1hp/tp/bk0/bk1/tclhp/tp",pre_whp,8);
-             const uint32_t w1r0=kDpWbm2Sw0R0+kDpWbm2SwR0Stride;
-             const uint32_t w1cfg[]={
-               cio.read(cio.ctx,w1r0),cio.read(cio.ctx,w1r0+4),
-               cio.read(cio.ctx,w1r0+8),cio.read(cio.ctx,w1r0+0x10),
-               cio.read(cio.ctx,kDpWbm2Sw0R0+8),cio.read(cio.ctx,kDpWbm2Sw0R0+0x10)};
-             diag_line("WBM1CFG lo/hi/id/misc/w0id/w0misc",w1cfg,6);
-           }
-           if(st_req==1){
-             const ChipIo cio{owner_io.owner,owner_io.read,owner_io.write};
-             const int cp0=ceIndexOf(0),cp1=ceIndexOf(1),cp2=ceIndexOf(2),cp3=ceIndexOf(3),cp4=ceIndexOf(4);
-             const CePipe *p0=(cp0>=0&&link.ce)?&link.ce->pipes[cp0]:nullptr;
-             const CePipe *p1=(cp1>=0&&link.ce)?&link.ce->pipes[cp1]:nullptr;
-             const CePipe *p2=(cp2>=0&&link.ce)?&link.ce->pipes[cp2]:nullptr;
-             const CePipe *p3=(cp3>=0&&link.ce)?&link.ce->pipes[cp3]:nullptr;
-             const CePipe *p4=(cp4>=0&&link.ce)?&link.ce->pipes[cp4]:nullptr;
-             const uint32_t cw[]={cio.read(cio.ctx,0x3278),
-               p0?cio.read(cio.ctx,p0->src.r2):0,p0?cio.read(cio.ctx,p0->src.r2+4):0,
-               p3?cio.read(cio.ctx,p3->src.r2):0,p3?cio.read(cio.ctx,p3->src.r2+4):0,
-               p4?cio.read(cio.ctx,p4->src.r2):0,p4?cio.read(cio.ctx,p4->src.r2+4):0,
-               p1?cio.read(cio.ctx,p1->dst.r2):0,p1?cio.read(cio.ctx,p1->dst.r2+4):0,
-               p2?cio.read(cio.ctx,p2->dst.r2):0,p2?cio.read(cio.ctx,p2->dst.r2+4):0,
-               p2?cio.read(cio.ctx,p2->status.r2):0,p2?cio.read(cio.ctx,p2->status.r2+4):0};
-             diag_line("CEWIN win/c0hp/c0tp/c3hp/c3tp/c4hp/c4tp/d1hp/d1tp/d2hp/d2tp/s2hp/s2tp",cw,13);
-             const uint32_t cpw[]={cio.read(cio.ctx,0x1e04040),cio.read(cio.ctx,0x3008),cio.read(cio.ctx,0x38),cio.read(cio.ctx,0x48),cio.read(cio.ctx,0x3004),link.events};
-             diag_line("CEPWR scratch/reset/mhictrl/mhistat/wake/ev",cpw,6);
-           }
-           if(st_req==2){
-             const ChipIo cio{owner_io.owner,owner_io.read,owner_io.write};
-             const int cp3=ceIndexOf(3),cp4=ceIndexOf(4),cp1=ceIndexOf(1),cp2=ceIndexOf(2);
-             const CePipe *p3=(cp3>=0&&link.ce)?&link.ce->pipes[cp3]:nullptr;
-             const CePipe *p4=(cp4>=0&&link.ce)?&link.ce->pipes[cp4]:nullptr;
-             const CePipe *p1=(cp1>=0&&link.ce)?&link.ce->pipes[cp1]:nullptr;
-             const CePipe *p2=(cp2>=0&&link.ce)?&link.ce->pipes[cp2]:nullptr;
-             const uint32_t cw2[]={
-               p3?cio.read(cio.ctx,p3->src.r2):0,p3?cio.read(cio.ctx,p3->src.r2+4):0,
-               p4?cio.read(cio.ctx,p4->src.r2):0,p4?cio.read(cio.ctx,p4->src.r2+4):0,
-               p1?cio.read(cio.ctx,p1->dst.r2):0,p1?cio.read(cio.ctx,p1->dst.r2+4):0,
-               p2?cio.read(cio.ctx,p2->dst.r2):0,p2?cio.read(cio.ctx,p2->dst.r2+4):0,link.events};
-             diag_line("CEWIN2 c3hp/c3tp/c4hp/c4tp/d1hp/d1tp/d2hp/d2tp/ev",cw2,9);
-           }
-           ++st_req;}}}}'''
+    diag_line("WBM_SUM src/rsn/nAck/badC/rx/exc",wbm_sum,6);'''
         edits.append((diag_anchor, diag_extra))
-        edits.append((bhi_anchor, bhi_extra))
-        edits.append((ms_old, ms_new))
-        edits.append(('if(id==kWmiEvtVdevInstallKeyComplete){',
-                      'if(dp.st.txFrames){static unsigned post_ev;if(post_ev<16){++post_ev;'
-                      'const uint32_t pv[]={post_ev,id,bytes,link.events};'
-                      'diag_line("POST_TX_EVT n/id/bytes/ev",pv,4);}}\n'
-                      '    if(id==kWmiEvtUpdateStats&&dp.txReady){\n'
-                      '        uint32_t fs=0,ds=0;const uint8_t *fx=wmiFind(payload,bytes,kWmiTagStatsEvent,&fs);\n'
-                      '        const uint8_t *da=wmiFind(payload,bytes,kWmiTagArrayByte,&ds);\n'
-                      '        if(fx){\n'
-                      '            const uint32_t se[]={id,bytes,fs,ds,link.events};\n'
-                      '            diag_line(\"STATS_EVT id/bytes/fs/ds/ev\",se,5);\n'
-                      '            uint32_t sfx[11];for(unsigned sw=0;sw<11;sw++)sfx[sw]=(fs>=44)?wmiGet(fx,sw):0;\n'
-                      '            diag_line(\"STATS_FX fxw0..10\",sfx,11);\n'
-                      '        }\n'
-                      '        if(fx&&fs>=36&&da&&ds>=kWmiPdevStatsWords*4){\n'
-                      '            const uint32_t tx1[]={dp.st.txFrames,wmiGet(da,7),wmiGet(da,8),wmiGet(da,9),wmiGet(da,10),wmiGet(da,11),wmiGet(da,12),wmiGet(da,13),wmiGet(da,14),wmiGet(da,15),wmiGet(da,16),wmiGet(da,17)};\n'
-                      '            const uint32_t tx2[]={wmiGet(da,18),wmiGet(da,19),wmiGet(da,20),wmiGet(da,21),wmiGet(da,22),wmiGet(da,23),wmiGet(da,24),wmiGet(da,25),wmiGet(da,26),wmiGet(da,27),wmiGet(da,28),wmiGet(da,29)};\n'
-                      '            {uint32_t meta[13];meta[0]=ds;for(unsigned wi=0;wi<12;wi++)meta[wi+1]=wmiGet(da,wi);\n'
-                      '            diag_line("PDEV_W0 ds/w0..11",meta,13);\n'
-                      '            uint32_t fxw[11];for(unsigned wi2=0;wi2<11;wi2++)fxw[wi2]=(fs>=44)?wmiGet(fx,wi2):0;\n'
-                      '            diag_line("PDEV_FX fxw0..10",fxw,11);}\n'
-                      '            diag_line("PDEV_TX1 tx/cQ/cD/msduQ/mpduQ/wmmD/locQ/locF/hwQ/hwR/ur/abrt",tx1,12);\n'
-                      '            diag_line("PDEV_TX2 req/ko/rc/sTrg/swR/illR/xRet/tmo/rst/tidF/pUr/txop",tx2,12);\n'
-                      '            {uint32_t rxw[13];rxw[0]=dp.st.rxEntries;for(unsigned wi=0;wi<12;wi++)rxw[wi+1]=wmiGet(da,30+wi);\n'
-                      '            diag_line("PDEV_W30 rxE/w30..41",rxw,13);\n'
-                      '            uint32_t rxw2[13];rxw2[0]=dp.st.txFrames;for(unsigned wi=0;wi<12;wi++)rxw2[wi+1]=wmiGet(da,42+wi);\n'
-                      '            diag_line("PDEV_W42 tx/w42..53",rxw2,13);}\n'
-                      '        }\n'
-                      '    }\n'
-                      '    if(id==kWmiEvtVdevInstallKeyComplete){'))
+        wake_anchor = 'follow(now);key_turn(now);transmit();tx_diagnostic(now);port_replies();publish_snapshot();protocol_status(out);'
+        wake_extra = wake_anchor + '''
+    {static bool pre_stats_sent;
+     if(dp.txReady&&!pre_stats_sent){
+       uint8_t sb[64];WmiWriter ww;wmiBegin(ww,sb,sizeof(sb),kWmiCmdRequestStats);
+       uint8_t *sc=wmiStruct(ww,kWmiTagRequestStatsCmd,5);
+       if(sc){wmiPut(sc,0,kWmiStatsPdev);wmiPut(sc,1,0);wmiPut(sc,4,kWmiPdevIdSoc);}
+       const uint32_t sl=wmiEnd(ww);
+       if(sl&&linkSendWmi(link,sb,sl)==1)pre_stats_sent=true;}}'''
+        edits.append((wake_anchor, wake_extra))
     edits.append((
         'static uint64_t control_session,profile_revision,join_revision;',
         'static uint64_t control_session,profile_revision,join_revision;\nstatic uint64_t rx_now;'
@@ -374,18 +216,42 @@ def station(data, *, oem_target_pdev=False, oem_tcl_v1=False):
     edits.append((
         '}else if(live&&sta.authorized&&callbacks.rx){callbacks.rx(frame,bytes);}',
         '}else if(live&&sta.authorized&&callbacks.rx){\n'
-        '        static unsigned en0_rx_log;\n'
-        '        if(en0_rx_log<16&&bytes>=14){\n'
+        '        static unsigned en0_rx_log,en0_rx_arp,en0_rx_v6;\n'
+        '        if(bytes>=14){\n'
         '            const uint32_t et=(((uint32_t)frame[12])<<8)|frame[13];\n'
-        '            const uint32_t pr=(et==0x0800u&&bytes>=34)?frame[23]:0u;\n'
-        '            const uint32_t sp=(pr==17u&&bytes>=38)?((((uint32_t)frame[34])<<8)|frame[35]):0u;\n'
-        '            const uint32_t dp_p=(pr==17u&&bytes>=38)?((((uint32_t)frame[36])<<8)|frame[37]):0u;\n'
-        '            if(et==0x0806u||(pr==17u&&(sp==67u||dp_p==68u||sp==53u||dp_p==53u))||en0_rx_log<6){\n'
+        '            const bool log_it=(et==0x0800u&&en0_rx_log<32)||(et==0x0806u&&en0_rx_arp<4)||(et==0x86ddu&&en0_rx_v6<2);\n'
+        '            if(log_it){\n'
+        '                if(et==0x0806u)++en0_rx_arp;\n'
+        '                else if(et==0x86ddu)++en0_rx_v6;\n'
         '                ++en0_rx_log;\n'
-        '                const uint32_t op=(pr==17u&&(sp==67u||dp_p==68u)&&bytes>=62)?frame[42]:0u;\n'
-        '                const uint32_t yi=(pr==17u&&(sp==67u||dp_p==68u)&&bytes>=62)?((((uint32_t)frame[58])<<24)|(((uint32_t)frame[59])<<16)|(((uint32_t)frame[60])<<8)|frame[61]):0u;\n'
-        '                const uint32_t v[]={en0_rx_log,et,bytes,pr,sp,dp_p,op,yi?1u:0u};\n'
-        '                diag_line("EN0_RX n/et/len/proto/sp/dp/dhcpOp/hasYi",v,8);\n'
+        '                uint32_t pr=0,sp=0,dp_p=0,sip=0,dip=0,aux=0;\n'
+        '                if(et==0x0800u&&bytes>=34){\n'
+        '                    const uint32_t ihl=((uint32_t)(frame[14]&0x0fu))*4u;\n'
+        '                    const uint32_t l4=14u+(ihl>=20u?ihl:20u);\n'
+        '                    pr=frame[23];\n'
+        '                    sip=(((uint32_t)frame[26])<<24)|(((uint32_t)frame[27])<<16)|(((uint32_t)frame[28])<<8)|frame[29];\n'
+        '                    dip=(((uint32_t)frame[30])<<24)|(((uint32_t)frame[31])<<16)|(((uint32_t)frame[32])<<8)|frame[33];\n'
+        '                    if((pr==17u||pr==6u)&&bytes>=l4+4u){\n'
+        '                        sp=(((uint32_t)frame[l4])<<8)|frame[l4+1u];\n'
+        '                        dp_p=(((uint32_t)frame[l4+2u])<<8)|frame[l4+3u];\n'
+        '                        if(pr==17u&&(sp==67u||dp_p==68u)&&bytes>=l4+28u){\n'
+        '                            const uint32_t op=frame[l4+8u];\n'
+        '                            const uint32_t yi=(((uint32_t)frame[l4+24u])<<24)|(((uint32_t)frame[l4+25u])<<16)|(((uint32_t)frame[l4+26u])<<8)|frame[l4+27u];\n'
+        '                            if(yi)dip=yi;\n'
+        '                            aux=(op<<8)|(yi?1u:0u);\n'
+        '                        }else if(pr==6u&&bytes>=l4+14u){\n'
+        '                            aux=frame[l4+13u];\n'
+        '                        }\n'
+        '                    }else if(pr==1u&&bytes>=l4+2u){\n'
+        '                        sp=frame[l4];dp_p=frame[l4+1u];\n'
+        '                    }\n'
+        '                }else if(et==0x0806u&&bytes>=42){\n'
+        '                    pr=(((uint32_t)frame[20])<<8)|frame[21];\n'
+        '                    sip=(((uint32_t)frame[28])<<24)|(((uint32_t)frame[29])<<16)|(((uint32_t)frame[30])<<8)|frame[31];\n'
+        '                    dip=(((uint32_t)frame[38])<<24)|(((uint32_t)frame[39])<<16)|(((uint32_t)frame[40])<<8)|frame[41];\n'
+        '                }\n'
+        '                const uint32_t v[]={en0_rx_log,et,bytes,pr,sp,dp_p,sip,dip,aux};\n'
+        '                diag_line("EN0_RX n/et/len/proto/sp/dp/srcIp/dstIp/aux",v,9);\n'
         '            }\n'
         '        }\n'
         '        callbacks.rx(frame,bytes);}'
@@ -451,7 +317,7 @@ def dp_header(data, *, single_pdev_bank=False, oem_index_bank=False):
     text = replace_once(
         text,
         '  put32(e + 16, length & 0xffffu);                                              // no offset, not to the firmware',
-        '  put32(e + 16, length & 0xffffu); // r95: dynamic pdev (tx_target_pdev-1) + EN0_TX/EN0_RX L3/DHCP telemetry',
+        '  put32(e + 16, length & 0xffffu); // r98: clean logs + silent post-TX flush + full L3 telemetry',
         'r88: pktOff=0 in w4',
     )
     text = replace_once(
