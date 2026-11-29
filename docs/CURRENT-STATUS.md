@@ -45,3 +45,11 @@ Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、
 - **AP501U 触控笔（`epn=1`）**：`ELDEN_PEN` 109B SPI 只读旁路（`rx=1 bytes=109`）与独立 Stylus HID 启动/安全停止（`released=1 result=0`），指触 `ELDEN_TOUCH` 3367 帧零回归。
 - **主线零回归**：Stage 3 持久 Data（`state=2 writes=38969 syncs=4939 present=214533 errors=0`）+ 零 panic `ELDEN_DATA REBOOT_FENCE durable=1 closed=1` + 蓝牙 BLE `ext=82` 零回归。
 - **Stock 绿锁恢复**：已通过 `flash_verified_boot.py --write` 刷回 Stock `boot_signed.img`（`8b8e72...65890`），核验 `sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`、电量 `87%` / `4308 mV`。
+
+## Stage 5 Window 2（共享早期 SMMU `0x1401` + `EldenMotion`）真机验收完成（2026-11-30）
+- **镜像与审计**：`boot-signed-stage5-w2-r3.img`（SHA256 `4088a0fcb035b0b7d75b0ca9909e6ce2bbe66aa56cd44ea56be0ce73742728e9`，session `5b42b3e02a62ea2c`，审计 SHA256 `3deb88f7d7fc4b6cebfb505accda441552f39b975863554647751b3d8fc166db`，`accepted_static=true`，`1738713600/0/3`，`boot-args=1020 B <= 1023 B`，30 个 Apple 区域完好，`full_asset_source_closure=false`）。
+- **实机日志**：`20261129-181343.bin`（206,894 B，SHA256 `7c523aebccb629a9b0f19cae09a1e528af6d077e0df902d9634750bf60a65c71`，0 panic），证据归档 [stage5-w2-smmu-motion-hardware-20261130.json](evidence/stage5-w2-smmu-motion-hardware-20261130.json)。
+- **共享早期 SMMU（5 路由原子提交）**：`ELDEN_SMMU_SHARED ready=1 groups=5 routes=5 wifi=bank7/slot8/asid1 sensor=bank8/slots9..12/asid2/pa=8d4772000/iova=40000000 fault=0/0`（Wi-Fi `0x1401` + ADSP compute session 3 `0x1003/0x1043/0x1063/0x1083`，摄像头槽位 `camera=0` 保持空置），Wi-Fi 与触控 `slot 7`（3397 帧 `detach=0 stage=8`）零回归。
+- **运动传感器与 CoreMotion（`emo=1`）**：`ELDEN_MOTION` 完成 `qrtr-prepare rc=0`、HID 60B 加速度/陀螺仪描述符与 Orientation 消费者就绪、ADSP SSC `0x190`（`node=5 port=21`）双向 QMI 握手（`raw_client=0` 32B `SNS_CLIENT_RESP_V01` 与 68B accel / 67B gyro `SNS_CLIENT_REPORT_IND_V01`；精确记录无 Android `persist/sensors/registry` 预置时 ADSP 返回 0 SUIDs 的真实硬件边界）以及优雅停机 `ELDEN_MOTION stopped; maps retained`。
+- **全主线零回归**：W1 `ELDEN_RTC`（`+105s`）+ `ELDEN_PEN`（109B SPI 旁路）+ Stage 3 持久 Data（`state=2 writes=38695 syncs=5035 present=227123 errors=0`，0 panic `REBOOT_FENCE durable=1 closed=1`）+ `ELDEN_UFS_IDLE stop=0` + BLE `ext=76` 零回归。
+- **Stock 绿锁恢复**：已通过 `flash_verified_boot.py --write` 恢复 Stock `boot_signed.img`（`8b8e72...65890`）并核验 `sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`、电量 `91%` / `4309 mV`。

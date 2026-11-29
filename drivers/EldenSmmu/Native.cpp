@@ -167,6 +167,7 @@ static int initialize(Context *c){
     return rc;
 }
 }
+#include "W2SharedBridge.inc"
 extern "C" int elden_wifi_smmu_early_initialize(void){
     unsigned enabled=0;PE_parse_boot_argn("esm",&enabled,sizeof(enabled));if(!enabled)return 0;
     unsigned root=0,wlan=0,budget=0,endpoint=0;
@@ -175,13 +176,22 @@ extern "C" int elden_wifi_smmu_early_initialize(void){
     if(root!=1||wlan!=1||budget!=1||endpoint!=1)return -22;
     unsigned expected=0;if(enabled!=1||!__atomic_compare_exchange_n(&run,&expected,1,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))return -16;
     Context *c=new Context;if(!c){finish(nullptr,-12);return -12;}
-    __atomic_store_n(&active,c,__ATOMIC_RELEASE);int rc=initialize(c);
+    unsigned emo=0;PE_parse_boot_argn("emo",&emo,sizeof(emo));
+    __atomic_store_n(&active,c,__ATOMIC_RELEASE);
+    int rc=(emo==1)?initialize_w2_shared(c):initialize(c);
     if(!rc&&__atomic_load_n(&c->fault_claimed,__ATOMIC_ACQUIRE))rc=-5;
     finish(c,rc);return rc;
 }
 extern "C" int elden_wifi_smmu_ready(void){
     Context *c=__atomic_load_n(&active,__ATOMIC_ACQUIRE);
-    return c&&__atomic_load_n(&run,__ATOMIC_ACQUIRE)==2&&!__atomic_load_n(&stopping,__ATOMIC_ACQUIRE)&&!__atomic_load_n(&c->fault_claimed,__ATOMIC_ACQUIRE);
+    if(!c||__atomic_load_n(&run,__ATOMIC_ACQUIRE)!=2||__atomic_load_n(&stopping,__ATOMIC_ACQUIRE)||__atomic_load_n(&c->fault_claimed,__ATOMIC_ACQUIRE))return 0;
+    W2SharedState *w=__atomic_load_n(&gW2Shared,__ATOMIC_ACQUIRE);
+    if(w){
+        if(!__atomic_load_n(&w->committed,__ATOMIC_ACQUIRE)||!w->native)return 0;
+        EldenSmmuNativeStatus ns={};
+        if(elden_smmu_native_status(w->native,&ns)||ns.global_fault||ns.faulted_groups||!ns.shared.route_committed)return 0;
+    }
+    return 1;
 }
 extern "C" int elden_wifi_smmu_status(EldenWifiSmmuStatus *out){
     if(!out)return -22;unsigned state=__atomic_load_n(&run,__ATOMIC_ACQUIRE);if(state<2)return -11;

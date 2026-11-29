@@ -36,6 +36,7 @@ def main():
     p.add_argument('--pd-charge',action='store_true')
     p.add_argument('--persist-mode',choices=('none','survey','init','resume'),default='none')
     p.add_argument('--w1-rtc-pen',action='store_true')
+    p.add_argument('--w2-motion',action='store_true')
     a=p.parse_args();checked=check_image(a.image,'boot_a');stock=check_image(a.stock_boot,'boot_a');check_image(a.parent_vbmeta,'vbmeta')
     if bool(a.wcn_report)!=bool(a.bt_runtime) or (a.wcn_report and (a.fbwc_report or a.battery_ui or a.hid_report)) or (a.hid_report and (a.fbwc_report or a.battery_ui)):raise ValueError('Ambiguous runtime audit')
     bt=bt_runtime_boot.qualify(a.wcn_report,a.entry_report,a.bt_runtime) if a.wcn_report else None
@@ -122,7 +123,7 @@ def main():
         template=bt_runtime_boot.menu(bt)
     if a.wifi_bluetooth:
         from wifi_station_menu import with_bluetooth
-        template=with_bluetooth(template,bt,pd_charge=a.pd_charge,persist_mode=a.persist_mode,w1_rtc_pen=a.w1_rtc_pen)
+        template=with_bluetooth(template,bt,pd_charge=a.pd_charge,persist_mode=a.persist_mode,w1_rtc_pen=a.w1_rtc_pen,w2_motion=a.w2_motion)
     wait_sample=None
     if a.wait_sample:
         if not hid or hid['profile']!='v106-rt-memory':raise ValueError('Wait capture requires v106')
@@ -146,7 +147,8 @@ def main():
     if bt:report['bluetooth_runtime']=bt
     if a.wifi_bluetooth:report['wifi_bluetooth']=True
     if a.w1_rtc_pen:report['w1_rtc_pen']=True
-    if a.persist_mode!='none' or a.w1_rtc_pen:
+    if a.w2_motion:report['w2_motion']=True
+    if a.persist_mode!='none' or a.w1_rtc_pen or a.w2_motion:
         if a.persist_mode!='none':report['persist_mode']=a.persist_mode
         boot_args_bytes=len(cfg['entry'][0]['args'].encode())
         if boot_args_bytes>1023:raise RuntimeError(f'boot-args exceeds 1023 B ({boot_args_bytes})')

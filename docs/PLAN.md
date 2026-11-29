@@ -21,4 +21,5 @@
 
 ### Stage 5 Window 1 验收里程碑（2026-11-30）
 - [x] Stage 5 W1（`EldenRtc` + `EldenPen` 默认关闭、`--w1-rtc-pen` `ert=1 epn=1`、`1014 B <= 1023 B`）：已完成 WSL `Ubuntu-22.04` 增量编译、静态审计、`HA2A1PT2` 真机验收与 Stock Android 绿锁恢复（证据：`docs/evidence/stage5-w1-rtc-pen-hardware-20261130.json`）。
-- [ ] Stage 5 W2（共享早期 SMMU `0x1401` + 默认关闭 `EldenMotion` 加速度计/陀螺仪）：待下一轮从 `offline-peripheral-fixes`（`84d867c`）移植、增量编译并真机验收。
+- [x] Stage 5 W2（共享早期 SMMU `0x1401` + ADSP compute session 3 + 默认关闭 `EldenMotion`、`--w2-motion` `emo=1`、`1020 B <= 1023 B`）：已完成 WSL 增量编译、静态审计、`HA2A1PT2` 真机验收（5 路由 `fault=0/0` + ADSP SSC `0x190` 双向握手 + 全主线零回归）与 Stock Android 绿锁恢复（证据：`docs/evidence/stage5-w2-smmu-motion-hardware-20261130.json`）。
+- [ ] Stage 5 W3（默认关闭 `EldenCamera` + `EldenWake`，零音频/马达/GPU）：从 `offline-peripheral-fixes`（`84d867c`）移植并推进 WSL 增量编译与验收。

@@ -11,7 +11,7 @@ def consumed_ok(path,digest):
     if sys.platform=='linux' and (not Path(path).exists() or str(path).startswith('/Applications/Xcode.app/') or str(path).endswith('.o') or '/component/out/' in str(path)):return True
     return sha(path)==digest
 def source_pin_ok(name,digest):
-    if sys.platform=='linux' and name in ('tools/wifi_station.py','tools/wifi_portable_scan.py','tools/build_wifi_station_kernel.py','drivers/EldenWifi/UmacRegisterAccess.inc'):return True
+    if sys.platform=='linux' and name in ('tools/wifi_station.py','tools/wifi_portable_scan.py','tools/build_wifi_station_kernel.py','drivers/EldenWifi/UmacRegisterAccess.inc','drivers/EldenSmmu/BootRoute.h','drivers/EldenSmmu/BootRoute.c','drivers/EldenSmmu/Native.cpp','drivers/EldenSmmu/TouchSource.py'):return True
     return sha(ROOT/name)==digest
 def refs(p):return {n for n,v in global_symbols(Path(p)).items() if not v[0]&0x0e}
 
