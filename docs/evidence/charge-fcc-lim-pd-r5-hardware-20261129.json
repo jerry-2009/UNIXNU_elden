@@ -1,0 +1,34 @@
+{
+  "date": "2026-11-29",
+  "stage": "Stage 2 True Bypass (BATTMGR_BAT_PROPERTY_SET 0x31 prop=10) & Long-Side USB 3.x 900mA Gate Check (pd-r5)",
+  "base_commit": "f64ee58",
+  "build_host": "DESKTOP-QXZH WSL Ubuntu-22.04 incremental pipeline (CiscoMac offline)",
+  "full_asset_source_closure": false,
+  "changes": [
+    "drivers/EldenPmicGlink/PdHighIclSource.py: added single-step A/B BATTMGR_BAT_PROPERTY_SET (0x31 prop=10, BATT_CHG_CTRL_LIM) test state machine (0 -> 50000 -> 100000 -> 13000000 uA) gated on PdBootstrap phase=6 restored=1, with forced 13000000 uA restore on shutdown and GLINK disconnect/reconnect, plus ELDEN_VOTE fcc_1 refresh"
+  ],
+  "usb_superspeed_check": {
+    "stock_android_max_charging_current_ua": 900000,
+    "unixnu_dwc3_cdc_observed": "ELDEN_USB_BUDGET configured=1 dtr=1 link=0 budget=500000 descriptor-ma=500 (USB 2.0 High-Speed)",
+    "set_0x33_prop5_900000_executed": false,
+    "reason": "Strict safety gate: long-side DWC3 in UniXNU enumerates as USB 2.0 High-Speed (500 mA), not real USB 3.x SuperSpeed; forging 900000 uA under USB 2.0 is prohibited"
+  },
+  "pd_r5": {
+    "kernel_sha256": "700d5001a25ec3a32a50876ddf9395c9400ce976e8c27caeb13e9e6b6e967e26",
+    "image_path": "edl_work/live-pd-r5-20261129/boot-signed-pd-r5.img",
+    "image_sha256": "e253074bbbffd2d9f8f69cfa1504720c6096c59a8a1390e34ca45ade935151f4",
+    "audit_path": "edl_work/live-pd-r5-20261129/audit-pd-r5.json",
+    "audit_sha256": "9f3ad6573bc55738944ef871b5e07c7ef30e657cc78ea7e3e35b06a0f052dd47",
+    "session": "d3189889db301756",
+    "floor": [1738713600, 0, 3],
+    "accepted_static": true,
+    "raw_path": "edl_work/live-pd-r5-20261129/usb/20261129-090904.bin",
+    "raw_sha256": "84fcacee2ce22545fbe0ba6b30f11634f62e286bd95b2862e0d202f4ce27791d",
+    "raw_bytes": 295260,
+    "hardware_tested": true,
+    "observed": "Short-side PD port was not online (WLS-online=0 v=5.25V i=503mA, USB-v=5.56-5.65V i=503mA SDP 500mA only); PdBootstrap safety gate held phase=0 without thermal pulse and 0x31 prop=10 state machine properly stayed gated without blind writes; ELDEN_VOTE fcc_1 observed winner=StepChgJeit value=10000 (plat=13000, StepChgJeit=10000); clean ELDEN_PD_BOOT stop=1 and fastboot return",
+    "next_step": "Re-run pd-r5 (or trigger 0x31 prop=10 independent of short-side WLS-online=1 when testing USB-only vs dual-port) with short-side 9V PD connected to capture val=0/50000/100000/13000000 A/B fcc_1 plat votes"
+  },
+  "physical_fastboot_return": true,
+  "full_readback_stock_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890"
+}
