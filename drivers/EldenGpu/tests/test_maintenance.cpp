@@ -65,9 +65,10 @@ static IOReturn exposed(Space &s)
     memory[0x800/4]=1u<<31|9;memory[0xc00/4]=3;
     IOReturn smmu=NativeAdrenoPrepareSmmuMemory(&s.tables,32,40,0x800000,4096*4096,0,4096,&s.arena,&s.state,&s.visibility);
     if(smmu)return smmu;
-    context=(ArmSmmu4KContextConfig){.lower=&s.arena.config,.lower_tables=&s.state.tables,
+    context=(ArmSmmu4KContextConfig){.lower=&s.arena.config,.upper=nullptr,
+        .lower_tables=&s.state.tables,.upper_tables=nullptr,
         .id0=memory[0x20/4],.id2=memory[0x28/4],.asid=1,.coherent_walk=1,
-        .stall_on_fault=0,.continue_after_fault=1};
+        .stall_on_fault=0,.continue_after_fault=1,.ttbr0_switched=0};
     ArmSmmu4KContextConfig actual=context;
     CHECK(ArmSmmu4KEncodeContext(&actual,&image)==ArmSmmu4KSuccess);
     memory[0x1008/4]=image.cbar;memory[0x1808/4]=image.cba2r;

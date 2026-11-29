@@ -7,7 +7,12 @@ from pathlib import Path
 import argparse, hashlib, json, plistlib, re, shutil, struct, subprocess, sys
 
 def sha(p):
- with p.open('rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()
+ h=hashlib.sha256()
+ with p.open('rb') as stream:
+  for chunk in iter(lambda:stream.read(1024*1024),b''):
+   h.update(chunk)
+ return h.hexdigest()
+
 def ios17_image(path,kind):
  b=path.read_bytes()
  if len(b)<32 or struct.unpack_from('<4I',b)!=(0xfeedfacf,0x100000c,0,kind):raise ValueError('Wrong Mach-O architecture/kind: '+str(path))

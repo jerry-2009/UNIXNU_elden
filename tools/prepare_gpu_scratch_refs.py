@@ -126,7 +126,7 @@ def inject_object(scratch_repo, bundle_path, expected_sha, helper_repo=None, hel
                             'fetch', str(helper_repo), helper_sha], capture_output=True)
         if r.returncode != 0:
             return ['helper object fetch failed: %s' % helper_sha]
-    heads = subprocess.run(['git', 'bundle', 'list-heads', str(bundle)], capture_output=True, text=True)
+    heads = subprocess.run(['git', '-C', str(repo), 'bundle', 'list-heads', str(bundle.resolve())], capture_output=True, text=True)
     if heads.returncode != 0:
         return ['bundle unreadable (corrupt): %s' % bundle]
     ref = None
