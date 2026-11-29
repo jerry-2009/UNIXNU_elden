@@ -119,9 +119,10 @@ static int exposed(Path &p)
     std::memset(ringmem, 0xef, sizeof(ringmem)); std::memset(fencemem, 0, sizeof(fencemem));
     if (NativeAdrenoPrepareSmmuMemory(&p.tables, 32, 40, 0x800000, 65536, 0, 16, &p.arena, &p.state, &p.visibility))
         return kIOReturnBadArgument;
-    context = (ArmSmmu4KContextConfig){.lower = &p.arena.config, .lower_tables = &p.state.tables,
-        .id0 = mmio[0x20/4], .id2 = mmio[0x28/4], .asid = 1, .coherent_walk = 1,
-        .stall_on_fault = 0, .continue_after_fault = 1};
+    context = ArmSmmu4KContextConfig{};
+    context.lower = &p.arena.config; context.lower_tables = &p.state.tables;
+    context.id0 = mmio[0x20/4]; context.id2 = mmio[0x28/4]; context.asid = 1;
+    context.coherent_walk = 1; context.stall_on_fault = 0; context.continue_after_fault = 1;
     ArmSmmu4KContextConfig actual = context;
     if (ArmSmmu4KEncodeContext(&actual, &context_image) != ArmSmmu4KSuccess) return kIOReturnBadArgument;
     mmio[0x1008/4] = context_image.cbar; mmio[0x1808/4] = context_image.cba2r;

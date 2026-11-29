@@ -30,6 +30,11 @@ def detect_compilers(llvm_dir=None):
         return [str(Path(llvm_dir) / 'clang++')], [str(Path(llvm_dir) / 'clang')]
     if sys.platform == 'darwin':
         return ['xcrun', 'clang++'], ['xcrun', 'clang']
+    env_llvm = os.environ.get('LLVM_DIR')
+    if env_llvm and (Path(env_llvm) / 'clang++').is_file():
+        return [str(Path(env_llvm) / 'clang++')], [str(Path(env_llvm) / 'clang')]
+    if sys.platform.startswith('linux') and Path('/root/llvm-20/bin/clang++').is_file():
+        return ['/root/llvm-20/bin/clang++'], ['/root/llvm-20/bin/clang']
     cxx = shutil.which('clang++') or shutil.which('g++')
     cc = shutil.which('clang') or shutil.which('gcc')
     if cxx and cc:
@@ -239,7 +244,14 @@ def run_cpp_suite(tree, derived, out, cxx, cc):
         gpu / 'NativeAdrenoTimer.cpp',
     ]
     binary = out / ('test-a830-abi-v2-parity' + ('.exe' if sys.platform == 'win32' else ''))
-    proc = run_cmd([*cxx, *flags, *units, *kit_objs, '-o', binary], out / 'build.log')
+    link_flags = []
+    if sys.platform.startswith('linux') and use_vfs:
+        cxx_dir = Path(cxx[0]).parent
+        if (cxx_dir / 'ld.lld').exists() or shutil.which('ld.lld'):
+            link_flags.append('-fuse-ld=lld')
+        elif shutil.which('ld.bfd'):
+            link_flags.append('-fuse-ld=bfd')
+    proc = run_cmd([*cxx, *flags, *link_flags, *units, *kit_objs, '-o', binary], out / 'build.log')
     if proc.returncode != 0:
         return False, 0, frame_ok, ['C++ compile failed; see build.log']
 

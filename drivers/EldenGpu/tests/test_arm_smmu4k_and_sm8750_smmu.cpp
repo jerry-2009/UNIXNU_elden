@@ -60,7 +60,10 @@ static void put64m(size_t at, uint64_t v) { std::memcpy((unsigned char *)f.memor
 static int event(unsigned kind, size_t at, uint64_t value)
 {
     if (f.event_count >= 512 || at >= MBYTES) return 1;
-    f.events[f.event_count++] = Event{kind, at, value};
+    Event ev;
+    std::memset(&ev, 0, sizeof(ev));
+    ev.kind = kind; ev.at = at; ev.value = value;
+    f.events[f.event_count++] = ev;
     return ++f.calls == f.fail_call;
 }
 static int io_read32(void *cookie, size_t at, uint32_t *out)

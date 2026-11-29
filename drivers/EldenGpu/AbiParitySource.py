@@ -251,7 +251,10 @@ def vm_cpp(text):
         '    volatile uint32_t native_adreno_global_fault[4];\n'
         '    volatile uint32_t native_adreno_maint_scoped=~0u;\n'
         '    volatile uint32_t native_adreno_impw_seed_skip=~0u;\n'
-        '    volatile uint64_t native_adreno_obs3_stats[2][26];}\n'
+        '    volatile uint64_t native_adreno_obs3_stats[2][26];}\n',
+        'vm_cpp scoped globals')
+    text = once(text,
+        'static bool synchronizedTrusted()',
         'static bool maintainScoped()\n'
         '{\n'
         '    if(maintainAll())return false;\n'
@@ -268,8 +271,9 @@ def vm_cpp(text):
         '        native_adreno_impw_seed_skip=on?1:0;\n'
         '    }\n'
         '    return native_adreno_impw_seed_skip!=0;\n'
-        '}\n',
-        'vm_cpp scoped globals')
+        '}\n'
+        'static bool synchronizedTrusted()',
+        'vm_cpp scoped helpers')
     text = once(text,
         'IOReturn NativeAdrenoVm::reassertWriteCombined(uint32_t *reset) const\n',
         'bool NativeAdrenoVm::extractSurfaceTarget(const NativeAdrenoMemory *memory,NativeAdrenoWriteTarget *out)\n'

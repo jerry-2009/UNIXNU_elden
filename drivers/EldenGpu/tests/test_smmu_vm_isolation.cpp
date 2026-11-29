@@ -88,9 +88,10 @@ static int exposed(Ctx &c)
     program(c.peer);
     int prep=NativeAdrenoPrepareSmmuMemory(&c.tables,32,40,0x800000,65536,0,16,&c.arena,&c.state,&c.visibility);
     if(prep) {std::fprintf(stderr,"prepare rc=%d\n",prep);return kIOReturnBadArgument;}
-    c.peer.config=(ArmSmmu4KContextConfig){.lower=&c.arena.config,.lower_tables=&c.state.tables,
-        .id0=c.peer.mmio[0x20/4],.id2=c.peer.mmio[0x28/4],.asid=1,.coherent_walk=1,
-        .stall_on_fault=0,.continue_after_fault=1};
+    c.peer.config=ArmSmmu4KContextConfig{};
+    c.peer.config.lower=&c.arena.config;c.peer.config.lower_tables=&c.state.tables;
+    c.peer.config.id0=c.peer.mmio[0x20/4];c.peer.config.id2=c.peer.mmio[0x28/4];c.peer.config.asid=1;
+    c.peer.config.coherent_walk=1;c.peer.config.stall_on_fault=0;c.peer.config.continue_after_fault=1;
     ArmSmmu4KContextConfig actual=c.peer.config;
     CHECK(ArmSmmu4KEncodeContext(&actual,&c.peer.image)==ArmSmmu4KSuccess);
     c.peer.mmio[0x1008/4]=c.peer.image.cbar;c.peer.mmio[0x1808/4]=c.peer.image.cba2r;

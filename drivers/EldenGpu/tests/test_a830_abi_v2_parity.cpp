@@ -88,7 +88,7 @@ static int cread(void *c, uint32_t reg, uint32_t *v)
 { if (!(c == &cp && v && reg < cp.regs.size())) return 1; *v = cp.regs[reg]; return 0; }
 static int cbarrier(void *c) { if (!(c == &cp)) return 1; ++cp.barriers; return 0; }
 static int cpublish(void *c, const volatile uint32_t *w, size_t bytes)
-{ if (!(c == &cp && w && bytes == 32768)) return 1; ++cp.publish; return 0; }
+{ if (!(c == &cp && w && (bytes == 32768 || bytes == 4096))) return 1; ++cp.publish; return 0; }
 static int cacquire(void *c, volatile uint32_t *w, size_t bytes)
 { if (!(c == &cp && w && bytes == 4096)) return 1; ++cp.acquire; return 0; }
 static uint64_t cnow(void *c) { if (!(c == &cp)) return 0; return clock_us; }
@@ -126,9 +126,15 @@ static int setupHarness(Harness &h)
     std::memset(ringmem, 0, sizeof(ringmem)); std::memset(fencemem, 0, sizeof(fencemem));
     if (NativeAdrenoPrepareSmmuMemory(&h.tables, 32, 40, 0x800000, 65536, 0, 16, &h.arena, &h.state, &h.visibility))
         return kIOReturnBadArgument;
-    context = (ArmSmmu4KContextConfig){.lower = &h.arena.config, .lower_tables = &h.state.tables,
-        .id0 = mmio[0x20/4], .id2 = mmio[0x28/4], .asid = 1, .coherent_walk = 1,
-        .stall_on_fault = 0, .continue_after_fault = 1};
+    context = ArmSmmu4KContextConfig{};
+    context.lower = &h.arena.config;
+    context.lower_tables = &h.state.tables;
+    context.id0 = mmio[0x20/4];
+    context.id2 = mmio[0x28/4];
+    context.asid = 1;
+    context.coherent_walk = 1;
+    context.stall_on_fault = 0;
+    context.continue_after_fault = 1;
     ArmSmmu4KContextConfig actual = context;
     if (ArmSmmu4KEncodeContext(&actual, &context_image) != ArmSmmu4KSuccess) return kIOReturnBadArgument;
     mmio[0x1008/4] = context_image.cbar; mmio[0x1808/4] = context_image.cba2r;
@@ -197,7 +203,7 @@ static void simulatePublishStatus(const NativeAdrenoSubmit &submit, bool ok, boo
 
 static IOReturn fakeRestart(void *, NativeAdrenoRing *ring, uint32_t completed)
 {
-    fencemem[0] = completed;
+    fencemem[1] = completed;
     return ring ? ring->restart(completed) : kIOReturnBadArgument;
 }
 
@@ -215,9 +221,9 @@ static void testT1_DualAbiManifest(void)
 
     Harness h;
     CHECK(setupHarness(h) == kIOReturnSuccess);
-    uint64_t ib = allocAndMap(h, 0x200000, 4096);
-    uint64_t surfA = importAndMap(h, 0x40000000ULL, 0x210000, 8192);
-    uint64_t surfB = importAndMap(h, 0x40010000ULL, 0x220000, 8192);
+    uint64_t ib = allocAndMap(h, 0x800000, 4096);
+    uint64_t surfA = importAndMap(h, 0x40000000ULL, 0x802000, 8192);
+    uint64_t surfB = importAndMap(h, 0x40010000ULL, 0x804000, 8192);
 
     /* Query Method 20 baseline for surfB */
     NativeAdrenoAbiSurfaceGenQuery qB{surfB};
@@ -227,7 +233,7 @@ static void testT1_DualAbiManifest(void)
     /* Positive 1: Legacy 16B (HasCpuTags=0) with 2 entries where entry[1] is WRITE on surfB */
     NativeAdrenoAbiSubmitManifest man{};
     man.base.buffer_count = 1;
-    man.base.buffers[0] = {ib, 0x200000, 16};
+    man.base.buffers[0] = {ib, 0x800000, 16};
     man.manifest_flags = NativeAdrenoManifestFlagHasManifest | NativeAdrenoManifestFlagComplete;
     man.access_count = 2;
     man.manifest_seq = 1;
@@ -242,13 +248,13 @@ static void testT1_DualAbiManifest(void)
     CHECK(h.client.dispatch(NativeAdrenoMethodGetSurfaceGen, &qB, sizeof(qB), &rAfter, sizeof(rAfter), &ringclock) == kIOReturnSuccess);
     CHECK((rAfter.gen & 0xffffffffu) > (rBefore.gen & 0xffffffffu));
     CHECK((rAfter.gen >> 32) == (rBefore.gen >> 32));
-    fencemem[0] = uint32_t(rep.fence);
+    fencemem[1] = uint32_t(rep.fence);
     CHECK(h.execbuf.retireCompleted() == kIOReturnSuccess);
 
     /* Positive 2: Legacy 16B with 60 entries succeeds */
     std::memset(&man, 0, sizeof(man));
     man.base.buffer_count = 1;
-    man.base.buffers[0] = {ib, 0x200000, 16};
+    man.base.buffers[0] = {ib, 0x800000, 16};
     man.manifest_flags = NativeAdrenoManifestFlagHasManifest | NativeAdrenoManifestFlagComplete;
     man.access_count = 60;
     man.manifest_seq = 2;
@@ -258,13 +264,13 @@ static void testT1_DualAbiManifest(void)
         std::memcpy(raw + i * sizeof(item), &item, sizeof(item));
     }
     CHECK(h.client.dispatch(NativeAdrenoMethodSubmitManifest, &man, sizeof(man), &rep, sizeof(rep), &ringclock) == kIOReturnSuccess);
-    fencemem[0] = uint32_t(rep.fence);
+    fencemem[1] = uint32_t(rep.fence);
     CHECK(h.execbuf.retireCompleted() == kIOReturnSuccess);
 
     /* Positive 3: 24B HasCpuTags=1 with 40 entries succeeds */
     std::memset(&man, 0, sizeof(man));
     man.base.buffer_count = 1;
-    man.base.buffers[0] = {ib, 0x200000, 16};
+    man.base.buffers[0] = {ib, 0x800000, 16};
     man.manifest_flags = NativeAdrenoManifestFlagHasManifest | NativeAdrenoManifestFlagComplete | NativeAdrenoManifestFlagHasCpuTags;
     man.access_count = 40;
     man.manifest_seq = 3;
@@ -272,7 +278,7 @@ static void testT1_DualAbiManifest(void)
         man.accesses[i] = {surfA, 0, 1u | NativeAdrenoAccessFlagRead, (UINT64_C(1) << 63) | (UINT64_C(7) << 32) | (i + 1)};
     }
     CHECK(h.client.dispatch(NativeAdrenoMethodSubmitManifest, &man, sizeof(man), &rep, sizeof(rep), &ringclock) == kIOReturnSuccess);
-    fencemem[0] = uint32_t(rep.fence);
+    fencemem[1] = uint32_t(rep.fence);
     CHECK(h.execbuf.retireCompleted() == kIOReturnSuccess);
 
     /* Negative 1..5 */
@@ -302,7 +308,7 @@ static void testT1_DualAbiManifest(void)
     CHECK((rPostInv.gen >> 32) > (rPreInv.gen >> 32));
     CHECK(native_adreno_method_stats[NativeAdrenoMethodSubmitManifest][0] > 0);
     CHECK(native_adreno_method_stats[NativeAdrenoMethodGetSurfaceGen][0] > 0);
-    fencemem[0] = uint32_t(rep.fence);
+    fencemem[1] = uint32_t(rep.fence);
     CHECK(h.execbuf.retireCompleted() == kIOReturnSuccess);
 }
 
@@ -311,10 +317,13 @@ static void testT2_SurfaceGenAndPartialAlias(void)
 {
     Harness h;
     CHECK(setupHarness(h) == kIOReturnSuccess);
-    uint64_t ib = allocAndMap(h, 0x200000, 4096);
+    uint64_t ib = allocAndMap(h, 0x800000, 4096);
     /* Whole surface 8 KiB imported twice (same physical range -> same 4-tuple) */
-    uint64_t full1 = importAndMap(h, 0x50000000ULL, 0x300000, 8192);
-    uint64_t full2 = importAndMap(h, 0x50000000ULL, 0x310000, 8192);
+    const uint64_t shared_phys = fixture.next_physical;
+    fixture.next_physical = shared_phys;
+    uint64_t full1 = importAndMap(h, 0x50000000ULL, 0x802000, 8192);
+    fixture.next_physical = shared_phys;
+    uint64_t full2 = importAndMap(h, 0x50000000ULL, 0x804000, 8192);
     CHECK(!h.execbuf.hasPartialImportedAlias());
     CHECK(h.execbuf.partialImportedAliasPages() == 0);
 
@@ -325,7 +334,7 @@ static void testT2_SurfaceGenAndPartialAlias(void)
     /* GPU WRITE to full1 increments low 32b entry_gen, keeps high 32b overflow_gen unchanged */
     NativeAdrenoAbiSubmitManifest man{};
     man.base.buffer_count = 1;
-    man.base.buffers[0] = {ib, 0x200000, 16};
+    man.base.buffers[0] = {ib, 0x800000, 16};
     man.manifest_flags = NativeAdrenoManifestFlagHasManifest | NativeAdrenoManifestFlagComplete | NativeAdrenoManifestFlagHasCpuTags;
     man.access_count = 1;
     man.accesses[0] = {full1, 0, 2u | NativeAdrenoAccessFlagWrite, 0};
@@ -334,11 +343,12 @@ static void testT2_SurfaceGenAndPartialAlias(void)
     CHECK(h.client.getSurfaceGen(&qFull, &r1) == kIOReturnSuccess);
     CHECK((r1.gen & 0xffffffffu) == (r0.gen & 0xffffffffu) + 1u);
     CHECK((r1.gen >> 32) == (r0.gen >> 32));
-    fencemem[0] = uint32_t(rep.fence);
+    fencemem[1] = uint32_t(rep.fence);
     CHECK(h.execbuf.retireCompleted() == kIOReturnSuccess);
 
     /* Negative: Import 4 KiB sub-range of same physical pages -> partial alias detected */
-    uint64_t sub = importAndMap(h, 0x50000000ULL, 0x320000, 4096);
+    fixture.next_physical = shared_phys;
+    uint64_t sub = importAndMap(h, 0x50000000ULL, 0x806000, 4096);
     CHECK(h.execbuf.hasPartialImportedAlias());
     CHECK(h.execbuf.partialImportedAliasPages() == 1);
 
@@ -349,7 +359,7 @@ static void testT2_SurfaceGenAndPartialAlias(void)
     CHECK(h.client.submitManifest(&man, &rep, &ringclock) == kIOReturnSuccess);
     CHECK(h.client.getSurfaceGen(&qFull, &rAfter) == kIOReturnSuccess);
     CHECK((rAfter.gen >> 32) > (rBefore.gen >> 32));
-    fencemem[0] = uint32_t(rep.fence);
+    fencemem[1] = uint32_t(rep.fence);
     CHECK(h.execbuf.retireCompleted() == kIOReturnSuccess);
 
     /* Unmapped / non-imported handle returns gen == 0 */
@@ -372,7 +382,7 @@ static void testT3_StatusPageAndSingleRing(void)
 {
     Harness h;
     CHECK(setupHarness(h) == kIOReturnSuccess);
-    uint64_t ib = allocAndMap(h, 0x200000, 4096);
+    uint64_t ib = allocAndMap(h, 0x800000, 4096);
 
     /* Toggle NativeAdrenoParamsStatusPage bit (32) in query() */
     NativeAdrenoAbiParams params{};
@@ -388,11 +398,11 @@ static void testT3_StatusPageAndSingleRing(void)
     /* Submit hfA on A830 single-ring: hardware fence completes, retireCompleted NOT called yet */
     NativeAdrenoAbiSubmit sub{};
     sub.buffer_count = 1;
-    sub.buffers[0] = {ib, 0x200000, 16};
+    sub.buffers[0] = {ib, 0x800000, 16};
     NativeAdrenoAbiSubmitReply rep{};
     CHECK(h.client.submit(&sub, &rep, &ringclock) == kIOReturnSuccess);
     const uint32_t hfA = uint32_t(rep.fence);
-    fencemem[0] = hfA; /* hardware done, software NOT retired yet */
+    fencemem[1] = hfA; /* hardware done, software NOT retired yet */
 
     uint32_t submitted = 0, g_ret = 0, r_ret[2] = {99, 99};
     CHECK(h.execbuf.softwareFenceStatus(&submitted, &g_ret, r_ret));
@@ -435,14 +445,14 @@ static void testT4_T5_ResetAndConstants(void)
 {
     Harness h;
     CHECK(setupHarness(h) == kIOReturnSuccess);
-    uint64_t ib = allocAndMap(h, 0x200000, 4096);
+    uint64_t ib = allocAndMap(h, 0x800000, 4096);
     for (unsigned round = 0; round < 32; ++round) {
         NativeAdrenoAbiSubmit sub{};
         sub.buffer_count = 1;
-        sub.buffers[0] = {ib, 0x200000, 16};
+        sub.buffers[0] = {ib, 0x800000, 16};
         NativeAdrenoAbiSubmitReply rep{};
         CHECK(h.client.submit(&sub, &rep, &ringclock) == kIOReturnSuccess);
-        fencemem[0] = uint32_t(rep.fence);
+        fencemem[1] = uint32_t(rep.fence);
         CHECK(h.execbuf.retireCompleted() == kIOReturnSuccess);
         CHECK(h.execbuf.outstanding() == 0);
     }
