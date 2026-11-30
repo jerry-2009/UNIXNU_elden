@@ -65,7 +65,7 @@ def main():
     '  return lastErr;\n'
     '}\n'
     'static void eldenShutdownPersistentData(void){\n'
-    '  static const char *const overlays[]={"/System/Library/xpc","/usr/libexec","/usr/sbin","/System/Library/CoreServices"};\n'
+    '  static const char *const overlays[]={"/System/Library/xpc","/usr/libexec","/usr/sbin","/System/Library/CoreServices","/System/Library/Extensions","/System/Library/LaunchDaemons"};\n'
     '  for(unsigned i=0;i<sizeof(overlays)/sizeof(overlays[0]);i++)(void)eldenUnmountMountPath(overlays[i],"bindfs",false);\n'
     '  int derr=eldenUnmountMountPath("/private/var","apfs",true);\n'
     '  if(derr){char line[128];snprintf(line,sizeof(line),"\\nELDEN_DATA UNMOUNT_WARN path=/private/var err=%d\\n",derr);eldenSdamLog(line);}\n'
