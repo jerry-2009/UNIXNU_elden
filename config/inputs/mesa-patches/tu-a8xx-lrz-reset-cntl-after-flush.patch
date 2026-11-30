@@ -14,7 +14,7 @@ diff --git a/src/freedreno/vulkan/tu_lrz.cc b/src/freedreno/vulkan/tu_lrz.cc
 index 1daad1e..18dd058 100644
 --- a/src/freedreno/vulkan/tu_lrz.cc
 +++ b/src/freedreno/vulkan/tu_lrz.cc
-@@ -828,6 +828,9 @@ tu_lrz_tiling_end(struct tu_cmd_buffer *cmd, struct tu_cs *cs)
+@@ -828,5 +828,8 @@ tu_lrz_tiling_end(struct tu_cmd_buffer *cmd, struct tu_cs *cs)
     } else {
        tu_emit_event_write<CHIP>(cmd, cs, FD_LRZ_FLUSH);
     }

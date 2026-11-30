@@ -96,7 +96,7 @@
     },
     "patches/mesa/tu-a8xx-lrz-reset-cntl-after-flush.patch": {
       "worktree_file": "config/inputs/mesa-patches/tu-a8xx-lrz-reset-cntl-after-flush.patch",
-      "sha256": "f2504dd0a353f744a5d925ff4d4e08f2131ea8d87c5757c0ecb15a335aa0d3b4",
+      "sha256": "00b279605727b7a58b7a344411c22d2de7fbaa92118f54e43fcb4fc6a129c20c",
       "additive": true,
       "note": "M0.2-Fix A830 guardrail: reset GRAS_LRZ_CNTL after FD_LRZ_FLUSH in tu_lrz_tiling_end (Banners-Turnip 0001 ported to Mesa 85fda3b36405)"
     },
