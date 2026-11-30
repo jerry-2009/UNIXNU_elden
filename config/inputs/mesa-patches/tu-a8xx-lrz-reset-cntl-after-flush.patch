@@ -1,0 +1,25 @@
+From: The412Banner <Banners-Turnip>
+Subject: tu/a8xx: reset LRZ_CNTL after FD_LRZ_FLUSH in tu_lrz_tiling_end
+
+On Adreno A8xx (including A830), leaving GRAS_LRZ_CNTL armed after
+FD_LRZ_FLUSH in tu_lrz_tiling_end can corrupt subsequent passes (and
+tu_lrz_sysmem_end dispatches into tu_lrz_tiling_end whenever
+has_lrz_feedback is true, even under TU_DEBUG=sysmem,nocb).
+
+Ported from The412Banner/Banners-Turnip
+patches/one/dd/lrz/0001-tu-a8xx-lrz-reset-cntl-after-flush.patch
+against pinned Mesa 85fda3b36405.
+
+diff --git a/src/freedreno/vulkan/tu_lrz.cc b/src/freedreno/vulkan/tu_lrz.cc
+index 1daad1e..18dd058 100644
+--- a/src/freedreno/vulkan/tu_lrz.cc
++++ b/src/freedreno/vulkan/tu_lrz.cc
+@@ -828,5 +828,8 @@ tu_lrz_tiling_end(struct tu_cmd_buffer *cmd, struct tu_cs *cs)
+    } else {
+       tu_emit_event_write<CHIP>(cmd, cs, FD_LRZ_FLUSH);
+    }
++
++   if (CHIP >= A8XX)
++      tu6_write_lrz_cntl<CHIP>(cmd, cs, {});
+ }
+ TU_GENX(tu_lrz_tiling_end);

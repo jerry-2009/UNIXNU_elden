@@ -34,3 +34,10 @@
 - 所有有效修补/工具/配置进入本仓commit＋push后刷。不得发布FW/OS执行件/签名密钥/
   私有凭据/设备备份/二进制派生payload头；外部来源/hash记录，按源码再生。
 - 基础clean build与当前Wi-Fi增量复现分别报告，不把编译/host模型算实机或宣称未跑的从零整链。
+
+## GPU 离线闭环与主线集成（`codex/elden-gpu-mainline-integration`）
+
+- 2026-11-30 从 `main@8108703` 切出独立测试集成分支 `codex/elden-gpu-mainline-integration` 合入 `codex/elden-gpu-offline@962ad11`（Wave 10 全资产离线闭环：`20/20` fresh 构建 + `31/31` 离线门禁 + `17/17` 护栏 + 原生 4K `codesign`，`full_asset_source_closure: true`，`hardware_qualified: false`）。
+- GPU 构建、合并与验收边界见 [GPU-GOAL-STATUS](docs/GPU-GOAL-STATUS.md)、[GPU-MERGE](docs/GPU-MERGE.md)、[GPU-BUILD](docs/GPU-BUILD.md) 与 [GPU-OPTIMIZATION-HANDOFF](docs/GPU-OPTIMIZATION-HANDOFF.md)。
+- 默认关闭 GPU（无 `elden-gpu=1`、`NativeAdrenoMetal.publish` 不在 `rootfs/`）；保持 30 原 Apple 执行区、GPU drain 先于 UFS 停机并保留 Stage 6 `eldenShutdownPersistentData()` + `RB_QUICK`。
+- Phase 1 probe-only 真机验收由主线侧负责（裁剪 `boot-args <= 1023 B`、`1738713600/0/3` 签名 + `accepted_static=true` 审计 + `flash_verified_boot.py --write` 写 `boot_a` 并自动恢复 Stock Android 绿锁）。

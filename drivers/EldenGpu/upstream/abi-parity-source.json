@@ -1,0 +1,37 @@
+{
+  "donor": {
+    "pr": "UniXNU/Adreno740#32",
+    "merge_commit": "18384cb4f5ed73538c05c16ee5e66b8015f39028",
+    "aligned_commits": [
+      "a5304def4505f12ec5174eb471941a2e71a076f3",
+      "e1cca22db7d59601a71011082025bf989e6729e8",
+      "a2c278be2934e7f4f2497bee80021ef69b32c4ff",
+      "30281a440f1624cbc1926b578566781e8a182030",
+      "4e2f2b48e3a73a2d7c6677b2364436772986ebfb",
+      "1876c27c670d4ab26dcb9b4e81693db68f8c77c0",
+      "67b1f326405c9f51d1f6f4c7a3222615fa9f298d",
+      "a79222db38b57f9dfdb3a112d33fd8c659bba69a"
+    ],
+    "skipped_commits": [
+      "0da84071a6d0a52fe6a2d2b094880acd5ecd3fbb"
+    ],
+    "a830_guardrails": [
+      "iPadOS 17.7.11 (21H461) target only",
+      "A830 single-ring (ring_count_ == 1, preemption() == false)",
+      "A830 6-buffer context (SQE/ring/memptrs/pwrup/scratch/AQE, 184 KiB)",
+      "A830 no-page-pool model (descriptor path only for R1-1 coherent skip)",
+      "Honest Qualcomm vendor-id 0x5143u and A830 fallback device-id NativeAdrenoChipA830 (0x44050001u)"
+    ]
+  },
+  "additive_headers": {
+    "NativeAdrenoGlobalImportIndex.h": "21d444adea9a3702de3334088db1144994c8143ed4e14cc5754aca49eb4e2248",
+    "NativeAdrenoPhysPageIndex.h": "5d0e0a0648cf59cf972936e82063fe93c6b3f9f190d0ec54c25344d346d4ac1c"
+  },
+  "base_files": {
+    "NativeAdrenoABI.h": "c7d8269ba1d4a2cfe9ee42964ae45b0d37a97ab4857cd49666145281aa7bf392",
+    "NativeAdrenoUserClient.h": "a01ea3b9622f12d87f52ce248e20c2d6c8c61b6d580e298c475b84da2bfddae3",
+    "NativeAdrenoUserClient.cpp": "5e7b9fa563ebac0b2c4ce3c2f2554d7b159093e84adcc52933975d712f316c6d",
+    "NativeAdrenoClient.cpp": "305812e022fd8b0c113f07d78591c76579b9d0cff23cb3f2f2a5e9c4d9db717d",
+    "NativeAdrenoA830HwInit.cpp": "6418ec87142e25c8766f48295a48739d0d6ce997c92e02380bf6582816bf0969"
+  }
+}
