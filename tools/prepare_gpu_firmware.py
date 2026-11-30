@@ -12,12 +12,19 @@ def git_blob(root,pin,path):return subprocess.check_output(['git','-C',str(root)
 def sha(b):return hashlib.sha256(b).hexdigest()
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--references',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
- p.add_argument('--lock',type=Path,default=ROOT/'config/gpu-firmware.lock.json');a=p.parse_args();lock=json.loads(a.lock.read_text())
+ p.add_argument('--lock',type=Path,default=ROOT/'config/gpu-firmware.lock.json')
+ p.add_argument('--zap-override',type=Path,default=None,help='Optional local OEM-signed gen80000_zap.mbn override (never committed to repo)')
+ a=p.parse_args();lock=json.loads(a.lock.read_text())
  repo=a.references/lock['directory'];images={};records={}
  for name,item in lock['files'].items():
   data=git_blob(repo,lock['commit'],item['path'])
   if len(data)!=item['bytes'] or sha(data)!=item['sha256']:raise ValueError('Firmware identity mismatch: '+name)
   images[name]=data;records[name]=dict(item)
+ zap_override_meta=None
+ if a.zap_override is not None:
+  zdata=a.zap_override.resolve().read_bytes()
+  images['zap']=zdata
+  zap_override_meta={'path':str(a.zap_override.resolve()),'bytes':len(zdata),'sha256':sha(zdata)}
  parser=lock['zap_parser'];data=git_blob(a.references/parser['directory'],parser['commit'],parser['path'])
  if sha(data)!=parser['sha256']:raise ValueError('Upstream parser identity mismatch')
  module=ast.parse(data.decode());functions=[x for x in module.body if isinstance(x,ast.FunctionDef) and x.name=='zap_parts']
@@ -39,7 +46,7 @@ def main():
  for name in lock['license_paths']:(out/Path(name).name).write_bytes(git_blob(repo,lock['commit'],name))
  report={'passed':True,'repository':lock['repository'],'commit':lock['commit'],'raw_files':records,
          'derived':{n:{'bytes':len(images[n]),'sha256':sha(images[n])} for n in ('zap_metadata','zap_payload')},
-         'parser_sha256':parser['sha256'],'board_zap_reservation':lock['board_zap_reservation'],
+         'zap_override':zap_override_meta,'parser_sha256':parser['sha256'],'board_zap_reservation':lock['board_zap_reservation'],
          'hardware_authenticated':False,'stock_equality_proven':False,'device_access':False}
  (out/'report.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report['derived']))
 if __name__=='__main__':main()

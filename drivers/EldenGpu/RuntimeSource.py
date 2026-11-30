@@ -46,17 +46,80 @@ static bool ioAllowed(){unsigned state=__atomic_load_n(&runtimeState,__ATOMIC_AC
     if(!count||count>16||!ioAllowed())return -22;
     Sm8750RpmhCmd request[16];for(unsigned i=0;i<count;++i)request[i]={commands[i].address,commands[i].value};
     const Sm8750RpmhIo io={nullptr,rsc_read,rsc_write,rsc_delay};Sm8750RpmhResult result{};
-    int rc=Sm8750RpmhWriteActive(&io,request,count,7,&result);
-    if(rc)stage("GPU shared RPMh failed",(uint64_t(result.tcs)<<32)|uint32_t(rc));
+    const uint32_t wait_mask=(count>0 && count<32)?((1u<<count)-1u):0u;
+    int rc=Sm8750RpmhWriteActive(&io,request,count,wait_mask,&result);
+    if(rc) {
+        IOLog("Elden GPU rpmh vote fail rc=%d count=%u wait_mask=0x%x step=%u status=0x%x reg=0x%x value=0x%x tcs=0x%x\\n",
+            rc,count,wait_mask,result.step,result.status,result.reg,result.value,result.tcs);
+        stage("GPU shared RPMh failed",(uint64_t(result.tcs)<<32)|uint32_t(rc));
+    }
     return rc;
 }'''+s[end:]
-    s=once(s,'if(PaganiGpuBuildStartup(&g.votes,g.speed_bin,g.soc_code,&g.startup,&g.initial,&g.bandwidth))return -1;',
-              'if(elden_gpu_build_startup(&g.votes,g.speed_bin,targetHz,&g.startup,&g.initial,&g.bandwidth))return -1;')
+    prep_begin=s.index('int prepare_inputs() {');prep_end=s.index('\nint prepare_smmu()',prep_begin)
+    s=s[:prep_begin]+'''int prepare_inputs() {
+    int snap_rc=0,cmd_db_rc=0,soc_rc1=0,soc_rc2=0,qfprom_rc=0,build_rc=0;
+    const char *fail_step=nullptr;
+    if(!g.cmddb.open(0x81c60000,0x20000,true)) {fail_step="open_cmddb";}
+    else if(!g.smem.open(0x81d00000,0x200000,true)) {fail_step="open_smem";}
+    else if(!g.qfprom.open(0x221c8000,0x1000)) {fail_step="open_qfprom";}
+    else if((snap_rc=snapshot(g.cmddb,g.db_snapshot))!=0) {fail_step="snapshot";}
+    else if((cmd_db_rc=Sm8750GmuCommandDbInputs(static_cast<const uint8_t *>(g.db_snapshot.mapping()),g.db_snapshot.bytes(),&g.votes))!=0) {fail_step="cmd_db";}
+    else if((soc_rc1=Sm8750SocInfoGpuCode(g.smem.cpu,g.smem.bytes,&g.soc_id,&g.soc_code))!=0) {fail_step="socinfo1";}
+    else if((g.soc_id&0xffff)!=0x26a && (g.soc_id&0xffff)!=0x27f) {fail_step="soc_whitelist";}
+    else {
+        uint32_t second_id=0,second_code=0;
+        barrier(nullptr);
+        if((soc_rc2=Sm8750SocInfoGpuCode(g.smem.cpu,g.smem.bytes,&second_id,&second_code))!=0) {fail_step="socinfo2";}
+        else if(second_id!=g.soc_id || second_code!=g.soc_code) {fail_step="socinfo_mismatch";}
+        else if((qfprom_rc=g.qfprom.read(0x138,&g.speed_bin))!=0) {fail_step="qfprom_read";}
+        else {
+            g.speed_bin&=511;
+            build_rc=int(elden_gpu_build_startup(&g.votes,g.speed_bin,targetHz,&g.startup,&g.initial,&g.bandwidth));
+            if(build_rc) fail_step="build_startup";
+        }
+    }
+    if(fail_step) {
+        IOLog("Elden GPU prepare_inputs fail step=%s snap_rc=%d cmd_db_rc=%d soc_rc=%d/%d soc_id=0x%x soc_code=0x%x qfprom_rc=%d speed_bin=0x%x target_hz=%llu build_rc=%d\\n",
+            fail_step,snap_rc,cmd_db_rc,soc_rc1,soc_rc2,g.soc_id,g.soc_code,qfprom_rc,g.speed_bin,(unsigned long long)targetHz,build_rc);
+        return -1;
+    }
+    IOLog("Elden GPU prepare_inputs ok soc_id=0x%x soc_code=0x%x speed_bin=0x%x target_hz=%llu initial=%u bw=%u gpu_cnt=%u gmu_cnt=%u\\n",
+        g.soc_id,g.soc_code,g.speed_bin,(unsigned long long)targetHz,g.initial,g.bandwidth,g.startup.gpu_count,g.startup.gmu_count);
+    return 0;
+}'''+s[prep_end:]
+    s=once(s,'    int power_rc=Sm8750GpuPowerOn(&power,&g.power);\n    if(power_rc)return power_rc;',
+              '    int power_rc=Sm8750GpuPowerOn(&power,&g.power);\n    IOLog("Elden GPU power rc=%d stage=%u win=%u off=0x%x val=0x%x\\n",power_rc,g.power.stage,g.power.window,g.power.offset,g.power.value);\n    if(power_rc)return power_rc;')
+    s=once(s,'    uint32_t reset;\n    if(gmu_read(nullptr,REG_GMU_CM3_SYSRESET,&reset) || reset!=1)return -1;',
+              '    uint32_t reset=~0u;\n    int reset_rc=gmu_read(nullptr,REG_GMU_CM3_SYSRESET,&reset);\n    if(reset_rc || reset!=1){IOLog("Elden GPU cm3_reset fail rc=%d val=0x%x\\n",reset_rc,reset);return -1;}')
+    s=once(s,'    stage("GPU secure CX");if(Sm8750GpuSecureCxInit(&scm_io,&g.cx_result))return -1;',
+              '    stage("GPU secure CX");\n    int cx_rc=Sm8750GpuSecureCxInit(&scm_io,&g.cx_result);\n    IOLog("Elden GPU secure_cx rc=%d tr=%lld res=0x%llx calls=%u\\n",cx_rc,(long long)g.cx_result.transport,(unsigned long long)g.cx_result.result,g.cx_result.calls);\n    if(cx_rc)return -1;')
+    s=once(s,'    if(vote(&cnoc,1) || vote(ddr,3))return -1;',
+              '    int cnoc_rc=vote(&cnoc,1),ddr_rc=cnoc_rc?0:vote(ddr,3);\n    if(cnoc_rc || ddr_rc){IOLog("Elden GPU bus_vote fail cnoc=%d ddr=%d\\n",cnoc_rc,ddr_rc);return -1;}')
+    s=once(s,'    stage("GPU SMMU");int smmu_rc=prepare_smmu();if(smmu_rc)return smmu_rc;',
+              '    stage("GPU SMMU");int smmu_rc=prepare_smmu();\n    IOLog("Elden GPU smmu rc=%d phase=%u id1=0x%x off=0x%zx val=0x%x ctx=%u gmu_step=%u gpu_step=%u\\n",smmu_rc,g.smmu_plan.phase,g.smmu_id1,g.smmu_offset,g.smmu_value,g.smmu_context,g.gmu_report.step,g.gpu_report.step);\n    if(smmu_rc)return smmu_rc;')
+    s=once(s,'    stage("GPU firmware memory");if(prepare_memory())return -1;',
+              '    stage("GPU firmware memory");int mem_rc=prepare_memory();\n    if(mem_rc){IOLog("Elden GPU memory fail rc=%d\\n",mem_rc);return -1;}')
+    s=once(s,'    if(Sm8750GmuColdStart(&g.gmu,&g.config,&g.startup,&limits,&g.gmu_result) ||\n        Sm8750GmuSetPerformance(&g.gmu,g.initial,g.bandwidth,&g.runtime))return -1;',
+              '    int cold_rc=int(Sm8750GmuColdStart(&g.gmu,&g.config,&g.startup,&limits,&g.gmu_result));\n    int perf_rc=cold_rc?0:int(Sm8750GmuSetPerformance(&g.gmu,g.initial,g.bandwidth,&g.runtime));\n    IOLog("Elden GPU gmu cold=%d perf=%d load_p=%u fw=0x%x hfi=0x%x proto=%u ao=0x%x cm3=0x%x\\n",cold_rc,perf_rc,g.gmu_result.load.phase,g.gmu_result.load.firmware_init_result,g.gmu_result.load.hfi_status,unsigned(g.gmu_result.protocol_status),g.gmu_result.load.ao_fault_status,g.gmu_result.load.cm3_fault_status);\n    if(cold_rc || perf_rc)return -1;')
+    s=once(s,'    if(Sm8750GmuGpuOob(&g.gmu,1,&g.runtime))return -1;\n    uint32_t gx;\n    if(gmu_read(nullptr,0x1f7e8,&gx) || (gx&3) || g.cxmisc.read(0x83*4,&gx) || (gx&0x18))return -1;',
+              '    int oob_rc=int(Sm8750GmuGpuOob(&g.gmu,1,&g.runtime));\n    uint32_t gx=0,cxm=0;\n    int gx_rc=oob_rc?0:gmu_read(nullptr,0x1f7e8,&gx);\n    int cxm_rc=(oob_rc||gx_rc)?0:g.cxmisc.read(0x83*4,&cxm);\n    IOLog("Elden GPU oob=%d gx_rc=%d gx=0x%x cxm_rc=%d cxm=0x%x\\n",oob_rc,gx_rc,gx,cxm_rc,cxm);\n    if(oob_rc || gx_rc || (gx&3) || cxm_rc || (cxm&0x18))return -1;')
+    s=once(s,'    const NativeAdrenoCpInitConfig cp={GpuSqeIova,GpuPwrupIova,1,GpuAqeIova};uint32_t fence,observed;\n    if(g.cp.run(&gpu_io,&g.ring,&cp,&fence) || g.ring.wait(fence,&clock_io,200000,&observed)!=NativeAdrenoRingFenceComplete)return -1;',
+              '    const NativeAdrenoCpInitConfig cp={GpuSqeIova,GpuPwrupIova,1,GpuAqeIova};uint32_t fence=0,observed=0;\n    int cp_rc=g.cp.run(&gpu_io,&g.ring,&cp,&fence);\n    int cp_wait=cp_rc?-1:int(g.ring.wait(fence,&clock_io,200000,&observed));\n    IOLog("Elden GPU cp run=%d wait=%d fence=%u obs=%u\\n",cp_rc,cp_wait,fence,observed);\n    if(cp_rc || cp_wait!=NativeAdrenoRingFenceComplete)return -1;')
+    s=once(s,'    stage("GPU ZAP secure exit");\n    if(g.hardware.finish(&g.ring,&g.cp,&clock_io,200000,authenticate,nullptr,\n        const_cast<uint8_t *>(g.gpu_memory[3].cpu),GpuPageBytes,&visibility))return -1;',
+              '    stage("GPU ZAP secure exit");\n    int zap_rc=g.hardware.finish(&g.ring,&g.cp,&clock_io,200000,authenticate,nullptr,\n        const_cast<uint8_t *>(g.gpu_memory[3].cpu),GpuPageBytes,&visibility);\n    IOLog("Elden GPU zap rc=%d phase=%u auth=%u tr=%lld res=0x%llx\\n",zap_rc,g.zap_result.phase,g.zap_result.authenticated,(long long)g.zap_result.scm.transport,(unsigned long long)g.zap_result.scm.result);\n    if(zap_rc)return -1;')
+    s=once(s,'    if(g.ring.submit(packet,4,&fence) || g.ring.wait(fence,&clock_io,200000,&observed)!=NativeAdrenoRingFenceComplete ||\n        scratch[0]!=packet[3] || health())return -1;',
+              '    int sub_rc=g.ring.submit(packet,4,&fence);\n    int fw_rc=sub_rc?-1:int(g.ring.wait(fence,&clock_io,200000,&observed));\n    uint32_t sc0=scratch[0];int hlth_rc=health();\n    IOLog("Elden GPU fence sub=%d wait=%d obs=%u scratch=0x%x health=%d\\n",sub_rc,fw_rc,observed,sc0,hlth_rc);\n    if(sub_rc || fw_rc!=NativeAdrenoRingFenceComplete || sc0!=packet[3] || hlth_rc)return -1;')
+    s=once(s,'    if(g.submit.attach(g.gpu_context.vm(),&g.ring) || g.timer.attach(&time,NativeAdrenoTimeCp,NativeAdrenoChipA830) ||\n        native_adreno_publish(g.gpu_context.vm(),&g.submit,&g.ring,&clock_io,&g.timer,&info,g.gpu_context.inputBits(),g.gpu_report.output_bits))return -1;\n    stage("GPU Metal service");return metal();',
+              '    int pub_rc=(g.submit.attach(g.gpu_context.vm(),&g.ring) || g.timer.attach(&time,NativeAdrenoTimeCp,NativeAdrenoChipA830) ||\n        native_adreno_publish(g.gpu_context.vm(),&g.submit,&g.ring,&clock_io,&g.timer,&info,g.gpu_context.inputBits(),g.gpu_report.output_bits))?-1:0;\n    IOLog("Elden GPU publish rc=%d\\n",pub_rc);\n    if(pub_rc)return -1;\n    stage("GPU Metal service");int metal_rc=metal();\n    IOLog("Elden GPU metal rc=%d\\n",metal_rc);\n    return metal_rc;')
     s=once(s,'g.gpucc.open(0x3d90000,0xa000)','g.gpucc.open(0x3d90000,0x9800)')
     # TB322FC Linux arm-smmu-qcom: PREFETCH_DEEP|CPRE|CMTLB for both
     # qcom,adreno and qcom,adreno-gmu. Do not inherit the phone's extra bits.
     s=once(s,'g.smmu.write(g.smmu_offset,0x32b) || g.smmu.read(g.smmu_offset,&g.smmu_value) || g.smmu_value!=0x32b',
               'g.smmu.write(g.smmu_offset,0x303) || g.smmu.read(g.smmu_offset,&g.smmu_value) || g.smmu_value!=0x303')
+    s=once(s,'    for(unsigned i=0;i<2;++i)g.bank_offset[i]=g.smmu_plan.bank_offset[i];',
+              '    for(unsigned i=0;i<2;++i)g.bank_offset[i]=g.smmu_plan.bank_offset[i];\n    IOLog("Elden GPU smmu plan banks=%u/%u slots=%u/%u/%u\\n",g.smmu_plan.banks[0],g.smmu_plan.banks[1],g.smmu_plan.slots[0],g.smmu_plan.slots[1],g.smmu_plan.slots[2]);')
+    s=once(s,'    return g.gpu_context.bringUp(&g.smmu_io,0,2,g.smmu_plan.slots,sids,nullptr,&g.gpu_report,NativeAdrenoChipA830);',
+              '    rc=g.gpu_context.bringUp(&g.smmu_io,g.smmu_plan.banks[0],2,g.smmu_plan.slots,sids,nullptr,&g.gpu_report,NativeAdrenoChipA830);\n    IOLog("Elden GPU smmu gpu_report rc=%d step=%u status=0x%x id2=0x%x out_bits=%u prog=%u/%u route=%u/%u\\n",rc,g.gpu_report.step,unsigned(g.gpu_report.status),g.gpu_report.id2,g.gpu_report.output_bits,g.gpu_report.program_phase,g.gpu_report.program_status,g.gpu_report.route_phase,g.gpu_report.route_status);\n    return rc;')
     # Reuse maximum-vote retention while shared firmware consumers have no
     # precise live ledger. Do not lower a shared rail on shutdown.
     s=s.replace('// shortcut: retain maximum valid shared corners; replace when inherited display/CPU votes have a common owner.',
