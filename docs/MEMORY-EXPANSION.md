@@ -128,10 +128,32 @@ RAM Data扩容也单独记录：调整实际APFS容器和RAM块设备大小、�
 
 ### 4. 迈向 12 GiB 连续窗口与满血 ~13.8–14.8 GiB 的精确代码改动点
 
-1. **先上 12 GiB 连续窗口（`0x8c007c000 + 0x300000000`，最高收益、最低风险）**：
-   - **DarwinBoot / FD**：修改 `DarwinBootPkg/Driver/WindowSize.h`（`0x200000000ULL -> 0x300000000ULL`，同步更新 `scripts/darwinboot_preflight.py` `WINDOW_MAX`）并重编 4 MiB UEFI `QcomPkg.fd`（同步更新 `firmware_contract` 哈希）。
-   - **XNU 10063 native 4K 早期页表池**：`pmap.h` `BOOTSTRAP_TABLE_SIZE` `24 -> 32` 页（`131,072 B`，12 GiB 映射保守上限 28 页）、`assym.s` `BOOTSTRAP_TABLE_BYTES` `98304 -> 131072`、`start.s` 对应 3 处 `#0x18 -> #0x20`；核验 KVA 余量（`VM_MIN_KERNEL_ADDRESS = 0xffffffe000000000`，`VM_MAX_KERNEL_ADDRESS = 0xfffffffbffffffff`，`gVirtBase ≈ 0xfffffff00427c000`，可用 KVA ≈ 46.9 GiB，满足 `mem_size < (VM_MAX - VM_MIN)/2 = 56 GiB`）。
-2. **再收编剩余非连续高位段（`0x880000000..0x8af700000` 759 MiB + `0x8b0000000..0x8b5500000` 85 MiB + `0xbc007c000..0xc00000000` ~1 GiB ≈ 额外 +1.8 GiB，合计 ~13.8 GiB；若连同低 4G 安全可探段可达 ~14.8 GiB）**：
+### 4. 2026-12-01 实测：`stage6-mem12g` 12 GiB 窗口早期停机与 47.93 GiB KVA 硬上限根因
+
+- **构建与刷机记录（`stage6-mem12g`）**：
+  - 镜像：`edl_work/stage6-mem12g-20261130/boot-signed-stage6-mem12g.img`（SHA256 `4bc09c7e98317983e5226020cf70735123c3f162231173fd9602d14fd2a543db`，session `9b2162d2b19b491d`，`boot_args=1020 B <= 1023 B`，`accepted_static=true`，零音频、`max_gain=[0,0]`）；
+  - 关键改动：`BOOTSTRAP_TABLE_SIZE` 由 `16 -> 36` 页（`147,456 B`，`start.o` 精确 3 处 `#0x10 -> #0x24`），UEFI `QcomPkg.fd` `DarwinWindowSizeValid` 窗口上限由 `8 GiB` 扩至 `16 GiB`（`0x400000000`），ADT `darwinboot-memory-size` 设为 `0x300000000`（**12.000 GiB**）；
+  - 刷机验证：刷前 `battery_mv=4227 mV`、`battery_soc_ok=yes`，`flash_verified_boot.py --write` 写入 `boot_a` 全量回读 SHA256 一致。
+- **实测现象**：Boot #1 在 USB CDC 串口枚举前即发生早期停机（无串口输出，未自动落回 fastboot；需物理长按“电源键 + 音量减 10 秒”进 fastboot 恢复 Stock `boot_signed.img`）。
+- **47.93 GiB KVA 硬上限根因（由 8.000 GiB 实测日志 `20261130-113437.bin` 精确证实）**：
+  - 当前 `DEVELOPMENT_ARM64_BCM2837` 配置下，有效内核虚拟地址空间（`gVirtBase ≈ 0xfffffff00427c000` 至 `VM_MAX_KERNEL_ADDRESS = 0xfffffffbffffffff`）总跨度仅 **47.93 GiB**；
+  - 在已验收的 **8.000 GiB** 实测日志中，KVA 分配已逼近天花板：
+    - `physmap`：8 GiB；
+    - `compressor`：`0xfffffff252000000 - 0xfffffff47a023000`（8 GiB）；
+    - `zone_init` 各子映射：`VM` / `GEN0`–`GEN3` 各 `3684 MiB`、`RO` `1228 MiB`、`DATA` `4912 MiB`、外加 `metadata` `96 MiB` / `metabits` `23 MiB` / `pgzalloc` `15 MiB`（合计约 **24.1 GiB**）；
+    - `kmem_large_ranges` 与尾段分配实测顶至 **`0xfffffffbffdfc000`**，距离 `VM_MAX_KERNEL_ADDRESS`（`0xfffffffbffffffff`）**仅剩 2.01 MiB**！
+  - 当物理窗口扩至 **12.000 GiB**（+4 GiB 物理内存）时，XNU 10063 按物理内存线性扩张 KVA 子映射：
+    - `physmap` **+4 GiB**、`compressor` **+4 GiB**、`zones` **+12 GiB**（合计新增 ~20 GiB KVA）；
+    - 总 KVA 需求飙升至 **~68 GiB**，远超 **47.93 GiB** 硬上限，直接在 `kmem_init` / `zone_init` 阶段耗尽虚拟地址空间并早期停机（在 USB CDC 驱动初始化之前）。
+  - *勘误说明*：先前仅按 `(VM_MAX - VM_MIN)/2 = 56 GiB` 静态估算忽略了 `gVirtBase` 起点偏移与 `zones`/`compressor` 多倍放大系数；47.93 GiB 实测硬上限已彻底闭环解释 8 GiB 刚好擦边（余 2.01 MiB）而 12 GiB 必撞墙的物理根因。
+
+### 5. 解锁 12 GiB / 16 GiB 与收编高位非连续段的精准技术路径
+
+1. **第一步：突破 47.93 GiB KVA 硬上限（解锁 12 GiB / 16 GiB 连续窗口的必经前提）**：
+   - **路径 A（推荐，标准架构方案）**：在 XNU 10063 配置中启用 **`ARM_LARGE_MEMORY`**（切换大内存虚拟地址布局，大幅扩展内核 VA 跨度，从根源消除 47.93 GiB 天花板），同步核验 `TCR_EL1.T1SZ`、页表级数与 `pmap` / `arm_vm_init` 边界；
+   - **路径 B（增量低改动方案）**：保持当前页表级数的前提下，**下移 `gVirtBase`**（拉大 `gVirtBase .. VM_MAX_KERNEL_ADDRESS` 可用净跨度）并**收紧 `zones` / `compressor` 子映射比例**（限制 `zone_init` 各 submap 乘数与 `compressor` KVA 预留上限），确保 12 GiB / 16 GiB 下 `physmap + compressor + zones + kmem_large_ranges` 总和严格低于可用 KVA 并保留充足安全余量；
+   - **配套已就绪改动**：`DarwinBootPkg/Driver/WindowSize.h`（窗口上限 16 GiB，`QcomPkg.fd` 已验证）与 `BOOTSTRAP_TABLE_SIZE`（12 GiB 36 页 / 16 GiB 48 页）继续沿用。
+2. **第二步：收编剩余非连续高位段（`0x880000000..0x8af700000` 759 MiB + `0x8b0000000..0x8b5500000` 85 MiB + `0xbc007c000..0xc00000000` ~1 GiB ≈ 额外 +1.8 GiB，合计 ~13.8 GiB；若连同低 4G 安全可探段可达 ~14.8 GiB）**：
    - 将上游 XNU 12377 的 `window-outside-memory-adoption.patch`（621 行）逐项回移至 XNU 10063：
      - `osfmk/arm/pmap/pmap_data.h`：新增 `vm_outside_first_phys`/`vm_outside_last_phys`/`vm_outside_first_index`/`vm_outside_valid` 位图，扩展 `pa_valid()`、`pa_index()` 与 `pai_to_pa()`；
      - `osfmk/arm/pmap/pmap_data.c`：扩展 `npages` 与 `pp_attr_table`/`pv_head_table` 及 `pmap_object` 偏移；
