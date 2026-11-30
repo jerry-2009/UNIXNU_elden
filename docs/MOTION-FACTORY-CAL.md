@@ -63,3 +63,18 @@
 4. **Phase D — 校准后 IMU 流与 `Orientation` 自动旋屏闭环**：
    - 绑定 `EldenMotionBoard.qualify`（应用 `icm4x6xa_0_platform.orient` 实测朝向 `+x, -y, -z` 及合理量程）与 `map_time`（19.2 MHz `cntpct_el0` 单调映射）；
    - 观察静止状态下加速度计重力矢量收敛至 `~9.8 m/s²`（验证 ADSP 已应用 `icm4x6xa_0` `fac_cal.bias`），再启用 `elden_motion_consumer_begin()` 输出 CoreMotion 60B HID 与桌面自动旋屏。
+
+## 5. 2026-12-01 通宵实测进展：`emo=2` `r1..r6` 与根因锁定（独立工作树 `codex/elden-motion-factory-cal`）
+
+> **隔离边界**：本轮全部内核与驱动试验均保留在本地独立工作树 `codex/elden-motion-factory-cal`（`C:\Users\Cisco He\.codex\worktrees\elden-motion-cal\UniXNU_elden`，未推送、未合入 `main`），`D:\Desktop\Git\UniXNU_elden` `main` 内核源码零改动；未向仓库提交任何 `pack.bin` 或厂商原始校准文件。
+
+1. **已逐轮打通的底层链路（`emo=2` `r1..r5`）**：
+   - **同机 `pack.bin` 7/7 封签一次通过**：基于同机 `HA2A1PT2` 只读备份本地打包的 `pack.bin`（共 **487 条目**，映射 `/mnt/vendor/persist/sensors/` 与 `/vendor/etc/sensors/` 及 `/.elden/library_path`）在真机通过 `NativePackMethods.inc` 全部 **7/7 SHA-256 封签**与 `vnode` 不可变校验（`pack.state == PackReady`）。
+   - **`Shared.c` 自旋锁修复**：修复早期共享 SMMU（`drivers/EldenSmmu/Shared.c`）并发加解锁隐患，全程维持 `SMMU fault=0/0`。
+   - **`adsp_listener` fallback 接通**：当默认通道未就绪时自动回落至 `adsp_listener`，使 ADSP Sensor PD 得以通过 FastRPC 文件服务访问内核侧 `pack.bin` 注册表。
+   - **`-84` 空包修复**：修正 FastRPC 监听器返回 `-84`（空包/协议长度错位）的边界处理，使 ADSP 连续读取注册表文件不再中途报错。
+   - **白名单纯内存可写层打通**：为 ADSP 注册表运行时持久化路径提供纯内存白名单可写层（零持久化写盘污染），真机遥测达 **`refused=0, writes=1, opens=160, calls=684`**。
+2. **`r6` 锁定的精确根因与下一步方向**：
+   - **实测现象（`r6`）**：开机约 **15–20 秒**、文件服务推进至 **`opens=160`（`calls=684`）附近**时，**ADSP 整条 GLINK 链路（含 `ELDEN_PMIC`、`ELDEN_UCSI` 与 SSC）同步超时失联**。
+   - **安全与稳定性基线**：全过程保持 **0 panic / 0 SMMU fault**，未触发内核崩溃或 SMMU 越界，回程与 Stock 恢复正常。
+   - **当前定位结论与后续排查**：同步超时波及整条 ADSP GLINK（不仅限于 SSC 通道），说明诱因指向 ADSP 侧在 `opens=160` 附近触发的传感探针/固件状态异常或共享传输/资源死锁，而非单纯文件缺失或权限拒绝。代码保留在本地独立工作树 `codex/elden-motion-factory-cal`，待下一步对照 ADSP `opens=160` 前后的具体访问路径与探针序列定位确切诱因。

@@ -161,3 +161,28 @@ RAM Data扩容也单独记录：调整实际APFS容器和RAM块设备大小、�
      - `osfmk/arm64/arm_vm_init.c`：新增 `arm_vm_outside_init()` 解析 `/chosen/darwinboot-memory-outside` 与 `darwinboot-memory-outside-kept`、在 `gVirtBase` 下方分配 `arm_vm_outside_va` 并写入 `temp_ptov_table`；
      - `osfmk/arm64/machine_routines.c` + `osfmk/arm64/sleh.c`：实现 `ml_memory_probe()`（同步外部中止跳过而不 panic）与 `STARTUP(EARLY_BOOT, ml_adopt_outside_memory)`（按页 `vm_page_create_canonical()` 入池并更新 `max_mem`/`sane_size`）；
      - `dts/elden-firmware-memory.dts`：补充 16 GB TB322FC 高位段至 `0xc00000000`（区分 12 GB / 16 GB 机型），配套 `darwinboot_preflight.py` 校验 `darwinboot-memory-outside`。
+
+### 6. 2026-12-01 离线突破：12 / 16 GiB KVA 路线 B 破解与 WSL 编译全绿（`origin/codex/mem12g-kva-research`）
+
+> **分支与提交**：`origin/codex/mem12g-kva-research` @ `316a063a366dd6beb17664c3c00c65d1f7be5e51`（纯离线编译与静态审计，**`flashed_to_device=false`**，`main` 内核源码零改动，留待白天目视验机）。
+
+- **路线 B 核心改动（零改页表级数 / 零改装载器 / 保留全部 30 个 Apple regions）**：
+  - `ZONE_MAP_VA_SIZE`：**`24 GiB -> 16 GiB`**（收紧 `zone_init` 各 submap 线性扩张比例）；
+  - `compressor_pool_max_size`：**`<= 6 GiB`**（封顶压缩池 KVA 预留，避免随物理内存 1:1 吃穿 47.93 GiB 上限）；
+  - `BOOTSTRAP_TABLE_SIZE`：**`36` 页**（`147,456 B`，`start.o` 精确 3 条 `#0x10 -> #0x24` 指令变更）；
+  - 配套补丁与审计工具：`patches/xnu/elden-kva-submap-budget-12g.patch`、`tools/kva_budget_audit.py`、`tools/mem12g_kva_patch.py`、`tools/build_stage6_mem12g_kva_wsl.py` 及专题说明 `docs/KVA-12G-16G-RESEARCH.md`。
+- **KVA 预算静态审计结果（`>= 4 GiB` 安全余量门禁全达标）**：
+  - **12.000 GiB 连续窗口**：KVA 净富余 **`+11.629 GiB`**；
+  - **16.000 GiB 连续窗口**：KVA 净富余 **`+7.613 GiB`**（可用 `30.936 GiB` 对比 `zone=16.000 GiB` + `compressor=6.627 GiB` + 其余 `0.696 GiB` = `23.322 GiB`）。
+- **WSL `Ubuntu-22.04` 增量编译与静态门禁结果**：
+  - 5 个核心增量重编对象全部通过符号绑定一致与 `fp_simd_diff=0` 检查：
+    - `zalloc.o`（`idx=135`, `1,096,288 B`, SHA256 `273e75df2ad5e04d...`）
+    - `vm_compressor.o`（`idx=189`, `337,448 B`, SHA256 `9aac908cbb6e15e1...`）
+    - `pmap.o`（`idx=266`, `723,152 B`, SHA256 `bdde1545a11d0cb9...`）
+    - `arm_vm_init.o`（`idx=293`, `307,776 B`, SHA256 `27147fc57ae853ee...`）
+    - `start.o`（`idx=304`, `10,696 B`, SHA256 `7362d2429cd50835...`）
+  - 内核产物摘要（仅本地 WSL 构建目录留存，绝不入库）：
+    - `native.macho` SHA256：`b4487e2a107256563241ba038c18a11187cf4d74d535a52f944389bb21560c5f`
+    - `kernel.macho`（prelinked）SHA256：`ec92f51486189d2f259286fb13faa7062b7730fd26ed761a83bf1585bf3c5bb2`
+    - `entry/kernel.macho` SHA256：`31aba2a6b6774144be2498157b5bc3fe992fa4b1e53f542ead33be326cdad3db`
+  - 静态门禁全绿：`original_regions_preserved = 30/30`、`added_mod_init_func = 0`、`fp_simd_diff_total = 0`、`zero_audio = true`、`max_gain = [0, 0]`、`boot_args_bytes = 1020 <= 1023`、`flashed_to_device = false`，留待白天目视验机。
