@@ -166,7 +166,7 @@ def run_guardrail_negative_tests(devices_text, tu_lrz_text, os_misc_text, knl_da
     must_fail('darwin_sysctl_removed_rejected',
               lambda: check_darwin_sysctl_in_sources(os_misc_text.replace(' && !DETECT_OS_APPLE', ''), knl_darwin_text))
     must_fail('double_threadsize_true_rejected',
-              lambda: check_a830_devices_guardrails(devices_text.replace('supports_double_threadsize = False', 'supports_double_threadsize = True', 1)))
+              lambda: check_a830_devices_guardrails(devices_text.replace('supports_double_threadsize = False', 'supports_double_threadsize = True')))
     must_fail('cs_shared_mem_64k_rejected',
               lambda: check_a830_devices_guardrails(devices_text.replace('cs_shared_mem_size = 32 * 1024', 'cs_shared_mem_size = 64 * 1024')))
     must_fail('winnative_ib_cache_0006_rejected',
