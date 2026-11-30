@@ -1,0 +1,142 @@
+{
+  "stage": "Stage 6 Basic Functionality Integration Acceptance (2x Consecutive Cold Reboot)",
+  "date": "2026-11-30",
+  "device": "HA2A1PT2 (Lenovo Y700 TB322FC)",
+  "status": "partial_fail_late_root_unmount_panic",
+  "summary": "All functional subsystems (Stage 3 persistent Data growth + clean EldenData APFS unmount + AppleKeyStore selector=11, Stage 4 BLE extended scan, Stage 5 W1 RTC/Pen, W2 6-route SMMU/Motion, W3 Camera/Wake/Backlight, W4 Phase 0 dual AW86937 zero-output haptics) passed 2/2 consecutive cold reboots with zero errors and zero vibration. However, strict 0-panic and ELDEN_DATA REBOOT_FENCE gate did NOT pass: Boot #1 hit a late-shutdown kernel panic during root OS volume unmount (unmount(0) / -> disk5s1, after EldenData disk1s1 cleanly unmounted): vnode_rele_ext usecount -ve : -1 (v_type=8/VBAD) @vfs_subr.c:2692, recovering via PANIC_WAIT 180s route=sdam-v7; Boot #2 had 0 panic inside the 180s capture window (ending at unmount(0) / without REBOOT_FENCE) and returned to fastboot ~184s after ELDEN_RPC ACK_COMMITTED, consistent with the same late root-unmount PANIC_WAIT fallback.",
+  "source_commit": "b76e9f7f8f9983efc2c8a49b0fa3db5d10f68756",
+  "image": {
+    "path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage5-w4-p0-r3-20261130\\boot-signed-stage5-w4-p0-r3.img",
+    "sha256": "6a7659c7fecf7aa8f50be764bfc229ef0e11c8c129d6a92f922aacad19af28d7",
+    "session": "f5ea92aa7df61273",
+    "accepted_static": true,
+    "boot_args_bytes": 1020,
+    "rollback_index": 1738713600,
+    "footer_location": 0,
+    "parent_boot_chain_location": 3,
+    "zero_audio_motor_gpu": true
+  },
+  "pre_flash_check": {
+    "adb_battery_level_percent": 98,
+    "adb_battery_voltage_mv": 4461,
+    "adb_battery_temp_deci_c": 267,
+    "fastboot_battery_voltage_mv": 4420,
+    "fastboot_battery_soc_ok": "yes",
+    "flash_output_dir": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\live-stage6-integration-20261130\\flash",
+    "flash_readback_verified": true,
+    "flash_readback_sha256": "6a7659c7fecf7aa8f50be764bfc229ef0e11c8c129d6a92f922aacad19af28d7"
+  },
+  "boot1": {
+    "boot_nonce": "5bed732fea7d27e2",
+    "console_log_bin_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\live-stage6-integration-20261130\\boot1-console\\20261130-011355.bin",
+    "console_log_bin_sha256": "f2e7a3cee0c1e5b64ad65ad454fd9da0f44e2f1ff3ec746c64fe30ff53e5c837",
+    "console_log_bytes": 196544,
+    "console_log_json_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\live-stage6-integration-20261130\\boot1-console\\20261130-011355.json",
+    "console_log_json_sha256": "28b9e85828963143cf56c1bafc69d94496c1ca8d4b0f1812eef1b0f06e06a46e",
+    "elapsed_seconds": 150.109,
+    "panic_count": 1,
+    "panic_line": "L3641: panic(cpu 0 caller 0xfffffff0076abbdc): vnode_rele_ext: vp 0xfffffff6bfdb4f10 usecount -ve : -1.  v_tag = 0, v_type = 8, v_flag = 84801. @vfs_subr.c:2692",
+    "panic_recovery_line": "L3645: ELDEN_RECOVERY PANIC_WAIT session=f5ea92aa7df61273 seconds=180 route=sdam-v7",
+    "reboot_fence_observed": false,
+    "stage3_data": {
+      "ram_persist": "L362: ELDEN_RAM_PERSIST state=2 header=0 gpt=0/0 first=218624000 pages=524288 present=236027 loaded=17 errors=0",
+      "present_pages": 236027,
+      "errors": 0,
+      "ufs_idle": "L3381: ELDEN_UFS_IDLE stop=0 phase=4 error=0 active=0",
+      "apfs_eldendata_unmount": "L3590: disk1s1 unmounting volume EldenData -> tx_flush xid 2503 -> L3593: disk1 nx_num_vols_mounted is 0",
+      "applekeystore_selector11_ok_count": 34,
+      "applekeystore_selector11_nonzero_count": 0
+    },
+    "stage4_ble": {
+      "bt_discovery": "L3384: ELDEN_BT_DISCOVERY tx=0/0/0/5/9 replies=0/0/0/5/9 status=ffffffff/ffffffff/ffffffff/0/0 inquiry-events=0 le=0 ext=54 incomplete=0 malformed=0",
+      "ext": 54,
+      "incomplete": 0,
+      "malformed": 0
+    },
+    "stage5_w1_to_w4": {
+      "rtc_ready": "L153: ELDEN_RTC ready apid=0x33 owner=4 ppid=0x061 raw0=0x002300ea rrc=0 cmds=1 uncertain=0",
+      "rtc_stop": "L3378: ELDEN_RTC stop-probe raw0=0x002300ea raw1=0x00230153 delta=105 rrc=0 cmds=5 uncertain=0",
+      "pen_bypass": "L845: ELDEN_PEN spi-bypass rx=1 bytes=109 owner=0xfffffff6c03e2e20",
+      "pen_stop": "L3533: ELDEN_PEN stop released=1 result=0 retire=0 sent=0 failures=0; service retained",
+      "smmu_shared": "L243: ELDEN_SMMU_SHARED ready=1 groups=7 routes=6 wifi=bank7/slot8/asid1 sensor=bank9/slots10..13/asid3/pa=8d47bc000/iova=40000000 camera=bank8/slot9/asid2/sid=0x1c00/bufs=4/iova=20000000 fault=0/0",
+      "motion_summary": "L2378: ELDEN_MOTION summary adsp_stage=13 ssc_up=1 rx=4 accel_suid=0 gyro_suid=0 accel_samples=0 gyro_samples=0 hid=0 orient=1",
+      "motion_stop": "L3377: ELDEN_MOTION stopped; maps retained",
+      "camera_stop": "L3375: ELDEN_CAMERA stopped session_rc=0 clocks_rc=0 power_rc=0",
+      "wake_stop": "L3373: ELDEN_WAKE stopped stop_rc=0 retire_rc=0",
+      "backlight_mode": "L1067: ELDEN_BACKLIGHT inspect=-5 mode=6 ready=0 enabled=0 level=0 config=0 chip-writes=0",
+      "backlight_stop": "L3526: ELDEN_BACKLIGHT stop=1 worker-done=1 held=0 restored=1",
+      "haptics_phase0": "L1145: ELDEN_HAPTICS phase0 rc=0 ready_mask=0x3 id=0x9370/0x9370 waves=5/5 limits=0 max_gain=0/0 starts=0/0 thermal_ready=0 batt=1 temp=2710 ep=1 cyc=5",
+      "haptics_stop": "L3371: ELDEN_HAPTICS stopped; maps retained"
+    }
+  },
+  "between_boots_fastboot_check": {
+    "returned_to_fastboot_via": "PANIC_WAIT 180s route=sdam-v7",
+    "battery_voltage_mv": 4397,
+    "battery_soc_ok": "yes",
+    "reflashed": false,
+    "cold_reboot_command": "fastboot -s HA2A1PT2 reboot"
+  },
+  "boot2": {
+    "boot_nonce": "e163ddf110953400",
+    "console_log_bin_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\live-stage6-integration-20261130\\boot2-console\\20261130-012037.bin",
+    "console_log_bin_sha256": "595bbf0e8ea8264cef78a015a4624c4bdd4d778fe354ccf2e85090f6f1c5a5a1",
+    "console_log_bytes": 205147,
+    "console_log_json_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\live-stage6-integration-20261130\\boot2-console\\20261130-012037.json",
+    "console_log_json_sha256": "52a9078ff5ff11ff5eec3aef0882d69f288f2defdb152b764bf8b3d861be8c16",
+    "elapsed_seconds": 180.047,
+    "panic_count_in_capture_window": 0,
+    "reboot_fence_observed": false,
+    "shutdown_tail_note": "Capture ended at L3759 (unmount(0) /) at 180.047s timeout; COM13 remained unresponsive at 01:25:05 UTC and HA2A1PT2 returned to fastboot by 01:25:27 UTC (~184s after ELDEN_RPC ACK_COMMITTED at 01:22:21 UTC), consistent with the same late root-unmount PANIC_WAIT 180s fallback.",
+    "stage3_data": {
+      "ram_persist": "L362: ELDEN_RAM_PERSIST state=2 header=0 gpt=0/0 first=218624000 pages=524288 present=241187 loaded=17 errors=0",
+      "present_pages": 241187,
+      "present_delta_from_boot1": 5160,
+      "errors": 0,
+      "ufs_idle": "L3613: ELDEN_UFS_IDLE stop=0 phase=4 error=0 active=0",
+      "apfs_eldendata_unmount": "L3720: disk1s1 unmounting volume EldenData -> L3722: disk1 nx_num_vols_mounted is 0",
+      "applekeystore_selector11_ok_count": 40,
+      "applekeystore_selector11_nonzero_count": 0
+    },
+    "stage4_ble": {
+      "bt_discovery": "L3616: ELDEN_BT_DISCOVERY tx=0/0/0/6/11 replies=0/0/0/6/11 status=ffffffff/ffffffff/ffffffff/0/0 inquiry-events=0 le=0 ext=64 incomplete=0 malformed=0",
+      "ext": 64,
+      "incomplete": 0,
+      "malformed": 0
+    },
+    "stage5_w1_to_w4": {
+      "rtc_ready": "L153: ELDEN_RTC ready apid=0x33 owner=4 ppid=0x061 raw0=0x0023027c rrc=0 cmds=1 uncertain=0",
+      "rtc_stop": "L3610: ELDEN_RTC stop-probe raw0=0x0023027c raw1=0x002302e5 delta=105 rrc=0 cmds=5 uncertain=0",
+      "pen_bypass": "L845: ELDEN_PEN spi-bypass rx=1 bytes=109 owner=0xfffffff917241e20",
+      "pen_stop": "L3656: ELDEN_PEN stop released=1 result=0 retire=0 sent=0 failures=0; service retained",
+      "smmu_shared": "L243: ELDEN_SMMU_SHARED ready=1 groups=7 routes=6 wifi=bank7/slot8/asid1 sensor=bank9/slots10..13/asid3/pa=8d47bd000/iova=40000000 camera=bank8/slot9/asid2/sid=0x1c00/bufs=4/iova=20000000 fault=0/0",
+      "motion_summary": "L2502: ELDEN_MOTION summary adsp_stage=13 ssc_up=1 rx=4 accel_suid=0 gyro_suid=0 accel_samples=0 gyro_samples=0 hid=0 orient=1",
+      "motion_stop": "L3609: ELDEN_MOTION stopped; maps retained",
+      "camera_stop": "L3607: ELDEN_CAMERA stopped session_rc=0 clocks_rc=0 power_rc=0",
+      "wake_stop": "L3595: ELDEN_WAKE stopped stop_rc=0 retire_rc=0",
+      "backlight_mode": "L1067: ELDEN_BACKLIGHT inspect=-5 mode=6 ready=0 enabled=0 level=0 config=0 chip-writes=0",
+      "backlight_stop": "L3649: ELDEN_BACKLIGHT stop=1 worker-done=1 held=0 restored=1",
+      "haptics_phase0": "L1173: ELDEN_HAPTICS phase0 rc=0 ready_mask=0x3 id=0x9370/0x9370 waves=5/5 limits=0 max_gain=0/0 starts=0/0 thermal_ready=0 batt=1 temp=2910 ep=1 cyc=5",
+      "haptics_stop": "L3593: ELDEN_HAPTICS stopped; maps retained"
+    }
+  },
+  "stock_restoration": {
+    "stock_boot_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\signing\\phase5_resign\\boot_signed.img",
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "restore_output_dir": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\live-stage6-integration-20261130\\restore-stock",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "ro_boot_verifiedbootstate": "green",
+    "battery_level_percent": 97,
+    "battery_voltage_mv": 4421,
+    "battery_temp_deci_c": 307,
+    "usb_powered": true
+  },
+  "user_gated_next_steps": [
+    "Investigate and fix late root-unmount vnode_rele_ext (usecount -ve : -1, v_type=8/VBAD @vfs_subr.c:2692 on disk5s1) and re-run 2x cold reboot for strict 0-panic + REBOOT_FENCE Stage 6 sign-off",
+    "Short-side PD live bench test (pd-r5 FCC override)",
+    "Stage 5 W4 Phase 1-5 dual AW86937 motor calibration (strictly user-gated; zero uncalibrated vibration)",
+    "Audio AW88461 speaker attenuation/protection discussion before enabling speaker output",
+    "Wi-Fi router/channel retest (5220 MHz EAPOL stall vs r98 golden baseline)",
+    "Stage 7 GPU merge (codex/elden-gpu-offline) strictly held until Stage 6 sign-off"
+  ]
+}

@@ -70,3 +70,24 @@ Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、
 - **双 AW86937 零输出验收（`eha=1`）**：`ELDEN_HAPTICS phase0 rc=0 ready_mask=0x3 id=0x9370/0x9370 waves=5/5 limits=0 max_gain=0/0 starts=0/0 thermal_ready=0 batt=1 temp=2650 ep=1 cyc=16`、`ELDEN_HAPTICS service ready; raw register/gain access disabled`，关机链首位干净退出 `ELDEN_HAPTICS stopped; maps retained`（零物理振动）。
 - **全主线零回归**：W1 RTC（`+186s`）/ Pen（109B SPI 旁路）+ W2 6 路由 SMMU（`fault=0/0`）/ Motion（`ssc_up=1 rx=4`）+ W3 Camera / Wake / Backlight（`mode=6`, `stop=1 restored=1`）+ Stage 3 持久 Data（`present=236027 errors=0`、`ELDEN_UFS_IDLE stop=0`）+ BLE（`ext=131`）全项零回归，0 panic。
 - **Stock 绿锁恢复**：已通过 `flash_verified_boot.py --write` 立即刷回 Stock `boot_signed.img`（`8b8e72...65890`，全量回读匹配），`adb -s HA2A1PT2` 实测确认 `sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`、电量 `97%` / `4412 mV` / 温度 `28.1°C`（USB 供电）。
+
+## Stage 6 基础功能综合集成验收 · 连续 2 次冷重启首轮实测（2026-11-30 · 部分通过 / 关机末期 Panic 待收口）
+- **复用镜像与基线**：复用 `b76e9f7` 主线签名镜像 `boot-signed-stage5-w4-p0-r3.img`（SHA256 `6a7659c7fecf7aa8f50be764bfc229ef0e11c8c129d6a92f922aacad19af28d7`，session `f5ea92aa7df61273`，`accepted_static=true`，`boot-args=1020 B <= 1023 B`，`1738713600/0/3`，零音频/零马达起振/零 GPU），证据归档 [stage6-basic-integration-20261130.json](evidence/stage6-basic-integration-20261130.json)。
+- **双次冷启动日志**：
+  - **Boot #1**：`D:\Desktop\Git\Patch\Y700-Elden\edl_work\live-stage6-integration-20261130\boot1-console\20261130-011355.bin`（196,544 B，SHA256 `f2e7a3cee0c1e5b64ad65ad454fd9da0f44e2f1ff3ec746c64fe30ff53e5c837`；JSON SHA256 `28b9e85828963143cf56c1bafc69d94496c1ca8d4b0f1812eef1b0f06e06a46e`）。
+  - **Boot #2（不重刷镜像，经 `fastboot -s HA2A1PT2 reboot` 冷启动）**：`D:\Desktop\Git\Patch\Y700-Elden\edl_work\live-stage6-integration-20261130\boot2-console\20261130-012037.bin`（205,147 B，SHA256 `595bbf0e8ea8264cef78a015a4624c4bdd4d778fe354ccf2e85090f6f1c5a5a1`；JSON SHA256 `52a9078ff5ff11ff5eec3aef0882d69f288f2defdb152b764bf8b3d861be8c16`）。
+- **功能与零回归子项（2/2 全通）**：
+  - Stage 3 持久 Data：两次均 `ELDEN_RAM_PERSIST state=2 errors=0`，`present` 跨冷重启由 `236027` 干净增长至 `241187`（`+5160` 页），`ELDEN_UFS_IDLE stop=0`、APFS `EldenData`（`disk1s1`）均干净卸载（`nx_num_vols_mounted is 0`），AppleKeyStore `selector=11 result=0`（Boot #1 `34/34`、Boot #2 `40/40`）。
+  - Stage 4 BLE：两次均 `incomplete=0 malformed=0`（Boot #1 `ext=54`，Boot #2 `ext=64`）。
+  - Stage 5 W1–W4 全开零回归：W1 `ELDEN_RTC` 两次均 `+105s` 干净停机 + `ELDEN_PEN` 109B SPI 旁路干净释放；W2 `ELDEN_SMMU_SHARED ready=1 routes=6 fault=0/0` + `ELDEN_MOTION ssc_up=1` 干净停机；W3 `ELDEN_CAMERA`（`session_rc=0 clocks_rc=0 power_rc=0`）+ `ELDEN_WAKE`（`stop_rc=0 retire_rc=0`）+ `ELDEN_BACKLIGHT`（`mode=6`, `stop=1 restored=1`）；W4 Phase 0 双 AW86937 `rc=0 ready_mask=0x3 id=0x9370/0x9370 limits=0 max_gain=0/0 starts=0/0`（零振动）+ 干净停机。
+- **未通过门禁（严格据实记录）**：
+  - **Boot #1 关机末期 Kernel Panic**：在 `EldenData` 与 `SystemCryptex` 干净卸载之后、执行根 OS 卷 `unmount(0) /`（`disk5s1`）时触发 `L3641: panic(cpu 0 caller 0xfffffff0076abbdc): vnode_rele_ext: vp 0xfffffff6bfdb4f10 usecount -ve : -1.  v_tag = 0, v_type = 8, v_flag = 84801. @vfs_subr.c:2692`，导致未到达 `ELDEN_DATA REBOOT_FENCE durable=1 closed=1`，设备经 `PANIC_WAIT seconds=180 route=sdam-v7` 自动安全回落至 fastboot（`4397 mV`、`battery-soc-ok=yes`）。
+  - **Boot #2 关机末期超时 / 疑似同类回落**：180s 日志窗口内为 `0 panic`，但截断于 `L3759: unmount(0) /` 未捕获 `ELDEN_DATA REBOOT_FENCE`，设备于 `ELDEN_RPC ACK_COMMITTED` 后约 `184s` 回落至 fastboot，与同类根卷卸载末期 `PANIC_WAIT 180s` 行为一致。
+- **Stock 绿锁恢复**：已立即通过 `flash_verified_boot.py --write` 刷回官方 Stock `boot_signed.img`（`8b8e72...65890`，全量回读匹配），`adb -s HA2A1PT2` 实测确认 `sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`、电量 `97%` / `4421 mV` / 温度 `30.7°C`（USB 供电）。
+- **待用户拍板的后续门禁项**：
+  1. 排查并修复关机末期根卷 `disk5s1` `vnode_rele_ext`（`v_type=8/VBAD`）panic，复测连续 2 次冷重启达到严格 `0 panic` + `ELDEN_DATA REBOOT_FENCE durable=1 closed=1` 后完成 Stage 6 签字；
+  2. 短边 PD 实测（`pd-r5` FCC 覆写）；
+  3. Stage 5 W4 Phase 1–5 双马达校准（未获确认前严禁起振）；
+  4. AW88461 扬声器衰减与硬件保护方案讨论（未讨论前保持禁音）；
+  5. Wi-Fi 路由器/信道复测（5220 MHz 信道 EAPOL 卡顿 vs `r98` 黄金基线）；
+  6. Stage 7 GPU（`codex/elden-gpu-offline`）合入严格等待 Stage 6 签字确认后执行。
