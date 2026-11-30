@@ -2,7 +2,51 @@
 
 > **权威声明**：本文档（`D:\Desktop\Git\UniXNU_elden\docs\PLAN.md`）为 UniXNU Elden（Lenovo Y700 四代 `TB322FC` / `HA2A1PT2` / `SM8750`）全项目**唯一权威路线图**。两仓历史计划、旧版 GPU 路线图与逐轮过程稿均已归档至对应仓库 `docs/archive/`（主线旧快照见 [20261121/PLAN.md](archive/20261121/PLAN.md)）。
 
-## 1. 主线阶段总览（Stage 1–6 全部收口，Stage 7 独立推进中）
+## 1. 全景移植进度条与缺口总账（13 大子系统）
+
+| # | 子系统 | 进度条 | 已完成项（含硬件验收基线） | 明确缺口 | 门禁与约束 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | **启动 / UFS / 持久 Data** | `████████░░ 80%` | 128 GiB UFS 根卷、Stage 3 (`6ef839d`) & Stage 6 (`8108703`) 2 GiB 持久可写 APFS Data (`sdp=2 edw`, 起始 LBA `218624000`) 连续 2/2 冷启 0 panic、`REBOOT_FENCE durable=1 closed=1`、`ELDEN_UFS_IDLE stop=0`、AppleKeyStore `selector=11` | 2 GiB 持久 Data 在不改 GPT 前提下的扩容上线、长时写入耐久与断电恢复 | 严禁修改 GPT 或破坏 Stock AVB 链（`1738713600/0/3`） |
+| 2 | **RAM（6 / 8 / 16 GB）** | `██████░░░░ 60%` | 八核 SMP（`online/work/timers/ipis=ff`）、诊断 6 GiB 与 GUI 8 GiB 独立实录 | 完整 16 GiB 高地址安全映射与长时内存压力验收 | 严禁强制全核满载压测；需确保物理地址零冲突 |
+| 3 | **GPU（Adreno 830）** | `███████░░░ 70%` | 独立支线 `codex/elden-gpu-mainline-integration`：Phase 1 (`p1-r7`, `e55deca`) 严格 2/2 冷启（OPP `832 MHz`、ZAP `auth=1`、BO fence、ADSP SCM 避让、`quiesce=0` < `UFS_IDLE`）；Phase 1.5 (`p15-r3`, `18c64f2`) 无头 `NativeAdrenoMetal` + Turnip + 独立 `/usr/libexec/adrenoprobed`（`8/8 submit rc=0x0`、`s34 e0 v4/4 a256/0`、7/7 `bindfs` 关机卸载） | Phase 2 `NativeAdrenoMetal.publish` 亮屏合成、沙盒 App 加载（按需评估 `bindfs` 3D-0 `BINDM_INHERIT_DEVVP`）、移除 `tu_debug=sysmem,nocb` 开启硬件渲染调优、合回 `main` | Phase 2 亮屏验证与合入 `main` 需用户现场看屏并拍板 |
+| 4 | **显示 / 背光 / DPU 高刷** | `█████░░░░░ 50%` | GOP/CPU 显示通路（~60 ms 样本）、SpringBoard/Settings 渲染、W3 `SharedI2c10` (`mode=6`) `AppleARMBacklight` 与关机恢复 (`stop=1 restored=1`) | 原生 DPU 硬件合成与 VSync、高刷（144/165 Hz）切换、熄屏/亮屏时序与色域校准 | 需在 GPU Phase 2 稳定后衔接，防止撕裂或黑屏 |
+| 5 | **触控 & 手写笔** | `███████░░░ 70%` | 独立 Digitizer/HID 指触（>3300 帧实测、抬指与手势改善）、W1 `EldenPen`（AP501U 109B SPI 只读旁路 + 独立 Stylus HID 释放） | 长时鬼触彻底排除、AP501U 压感/倾角/悬停完整写链与防误触 | 保持指触 `slot 7` 与 SMMU 零回归 |
+| 6 | **Wi-Fi & 蓝牙（WCN7750）** | `██████░░░░ 60%` | Stage 1 Wi-Fi `r98` (`d6f8bda`) WPA2 + DHCP `192.168.68.50` + L3 双向收发；Stage 4 (`ff8d435`) PCIe RC ASPM 清除与 BLE 扩展扫描（`incomplete=0 malformed=0`） | 并发 BLE 扫描下 Wi-Fi TX #1 后 `WBM=0`/WMI 冻结修复、5220 MHz 信道 EAPOL 卡顿复测、系统 Settings 交互/重连/配对 | 5220 MHz 路由器/信道复测待用户拍板 |
+| 7 | **电池 / 快充 / 旁路** | `█████░░░░░ 50%` | 电量/温度/电压 UI 上报、Stage 2 `pd-r3`/`pd-r4` PPS 9V/5A 交接与 `bypass,80,40-60,stock` 策略、`pd-r5` BATTMGR `prop=10` FCC 覆写准备 | 突破原厂 `i_sdp=500` 实现持续正净快充、真实物理旁路供电、完整低 SOC 充放电周期 | 短边 PD `pd-r5` 实测需用户接驳物理 PD 适配器并拍板 |
+| 8 | **USB-C 双口 / OTG / DP** | `████░░░░░░ 40%` | 内核 USB CDC 控制台、会话绑定 RPC、panic 定时 SDAM 回程 fastboot、双口路由基础识别 | USB-C 双口热插拔/角色切换、USB Host/OTG 外设、DP Alt-Mode 视频输出、异常供电断线恢复 | 严禁破坏 USB CDC 救援日志与 SDAM fastboot 回程通道 |
+| 9 | **音频 / 扬声器（AW88461）** | `█░░░░░░░░░ 10%` | 硬件拓扑识别与安全隔离（主线与 GPU 支线严格零音频注入、完全禁音） | AW88461 功放驱动、ADSP 音频通路、音量映射与麦克风/蓝牙音频 | **物理输出安全红线**：无人值守绝不测试；后续默认至少 `-30 dB` 衰减起步且须现场监护 |
+| 10 | **双马达触觉（双 AW86937）** | `███░░░░░░░ 30%` | W4 Phase 0 (`b76e9f7`) 双 AW86937 (`0x5a`/`0x5b`, `0x9370`) 零输出探针（`waves=5/5`, `limits=0`, `max_gain=0/0`, `starts=0/0`）与 SE6 DFS 时钟修复 | W4 Phase 1–5 增益/升压/波形/热限与双载校准、系统触觉对接 | **物理输出安全红线**：无人值守绝不起振；未获现场确认前锁定 `max_gain=0/0` |
+| 11 | **运动传感器（`EldenMotion`）** | `█████░░░░░ 50%` | W2 (`dd3c2bd`) 共享 SMMU + ADSP SSC `0x190` 双向 QMI 握手、60B 加速度/陀螺仪 HID 与 Orientation 消费者就绪 | 注入同机 `persist/sensors/registry` 解除 `0 SUIDs` 边界、输出真实 IMU 流与自动旋屏 | 只读核查同机备份与安全注入，维持 ADSP/SMMU 零故障 |
+| 12 | **前后摄像头（`EldenCamera`）** | `███░░░░░░░ 30%` | W3 (`e8809b3`) 6 路由 SMMU (`sid=0x1c00`, `fault=0/0`)、`wl2868c_id=0x82` 上电、DMA/session/worker 就绪与干净停机 | 前后传感器 CCI 初始化、ISP/CSID 帧流捕获、Camera/AVFoundation 预览与拍摄 | 维持 SMMU 零故障与上电/下电时序安全 |
+| 13 | **RTC & 真睡眠（`EldenRtc`/`EldenWake`）** | `████░░░░░░ 40%` | W1 `EldenRtc`（PMK8550 `SID0 PPID=0x061` SPMI 只读观察）与 W3 `EldenWake`（`ready=1`、优雅停机） | RTC 持久写回/校准、真低功耗休眠（Suspend-to-RAM）与按键唤醒、休眠前后外设状态保存恢复 | 防止休眠死锁导致无法回程 fastboot 或异常耗电 |
+
+## 2. 三台阶路线图
+
+### 台阶 ①：流畅桌面演示（4 项核心闭环）
+1. **GPU Phase 2 亮屏合成**：开启 `NativeAdrenoMetal.publish` 完成现场看屏验证（按需补齐沙盒 `bindfs` 3D-0），验证 SpringBoard / Settings / 桌面动画硬件加速。
+2. **GPU 支线合回 `main`**：将 `codex/elden-gpu-mainline-integration` 硬件验收闭环代码经用户拍板后合入主线 `main`，统一后续构建基线。
+3. **持久 Data 扩容**：在不改 GPT 前提下，将 2 GiB 持久可写 APFS Data 扩展至 LUN0 `ipados` 分区安全上限，满足应用安装与缓存需求。
+4. **运动传感器旋屏打通**：利用同机 `persist/sensors/registry` 补齐 ADSP SSC 注册表，解除 `0 SUIDs` 限制，打通加速度/陀螺仪与自动旋屏。
+
+### 台阶 ②：可带出门日用（5 座大山）
+1. **Wi-Fi 与蓝牙稳定共存**：根治并发 BLE 扫描下的 Wi-Fi TX `WBM=0`/WMI 冻结与 5220 MHz 信道 EAPOL 卡顿，打通 Settings 交互、自动重连与蓝牙配对。
+2. **真正快充与物理旁路**：完成短边 PD `pd-r5` 现场实测，突破原厂 `i_sdp=500` 实现稳定正净快充与插电旁路供电。
+3. **真睡眠与可靠唤醒**：打通低功耗休眠/熄屏、按键唤醒及休眠前后 GPU/Wi-Fi/UFS/显示的状态恢复，控制待机功耗。
+4. **安全受控的音频与触觉**：在用户现场监护下，以至少 `-30 dB` 默认衰减起步推进 AW88461 扬声器，并按 Phase 1–5 逐步校准双 AW86937 马达。
+5. **显示高刷与内存满配**：衔接原生 DPU 合成/高刷与 16 GiB RAM 全量安全压测，保障长时高负载流畅稳定。
+
+### 台阶 ③：接近完美移植（长尾项）
+- **前后摄像头成像**：完成传感器 CCI 初始化、ISP/CSID 帧管线与系统相机预览/拍摄。
+- **手写笔完整能力**：补齐 AP501U 压感、倾角、悬停与防误触体验。
+- **USB-C 双口全功能**：实现双口热插拔、USB OTG/Host 外设及 DP Alt-Mode 外接显示。
+- **完整源码闭环与长期维护**：逐步消除增量构建对预构建父级对象的依赖，收敛 `full_asset_source_closure`。
+
+## 3. 物理输出设备安全红线（用户明令强制执行）
+
+- **严禁无人值守测试任何物理输出设备**：扬声器（AW88461 音频）与振动马达（双 AW86937 触觉）在用户不在现场监护时**绝对禁止**激活、发声或起振。
+- **默认强衰减起步**：后续任何音频/扬声器驱动构建与安装，必须默认内置**至少 `-30 dB` 衰减起步**与硬限幅保护，并在用户现场监护下逐步试听验证；双马达在获准进入 Phase 1–5 校准前，必须严格锁定 `ELDEN_HAPTICS_HAS_LIMITS=0` / `max_gain=0/0` / `starts=0/0`。
+
+## 4. 主线阶段总览（Stage 1–6 全部收口，Stage 7 独立推进中）
 
 1. **Stage 1（已收口）— Wi-Fi `r98` 联网基线**：`d6f8bda` / `71459fd`（镜像 `8058d2ed...`，session `df7ebf17fc46d426`，EDL 冷启 DHCP `192.168.68.50`）已固化为主线联网基线（[r98 实录](evidence/wifi-station-r98-hardware-20261129.json)）。
 2. **Stage 2（基线已收口，短边 PD 实测待用户拍板）— 充电与电源**：`8154cdb` / `1e2574a` 已完成 `pd-r3`/`pd-r4` 链路收口与 `pd-r5` BATTMGR `prop=10` FCC 覆写准备（[pd-r3/r4 实录](evidence/charge-pd-link-r3-r4-hardware-20261129.json)、[pd-r5 实录](evidence/charge-fcc-lim-pd-r5-hardware-20261129.json)）；短边 PD 进一步实测列为待用户拍板门禁项。
@@ -19,7 +63,7 @@
    - **Phase 1 严格 2/2 连续冷启验收通过（`p1-r7`）**：定位 `p1-r6` `tr=2`（`QCOM_SCM_WAITQ_SLEEP`）根因为与 `ELDEN_ADSP` PAS 加载（`stage 9→10`）并发争抢 TrustZone SMC；在工作树 `drivers/EldenGpu/RuntimeSource.py` 中新增 `wait_adsp_scm_idle()`（等待 `native_adsp_stats[0] >= 10`）与 `elden_scm_invoke` 有界 `tr=2`（`GET_WQ_CTX` + `WAITQ_RESUME` + `IODelay` 2–5 ms）退避包装。`p1-r7` 镜像（`da5b140b...`，审计 `64ec0391...`，`1738713600/0/3`，`boot-args=998 B`，零音频/马达 `max_gain=0/0`/无 `NativeAdrenoMetal.publish`）在 `HA2A1PT2` 无重刷连续 2 次冷重启中**严格 2/2 全通**：两次均 **0 panic**、`adsp_scm_wait` 精准避让（`130 ms` / `70 ms`）、GPU 全链贯通（`ZAP rc=0 phase=6 auth=1`、`BO fence sub=0 wait=0 obs=3 scratch=0x8750830 health=0`、`startup rc=0 requested=832000000`、`display integration rc=0`、`ELDEN_GPU RPC quiesce=0` 严格先于 `ELDEN_UFS_IDLE stop=0`）、`ELDEN_ADSP stage=13 error=0`、Stage 3 持久 Data 连续增长（`292458→295776→299747 errors=0`，`REBOOT_FENCE durable=1 closed=1`）、W1–W4（`max_gain=0/0 starts=0/0`）与 BLE（`ext=166`/`130`）零回归，并已强制恢复 Stock Android 绿锁（`8b8e72...65890`，`96%` / `4343 mV` / `34.5°C`）。源码与证据已推送至 `origin/codex/elden-gpu-mainline-integration`（零二进制固件）；合入 `main` 及后续 Phase 1.5（`adrenoprobed`）仍待用户拍板。
    - **Phase 1.5 独立 `adrenoprobed` + 真实用户态 Metal/Turnip 验收通过（`p15-r3`，2026-11-30）**：在独立工作树新增 `drivers/EldenGpu/Phase15LaunchSource.py`、`RuntimeSource.py` 用户态遥测与 `tools/build_gpu_recovery.py` 6 挂载点 `bindfs` 关机卸载；将 `adrenoprobed` 通过 `/usr/libexec` `bindfs`（`MNT_RDONLY|MNT_UNION`）叠加层暴露为 `/usr/libexec/adrenoprobed`，并在 563-job `launchd.plist` 配置 `ProcessType=Background`、4K detached ad-hoc 签名及 TrustCache 同步。`p15-r3` 镜像（`75e87d77...`，session `2935b87e54376c7e`，`1738713600/0/3`，`boot-args=1016 B <= 1023 B`，30/30 Apple regions，0 新增 `__mod_init_func`，严格无 `NativeAdrenoMetal.publish`，`tu_debug=sysmem,nocb`，零音频/马达 `max_gain=0/0`）实测（`20261130-085948.bin`，`a96eba25...`）一次通过：独立 `/usr/libexec/adrenoprobed`（`pid=57`）通过 `ELDEN_GPU_OWNER_LAUNCH` exact-CDHash 放行并成功执行 `AGXDeviceUserClient` `mount ok=1` + 2/2 `submit rc=0x0` + `ELDEN_GPU_PROBE[adrenoprobed] s34 e0 v4/4 a256/0`，同时 `backboardd`（5/5）、`SpringBoard`、`WidgetRenderer_Defa` 全通真实用户态提交与探针；关机 7/7 `bindfs`（含双层 `/usr/libexec`）+ `/private/var` APFS `err=0`、`ELDEN_GPU RPC quiesce=0` 严格先于 `ELDEN_UFS_IDLE stop=0`、`REBOOT_FENCE durable=1 closed=1`、**0 panic**、W1–W4/ADSP/Wi-Fi/BLE 零回归，Stock Android 绿锁已恢复（`8b8e72...65890`，`98%` / `4452 mV` / `31.1°C`）。源码与证据已归档推送至 `origin/codex/elden-gpu-mainline-integration`（零二进制固件）；合入 `main` 与后续 Phase 2（GPU 显示发布）待用户拍板。
 
-## 2. 待用户拍板 / 在场门禁项（未获授权严禁越界）
+## 5. 待用户拍板 / 在场门禁项（未获授权严禁越界）
 
 1. **短边 PD 实测（`pd-r5`）**：短边 PD 接入与 FCC 覆写实机充电/旁路复测。
 2. **Stage 5 W4 Phase 1–5 双马达校准**：双 AW86937 增益/升压/波形/热限与双载校准（未获确认前严格维持 `ELDEN_HAPTICS_HAS_LIMITS=0` / `max_gain=0/0` 零振动）。
@@ -27,7 +71,7 @@
 4. **Wi-Fi 信道复测**：针对 5220 MHz 信道 EAPOL 卡顿现象与 `r98` 黄金基线的路由器/信道对照复测。
 5. **Stage 7 GPU 合回 `main`**：独立集成支线 `codex/elden-gpu-mainline-integration` 硬件验收闭环后，经用户拍板再合回主线 `main`。
 
-## 3. 构建与安全红线
+## 6. 构建与安全红线
 
 - 源码唯一入口：`D:\Desktop\Git\UniXNU_elden` `main`；仅按显式路径 `git commit --only` 提交并 push，严禁混入未追踪或私有文件。
 - 构建通道：`CiscoMac` 在线时单任务显式 `--jobs 1`；WSL `Ubuntu-22.04`（`/opt/unixnu-linux`）作为 2 分钟增量重建与离线回退通道，并诚实记录溯源边界（详见 [WSL-BUILD-STATUS.md](WSL-BUILD-STATUS.md)）。
