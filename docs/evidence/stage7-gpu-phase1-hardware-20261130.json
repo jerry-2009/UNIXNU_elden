@@ -3,7 +3,7 @@
   "date": "2026-11-30",
   "device": "HA2A1PT2 (Lenovo Y700 TB322FC)",
   "branch": "codex/elden-gpu-mainline-integration",
-  "status": "hardware_verified_single_boot_p1_r6",
+  "status": "single_boot_passed_2x_cold_reboot_exposed_scm_tr2",
   "summary": "Adreno 830 GPU Phase 1 (p1-r6) passed 100% end-to-end on real TB322FC hardware: prepare_inputs (832000000 Hz) -> power rc=0 stage=7 -> Secure CX rc=0 -> SMMU GMU+GPU -> firmware memory -> GMU/HFI fw=0x100 hfi=0x1 -> OOB -> CP fence=1 obs=1 -> ZAP rc=0 phase=6 auth=1 -> BO fence sub=0 wait=0 obs=3 scratch=0x8750830 health=0 -> publish rc=0 -> metal rc=0 -> startup rc=0 requested=832000000 retained=1 -> display integration rc=0 -> ELDEN_GPU RPC quiesce=0 strictly before ELDEN_UFS_IDLE stop=0. Zero panics, full W1-W4 / Stage 3 / BLE zero-regression, zero audio, haptics max_gain=0/0 starts=0/0 zero vibration, and NativeAdrenoMetal.publish absent.",
   "hardware_fixes_p1_r1_to_p1_r6": [
     "TB322FC real Adreno 830 OPP frequency is 832000000 Hz (not 833000000 Hz).",
@@ -78,6 +78,78 @@
   },
   "stock_android_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
   "consecutive_2x_cold_reboot": {
-    "status": "pending"
+    "status": "failed_gpu_scm_tr2_0_of_2_passed_zero_panic_regression_2_of_2",
+    "pre_flash_adb": {
+      "battery_level_percent": 100,
+      "battery_voltage_mv": 4472,
+      "battery_temp_deci_c": 303,
+      "fastboot_battery_voltage_mv": 4439,
+      "fastboot_battery_soc_ok": "yes",
+      "flash_output_dir": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p1-r6-2x-20261130\\flash-p1-r6",
+      "flash_readback_verified": true
+    },
+    "boot1": {
+      "console_log_bin_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p1-r6-2x-20261130\\boot1-console\\20261130-062618.bin",
+      "console_log_bin_sha256": "aa9e23aef7c645602c691b4a0cf10712aeb85c15de32bca0cef49a1a8bc12bca",
+      "console_log_bytes": 196527,
+      "console_log_json_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p1-r6-2x-20261130\\boot1-console\\20261130-062618.json",
+      "console_log_json_sha256": "303558390e062c061cfa4ff95cdb7f8e8ff616f52f84a11ece3c8abdb6ca3f21",
+      "panic_count": 0,
+      "gpu_result": "failed_at_zap_scm_tr2",
+      "gpu_key_lines": {
+        "cp": "L542: Elden GPU cp run=0 wait=0 fence=1 obs=1",
+        "zap": "L544: Elden GPU zap rc=-536870198 phase=2 auth=0 tr=2 res=0x80000000",
+        "startup": "L545: Elden GPU startup rc=ffffffff requested=832000000 retained=1",
+        "display_integration": "L546: Elden GPU display integration rc=ffffffff",
+        "rpc_quiesce": "L3433: ELDEN_GPU RPC quiesce=-536870187; resources retained until reset",
+        "quiesce_before_ufs_idle": true
+      },
+      "zero_regression": {
+        "ufs_idle": "L3434: ELDEN_UFS_IDLE stop=0 phase=4 error=0 active=0",
+        "ram_persist_open": "L363: ELDEN_RAM_PERSIST state=2 header=0 gpt=0/0 first=218624000 pages=524288 present=276355 loaded=17 errors=0",
+        "persist_summary_close": "L3613: ELDEN_DATA_PERSIST_SUMMARY state=2 writes=38559 syncs=5085 present=279373 errors=0",
+        "reboot_fence": "L3615: ELDEN_DATA REBOOT_FENCE durable=1 closed=1",
+        "haptics_phase0": "L1149: ELDEN_HAPTICS phase0 rc=0 ready_mask=0x3 id=0x9370/0x9370 waves=5/5 limits=0 max_gain=0/0 starts=0/0 thermal_ready=0 batt=1 temp=3050 ep=1 cyc=5",
+        "bt_discovery": "L3437: ELDEN_BT_DISCOVERY tx=0/0/0/5/9 replies=0/0/0/5/9 status=ffffffff/ffffffff/ffffffff/0/0 inquiry-events=0 le=0 ext=60 incomplete=0 malformed=0"
+      },
+      "between_boots_fastboot_voltage_mv": 4417
+    },
+    "boot2": {
+      "reflashed": false,
+      "console_log_bin_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p1-r6-2x-20261130\\boot2-console\\20261130-062947.bin",
+      "console_log_bin_sha256": "3e40c3a786294b6b5ada8238cf80749d63cf802ebc4c714574fd1c3814a11f8a",
+      "console_log_bytes": 103241,
+      "console_log_json_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p1-r6-2x-20261130\\boot2-console\\20261130-062947.json",
+      "console_log_json_sha256": "3f740f7f5f35ce5795c6015da520032c4ee9057c60f9ade3c27bab3b3c6859d6",
+      "panic_count": 0,
+      "gpu_result": "failed_at_secure_cx_scm_tr2",
+      "gpu_key_lines": {
+        "power": "L523: Elden GPU power rc=0 stage=7 win=0 off=0x71010 val=0x8000003",
+        "secure_cx": "L525: Elden GPU secure_cx rc=-5 tr=2 res=0x2 calls=1",
+        "startup": "L526: Elden GPU startup rc=ffffffff requested=832000000 retained=1",
+        "display_integration": "L527: Elden GPU display integration rc=ffffffff",
+        "rpc_quiesce": "L1836: ELDEN_GPU RPC quiesce=-536870187; resources retained until reset",
+        "quiesce_before_ufs_idle": true
+      },
+      "zero_regression": {
+        "ufs_idle": "L1837: ELDEN_UFS_IDLE stop=0 phase=4 error=0 active=0",
+        "ram_persist_open": "L363: ELDEN_RAM_PERSIST state=2 header=0 gpt=0/0 first=218624000 pages=524288 present=279373 loaded=17 errors=0",
+        "persist_summary_close": "L1915: ELDEN_DATA_PERSIST_SUMMARY state=2 writes=37637 syncs=4807 present=287703 errors=0",
+        "reboot_fence": "L1917: ELDEN_DATA REBOOT_FENCE durable=1 closed=1",
+        "haptics_phase0": "L986: ELDEN_HAPTICS phase0 rc=0 ready_mask=0x3 id=0x9370/0x9370 waves=5/5 limits=0 max_gain=0/0 starts=0/0 thermal_ready=0 batt=0 temp=0 ep=0 cyc=0",
+        "bt_discovery": "L1844: ELDEN_BT_DISCOVERY tx=0/0/0/5/9 replies=0/0/0/5/9 status=ffffffff/ffffffff/ffffffff/0/0 inquiry-events=0 le=0 ext=46 incomplete=0 malformed=0"
+      },
+      "post_boot2_fastboot_voltage_mv": 4405
+    },
+    "root_cause_hypothesis": "Both failures returned QCOM SCM transport error tr=2 (QCOM_SCM_V2_EBUSY / concurrent TrustZone SMC contention during parallel boot) without retry/serialization in Sm8750ScmInvoke (calls=1 in secure_cx; phase=2 in zap). Next revision p1-r7 should serialize/retry SCM tr=2 before repeating 2x cold-reboot stability acceptance.",
+    "stock_restore_verified": {
+      "flash_output_dir": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p1-r6-2x-20261130\\restore-stock-run1",
+      "readback_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+      "sys_boot_completed": "1",
+      "ro_boot_verifiedbootstate": "green",
+      "battery_level_percent": 98,
+      "battery_voltage_mv": 4387,
+      "battery_temp_deci_c": 325
+    }
   }
 }
