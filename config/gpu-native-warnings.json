@@ -72,6 +72,18 @@
           }
         ],
         "review": "upstream pin code (noteSystem int64 accumulate into uint64); same site reviewed on the tree file."
+      },
+      {
+        "source_sha256": "dac608e91b25922e0d1c241ebfa00fa6a7b1ff76d557fb553374dcbc4e061022",
+        "sites": [
+          {
+            "file": "NativeAdrenoMemory.cpp",
+            "line": 25,
+            "group": "-Wsign-conversion",
+            "file_sha256": "dac608e91b25922e0d1c241ebfa00fa6a7b1ff76d557fb553374dcbc4e061022"
+          }
+        ],
+        "review": "Derived ABI v2 + OPT-E1 source (AbiParitySource.py); same single upstream noteSystem int64->uint64 site reviewed on the tree file."
       }
     ]
   },
@@ -122,6 +134,30 @@
           }
         ],
         "review": "upstream pin code (NativeGpuTrace.inc macro + int event ids into uint32 fields); same sites reviewed on the tree file."
+      },
+      {
+        "source_sha256": "9d324d647cd5c3297791421fba513d52da56d43fb02cf54702a8418153d191c6",
+        "sites": [
+          {
+            "file": "NativeGpuTrace.inc",
+            "line": 26,
+            "group": "-Wsign-conversion",
+            "file_sha256": "a40dec1c2b6228b026a0de27cb0a16090c972b2a568ac963445a619f1f99fe57"
+          },
+          {
+            "file": "NativeAdrenoPublish.cpp",
+            "line": 807,
+            "group": "-Wsign-conversion",
+            "file_sha256": "9d324d647cd5c3297791421fba513d52da56d43fb02cf54702a8418153d191c6"
+          },
+          {
+            "file": "NativeAdrenoPublish.cpp",
+            "line": 812,
+            "group": "-Wsign-conversion",
+            "file_sha256": "9d324d647cd5c3297791421fba513d52da56d43fb02cf54702a8418153d191c6"
+          }
+        ],
+        "review": "Derived ABI v2 + OPT-E1 source (AbiParitySource.py); same three upstream sites reviewed on the tree file, shifted by inserted blocks."
       }
     ]
   },
@@ -226,6 +262,36 @@
           }
         ],
         "review": "upstream pin code (gpuTraceEvent int args into uint32 slots, wc_audit[4] IOReturn store, vm_ local shadow); same sites reviewed on the tree file."
+      },
+      {
+        "source_sha256": "f9cc697c8fff5c37345f473f21c2411340be922bbd5c18c18ce6b55f007596f8",
+        "sites": [
+          {
+            "file": "NativeAdrenoSubmit.cpp",
+            "line": 726,
+            "group": "-Wsign-conversion",
+            "file_sha256": "f9cc697c8fff5c37345f473f21c2411340be922bbd5c18c18ce6b55f007596f8"
+          },
+          {
+            "file": "NativeAdrenoSubmit.cpp",
+            "line": 773,
+            "group": "-Wshadow",
+            "file_sha256": "f9cc697c8fff5c37345f473f21c2411340be922bbd5c18c18ce6b55f007596f8"
+          },
+          {
+            "file": "NativeAdrenoSubmit.cpp",
+            "line": 865,
+            "group": "-Wsign-conversion",
+            "file_sha256": "f9cc697c8fff5c37345f473f21c2411340be922bbd5c18c18ce6b55f007596f8"
+          },
+          {
+            "file": "NativeAdrenoSubmit.cpp",
+            "line": 970,
+            "group": "-Wsign-conversion",
+            "file_sha256": "f9cc697c8fff5c37345f473f21c2411340be922bbd5c18c18ce6b55f007596f8"
+          }
+        ],
+        "review": "Derived ABI v2 + OPT-E1 source (AbiParitySource.py + SubmitSource.py); same four upstream sites reviewed on the tree file, shifted by inserted blocks."
       }
     ]
   },
@@ -245,7 +311,27 @@
         "file_sha256": "5e7b9fa563ebac0b2c4ce3c2f2554d7b159093e84adcc52933975d712f316c6d"
       }
     ],
-    "review": "proc_selfpid() is stored in the32-bit import identity/trace fields after successful task import; width is unchanged."
+    "review": "proc_selfpid() is stored in the32-bit import identity/trace fields after successful task import; width is unchanged.",
+    "derived": [
+      {
+        "source_sha256": "592a16137516b56725b42dae56afa1634688f315b38d34da257de65a2db77b4d",
+        "sites": [
+          {
+            "file": "NativeAdrenoUserClient.cpp",
+            "line": 309,
+            "group": "-Wsign-conversion",
+            "file_sha256": "592a16137516b56725b42dae56afa1634688f315b38d34da257de65a2db77b4d"
+          },
+          {
+            "file": "NativeAdrenoUserClient.cpp",
+            "line": 311,
+            "group": "-Wsign-conversion",
+            "file_sha256": "592a16137516b56725b42dae56afa1634688f315b38d34da257de65a2db77b4d"
+          }
+        ],
+        "review": "Derived ABI v2 source (AbiParitySource.py); same two upstream proc_selfpid() sites reviewed on the tree file, shifted by inserted blocks."
+      }
+    ]
   },
   "NativeAdrenoVm.cpp": {
     "derived": [
