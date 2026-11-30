@@ -1,0 +1,183 @@
+{
+  "milestone": "Stage 7 GPU Phase 2 (p2-r6) + 8.000 GiB Physical RAM Combined 2/2 Cold Reboot Pass",
+  "date_utc": "2026-11-30",
+  "date_local": "2026-12-01+08:00",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "Lenovo Y700 (TB322FC)",
+    "soc": "SM8750 (Adreno 830)"
+  },
+  "branch": "codex/gpu-p2-ram8g-combined",
+  "base_commit": "a4255270bddb9a515ccc4732091e8f331bd7e9d6",
+  "build_script": "scripts/build_and_package_stage7_gpu_p2_ram8g.py",
+  "image": {
+    "path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p2-ram8g-20261201\\boot-signed-gpu-p2-ram8g.img",
+    "sha256": "71f4de4bcd6de6f505ce8cd84fd45fa112af501bdf5b88f85db42e98cd4ad901",
+    "bytes": 100663296,
+    "gzip_bytes": 30428127,
+    "payload_fat_bytes": 83886080,
+    "session": "7c35d57e7088e8ef",
+    "accepted_static": true,
+    "rollback_index": 1738713600,
+    "footer_location": 0,
+    "parent_boot_chain_location": 3,
+    "boot_args_bytes": 1016,
+    "keep_packed_data": true,
+    "memory_window_bytes": 8589934592,
+    "bootstrap_pagetables_bytes": 98304,
+    "bootstrap_pagetables_pages": 24,
+    "darwinboot_preflight": "OK",
+    "original_regions_preserved": 30,
+    "fp_simd_diffs": 0,
+    "mod_init_func_added": 0,
+    "mod_init_func_bytes": 824,
+    "zero_audio": true,
+    "elden_haptics_has_limits": 0,
+    "max_gain": [0, 0],
+    "native_adreno_metal_publish_present": true,
+    "backboardd_prefs_present": true,
+    "tu_debug": "sysmem,nocb",
+    "adt_sha256": "a7e5e1cf671dacbd3632d59a93173598ac115e601a255eeab0265a30d0cb2da4",
+    "kernel_entry_sha256": "67a3d43eea0565b9a5ba2c72eda1fa1f76440fbe51145687d6a68fddd79b12f8",
+    "kernel_prelinked_sha256": "c619b34d3fa88aff1d32c3738d8fe53d96acb0dbe50bbe460aaced3aad46ff4c",
+    "trustcache_sha256": "e7b03bc3bfe80f02e6585e4a53343d64ba43ad9bdfa8817df53423cbde15f774",
+    "gpuaddon_sha256": "d8bcae3a31db23bbf4fece84957d4b94b56a0f9e18637a4de167e2d8fe9ee0c5"
+  },
+  "pre_flash_health": {
+    "stock_verifiedbootstate": "green",
+    "stock_battery_level_pct": 83,
+    "stock_voltage_mv": 4267,
+    "stock_temp_c": 24.9,
+    "fastboot_battery_voltage_mv": 4223,
+    "fastboot_battery_soc_ok": "yes",
+    "flash_readback_verified": true
+  },
+  "cold_reboot_gate": {
+    "required": "2/2",
+    "passed": "2/2",
+    "runs": [
+      {
+        "run": 1,
+        "boot_nonce": "fea00b8cb069d178",
+        "log_file": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p2-ram8g-20261201\\boot1\\20261130-191711.bin",
+        "log_bytes": 3009183,
+        "log_sha256": "b526012264470b6f03d208140e0d6bd2ec0322dd3b580a2df19c952ae9bb51dc",
+        "elapsed_seconds": 103.281,
+        "virtual_home_control": "home-1 (ELDEN ACK HOME + ELDEN_HID event=5 result=0)",
+        "memory_window_confirmed": "physbase=8c007c000 physsize=200000000 (8.000 GiB)",
+        "vm_page_bootstrap": {
+          "free_pages": 2043095,
+          "wired_pages": 54057,
+          "total_pages": 2097152,
+          "total_bytes": 8589934592
+        },
+        "smp_online_mask": "0xff",
+        "panics": 0,
+        "smmu_faults": 0,
+        "b3a8_rejections": 0,
+        "bgra_swaps_accepted": 17,
+        "bgra_swaps_rejected": 0,
+        "gpu_uc_submits_ok": 8,
+        "gpu_quiesce_before_ufs_stop": true,
+        "gpu_quiesce_status": 0,
+        "ufs_idle_stop_status": 0,
+        "reboot_fence_durable": 1,
+        "reboot_fence_closed": 1,
+        "post_boot_fastboot_voltage_mv": 4203,
+        "peripherals_zero_regression": {
+          "w1_pen": "ELDEN_PEN native service started; spi-bypass rx=1 bytes=109",
+          "w2_motion": "smmu_rc=0 groups=7 routes=6 fault=0/0 orientation ready=1",
+          "w3_camera_wake": "smmu ready=1 fault=0/0 wl2868c_id=0x82(rc=0) ELDEN_WAKE ready=1",
+          "w4_haptics": "rc=0 ready_mask=0x3 id=0x9370/0x9370 limits=0 max_gain=0/0 starts=0/0",
+          "adsp": "stage=13 error=0 slave=6 irq=77",
+          "ble": "ELDEN_BT_DISCOVERY ext=207 incomplete=0 malformed=0",
+          "wifi": "ELDEN_WIFI_RUNTIME live stage=4 error=0 bss=32"
+        },
+        "screenshots_decoded": 6,
+        "key_screenshots": [
+          {
+            "id": 1,
+            "source_frame": 1,
+            "resolution": "238x380 (3x: 714x1140)",
+            "crc32": "f4864ba5",
+            "raw_sha256": "9603fa852dc7ba41741c140ae5b2cf80d2cf9fa0383a8c2e26a31202ce541772",
+            "png_sha256": "c6d43fd0fc08fca4e575ee580c7f882c48814632012bc789f73eff7c8ab003ba",
+            "png3x_sha256": "056b6479539b2f55c83bc55b91bd7d9e50f53028b580d0a48e806f24175b2714",
+            "visual_check": "Crisp white Apple boot logo centered on black background"
+          },
+          {
+            "id": 6,
+            "source_frame": 8,
+            "resolution": "238x380 (3x: 714x1140)",
+            "crc32": "31e3ce11",
+            "raw_sha256": "262e3e8cbdcf89de42a6657e7723b5d7b1defe7fd7ee21ddb1ad002631ae9368",
+            "png_sha256": "ba6ae23af70c4ff38061ef2d3a905a4b1694ae29f27ee91f0e2aea82387039ff",
+            "png3x_sha256": "1101ecd121f7f6a769984fa68b3a2357ce3c2900d54cc120e7bb5f6041b01c6b",
+            "visual_check": "iPadOS Lock Screen (19:18, Monday November 30, top status bar, Home indicator bar); crisp rendering, zero artifacts"
+          }
+        ]
+      },
+      {
+        "run": 2,
+        "boot_nonce": "e775a6bc21cd5813",
+        "log_file": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p2-ram8g-20261201\\boot2\\20261130-192014.bin",
+        "log_bytes": 663010,
+        "log_sha256": "43f69e1531fd9fab026ce9860b1a47d3aff52d71fdd93bf88df124123c7b30a6",
+        "elapsed_seconds": 105.187,
+        "virtual_home_control": null,
+        "memory_window_confirmed": "physbase=8c007c000 physsize=200000000 (8.000 GiB)",
+        "vm_page_bootstrap": {
+          "free_pages": 2043097,
+          "wired_pages": 54055,
+          "total_pages": 2097152,
+          "total_bytes": 8589934592
+        },
+        "smp_online_mask": "0xff",
+        "panics": 0,
+        "smmu_faults": 0,
+        "b3a8_rejections": 0,
+        "bgra_swaps_accepted": 13,
+        "bgra_swaps_rejected": 0,
+        "gpu_uc_submits_ok": 8,
+        "gpu_quiesce_before_ufs_stop": true,
+        "gpu_quiesce_status": 0,
+        "ufs_idle_stop_status": 0,
+        "reboot_fence_durable": 1,
+        "reboot_fence_closed": 1,
+        "post_boot_fastboot_voltage_mv": 4192,
+        "peripherals_zero_regression": {
+          "w1_pen": "ELDEN_PEN native service started; spi-bypass rx=1 bytes=109",
+          "w2_motion": "smmu_rc=0 groups=7 routes=6 fault=0/0 orientation ready=1",
+          "w3_camera_wake": "smmu ready=1 fault=0/0 wl2868c_id=0x82(rc=0) ELDEN_WAKE ready=1",
+          "w4_haptics": "rc=0 ready_mask=0x3 id=0x9370/0x9370 limits=0 max_gain=0/0 starts=0/0",
+          "adsp": "stage=13 error=0 slave=6 irq=86",
+          "ble": "ELDEN_BT_DISCOVERY ext=148 incomplete=0 malformed=0",
+          "wifi": "ELDEN_WIFI_RUNTIME cleanup=0 unbind=0"
+        },
+        "screenshots_decoded": 1,
+        "key_screenshots": [
+          {
+            "id": 1,
+            "source_frame": 8,
+            "resolution": "238x380 (3x: 714x1140)",
+            "crc32": "70ed74be",
+            "raw_sha256": "2432454245516020f2c98de89a0f77c1fb85e7804561c6851191625c6e68136d",
+            "png_sha256": "096dcf2a4573dd111d6a379b941a0b5bf07e1aba227a0d5a323e04834022611d",
+            "png3x_sha256": "54b1ea66c43f7b741f4bd38f8b60af9c3a9615f7611920c77c0ec561b1cb0f44",
+            "visual_check": "iPadOS Lock Screen (19:21, Monday November 30, top status bar, Home indicator bar); crisp rendering, zero artifacts"
+          }
+        ]
+      }
+    ]
+  },
+  "stock_restore": {
+    "image_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_level_pct": 80,
+    "battery_voltage_mv": 4214,
+    "battery_temp_c": 27.9,
+    "screen_off_keyevent_223": true
+  }
+}
