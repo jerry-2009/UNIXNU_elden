@@ -113,3 +113,46 @@ def display(raw):
     s=once(s,'kIOMemoryTypePhysical64|kIODirectionInOut|',
            'IOOptionBits(kIOMemoryTypePhysical64)|IOOptionBits(kIODirectionInOut)|')
     return s.encode()
+
+def display_p2_preview(raw):
+    """Stage 7 GPU Phase 2 EldenDisplayGlue transform:
+    - 5-arg native_legacy_gpu_offer -> elden_gpu_frame_offer(..., 1u) (NGP_BGRX8888)
+    - Read-only 0xfc800000 fb_sample telemetry in native_legacy_transfer_observed()
+    - Auto USB preview capture when transfers>=8 && nonblack>=20 (frame 1),
+      and a second automatic capture when transfers>=10 && nonblack>=200 (richer UI),
+      plus post-input preview capture when elden_preview_after_input() is triggered.
+    """
+    s=display(raw).decode('utf-8')
+    s=once(s,
+           'bool native_legacy_gpu_offer(void *d,IOMemoryDescriptor *m,uint64_t stride,uint32_t w,uint32_t h,uint32_t f) {return elden_gpu_frame_offer(d,m,stride,w,h,f);}',
+           'bool native_legacy_gpu_offer(void *d,IOMemoryDescriptor *m,uint64_t stride,uint32_t w,uint32_t h) {return elden_gpu_frame_offer(d,m,stride,w,h,1u);}')
+    s=once(s,
+           '    if(status==kIOReturnSuccess){hasPresented=true;capturePreview();}',
+           '    if(status==kIOReturnSuccess){\n'
+           '        if((transfers<=24 || transfers%16==0) && qualifiedMapping && qualifiedMapping->getVirtualAddress() && qualifiedMapping->getLength()>=23152640ULL && !ml_at_interrupt_context()){\n'
+           '            const uintptr_t fb=qualifiedMapping->getVirtualAddress();\n'
+           '            __asm__ volatile("dsb sy":::"memory");\n'
+           '            unsigned nonblack=0,total=0;\n'
+           '            for(unsigned y=0;y<3040;y+=32){\n'
+           '                for(unsigned x=0;x<1904;x+=32){\n'
+           '                    uint32_t px=*reinterpret_cast<volatile const uint32_t *>(fb+(size_t)y*7616+(size_t)x*4);\n'
+           '                    if((px&0x00ffffffu)!=0)++nonblack;\n'
+           '                    ++total;\n'
+           '                }\n'
+           '            }\n'
+           '            uint32_t p_top=*reinterpret_cast<volatile const uint32_t *>(fb+(size_t)60*7616+(size_t)952*4);\n'
+           '            uint32_t p_mid=*reinterpret_cast<volatile const uint32_t *>(fb+(size_t)1520*7616+(size_t)952*4);\n'
+           '            uint32_t p_bot=*reinterpret_cast<volatile const uint32_t *>(fb+(size_t)2600*7616+(size_t)952*4);\n'
+           '            report("\\nELDEN_DISPLAY fb_sample transfer=%u nonblack=%u/%u top=%08x mid=%08x bot=%08x\\n",transfers,nonblack,total,p_top,p_mid,p_bot);\n'
+           '            if((previewAutomatic==0 && transfers>=8 && nonblack>=20) || (previewAutomatic==1 && transfers>=10 && nonblack>=200)){\n'
+           '                previewNonBlank=true;previewFullFrame=true;frames=transfers;\n'
+           '            }else if(nonblack>=20){\n'
+           '                previewNonBlank=true;frames=transfers;\n'
+           '            }\n'
+           '        }\n'
+           '        hasPresented=true;capturePreview();previewFullFrame=false;\n'
+           '    }')
+    s=once(s,
+           'unsigned enabled=0;PE_parse_boot_argn("elden-frame-preview",&enabled,sizeof(enabled));',
+           'unsigned enabled=0,gpuEn=0;PE_parse_boot_argn("elden-frame-preview",&enabled,sizeof(enabled));PE_parse_boot_argn("elden-gpu",&gpuEn,sizeof(gpuEn));if(gpuEn==1)enabled=1;')
+    return s.encode('utf-8')

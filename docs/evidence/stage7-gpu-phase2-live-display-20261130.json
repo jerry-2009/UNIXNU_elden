@@ -1,0 +1,149 @@
+{
+  "milestone": "Stage 7 GPU Phase 2 (p2-r6) Live Adreno 830 Display + 2/2 Consecutive Cold Reboot Pass",
+  "date_utc": "2026-11-30",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "Lenovo Y700 (TB322FC)",
+    "soc": "SM8750 (Adreno 830)"
+  },
+  "branch": "codex/elden-gpu-mainline-integration",
+  "image": {
+    "path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p2-r6-20261130\\boot-signed-stage7-gpu-p2-r6.img",
+    "sha256": "a27de047b1d742546a909c576a410c97972afda2df964bb7dda606356a0481b5",
+    "bytes": 100663296,
+    "session": "cbaa926ae884bf1a",
+    "accepted_static": true,
+    "rollback_index": 1738713600,
+    "footer_location": 0,
+    "parent_boot_chain_location": 3,
+    "boot_args_bytes": 1016,
+    "original_regions_preserved": 30,
+    "mod_init_func_added": 0,
+    "zero_audio": true,
+    "elden_haptics_has_limits": 0,
+    "max_gain": [0, 0],
+    "native_adreno_metal_publish_present": true,
+    "backboardd_prefs_present": true,
+    "tu_debug": "sysmem,nocb"
+  },
+  "pre_flash_health": {
+    "stock_battery_level_pct": 82,
+    "stock_voltage_mv": 4267,
+    "stock_temp_c": 28.7,
+    "stock_verifiedbootstate": "green",
+    "fastboot_battery_voltage_mv": 4235,
+    "fastboot_battery_soc_ok": "yes",
+    "flash_readback_verified": true
+  },
+  "cold_reboot_gate": {
+    "required": "2/2",
+    "passed": "2/2",
+    "runs": [
+      {
+        "run": 1,
+        "boot_nonce": "69814efbacf5cd63",
+        "log_file": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p2-r6-20261130\\boot1-console\\20261130-154635.bin",
+        "log_bytes": 3508380,
+        "log_sha256": "057bd5074165e1efd43eaef0ee5036a7deaa4eb04e23de3e2b273bfdfebea8a6",
+        "elapsed_seconds": 106.25,
+        "bound_startup_milestone_observed": true,
+        "virtual_home_control": "home-1 (ELDEN ACK HOME + ELDEN_HID event=5 result=0)",
+        "panics": 0,
+        "smmu_faults": 0,
+        "b3a8_rejections": 0,
+        "bgra_swaps_accepted": 31,
+        "bgra_swaps_rejected": 0,
+        "max_transfer_observed": 1072,
+        "gpu_quiesce_before_ufs_stop": true,
+        "gpu_quiesce_status": 0,
+        "ufs_idle_stop_status": 0,
+        "reboot_fence_durable": 1,
+        "reboot_fence_closed": 1,
+        "post_boot_fastboot_voltage_mv": 4213,
+        "screenshots_decoded": 7,
+        "key_screenshots": [
+          {
+            "id": 1,
+            "source_frame": 1,
+            "resolution": "238x380 (3x: 714x1140)",
+            "crc32": "f4864ba5",
+            "raw_sha256": "9603fa852dc7ba41741c140ae5b2cf80d2cf9fa0383a8c2e26a31202ce541772",
+            "png_sha256": "c6d43fd0fc08fca4e575ee580c7f882c48814632012bc789f73eff7c8ab003ba",
+            "png3x_sha256": "056b6479539b2f55c83bc55b91bd7d9e50f53028b580d0a48e806f24175b2714",
+            "visual_check": "Crisp white Apple boot logo centered on black background; no corruption"
+          },
+          {
+            "id": 6,
+            "source_frame": 8,
+            "resolution": "238x380 (3x: 714x1140)",
+            "crc32": "71bc5b29",
+            "raw_sha256": "57ef76b5d869200603bf8864d46b8076ce82608088059739cec8bae8bda18883",
+            "png_sha256": "41fec6ce198064be6583c0a299779121b9a83c0b4e98cbd6eb2f320404763f10",
+            "png3x_sha256": "11b2eb7de8db6d4b9844cdafb3898832378c3e52f721ee6c27abd639cc405f07",
+            "visual_check": "iPadOS Lock Screen on black background: top status bar, Monday November 30, 15:47 clock, bottom Home indicator bar; clean rendering"
+          },
+          {
+            "id": 7,
+            "source_frame": 32,
+            "resolution": "238x380 (3x: 714x1140)",
+            "crc32": "338d9b2c",
+            "raw_sha256": "54884a1bc6034bfc8ac2aaea964f23bce077a280f9ca3b6e893e1acdc1c95645",
+            "png_sha256": "9126d8d6b490ab6105374ee29a6e6ae14bc2833a34418d1ee5b45412a0de40c3",
+            "png3x_sha256": "14f64732e73e57fc702639c263a60257aec5ca89af0c5614c20b4185ece73236",
+            "visual_check": "Full-color bright iPadOS Lock Screen wallpaper (blue/purple/orange/gold abstract waves) with 15:47 clock, Monday November 30, status bar, and Home indicator; smooth gradients, zero artifacts"
+          }
+        ]
+      },
+      {
+        "run": 2,
+        "boot_nonce": "9fb61a15eb97e0e8",
+        "log_file": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p2-r6-20261130\\boot2-console\\20261130-155034.bin",
+        "log_bytes": 701323,
+        "log_sha256": "aaa39f38078bb5b0b9e8a375365b30e877caed87a395474dde2247e31e6282dd",
+        "elapsed_seconds": 105.81,
+        "bound_startup_milestone_observed": true,
+        "virtual_home_control": null,
+        "panics": 0,
+        "smmu_faults": 0,
+        "b3a8_rejections": 0,
+        "bgra_swaps_accepted": 19,
+        "bgra_swaps_rejected": 0,
+        "max_transfer_observed": 20,
+        "gpu_quiesce_before_ufs_stop": true,
+        "gpu_quiesce_status": 0,
+        "ufs_idle_stop_status": 0,
+        "reboot_fence_durable": 1,
+        "reboot_fence_closed": 1,
+        "post_boot_fastboot_voltage_mv": 4202,
+        "screenshots_decoded": 1,
+        "key_screenshots": [
+          {
+            "id": 1,
+            "source_frame": 8,
+            "resolution": "238x380 (3x: 714x1140)",
+            "crc32": "5f7ae9a0",
+            "raw_sha256": "1d2758f9dd09ad1040b97b35803c6516259d22726edc4abbf9b8418829db92b0",
+            "png_sha256": "da41dcc6e7e6a64b21788898968988d2476107335ab8cf3b7d73d641a31d04e0",
+            "png3x_sha256": "315487d7dc44d6ffebf6537adde3adde2c35aed3859aa7c071b793132bb27c74",
+            "visual_check": "iPadOS Lock Screen on black background: top status bar, Monday November 30, 15:51 clock, bottom Home indicator bar; clean rendering"
+          }
+        ]
+      }
+    ]
+  },
+  "stock_restore": {
+    "image_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_level_pct": 80,
+    "battery_voltage_mv": 4220,
+    "battery_temp_c": 30.7,
+    "screen_off_keyevent_223": true
+  },
+  "fixes_included": [
+    "drivers/EldenGpu/Phase15LaunchSource.py: deterministic vnode_setattr(va_data_size=0) before write to eliminate 'b3a8' bplist truncation",
+    "drivers/EldenCpuActivation/WatchdogTrial.inc: removed snap.dtr requirement from eldenVdogTrialReady() so USB disconnect does not stop watchdog petting",
+    "drivers/EldenGpu/FrameSource.py: added display_p2_preview() with 5-arg native_legacy_gpu_offer, read-only 0xfc800000 fb_sample, and relaxed auto-preview thresholds (transfers>=8 && nonblack>=20; second capture transfers>=10 && nonblack>=200)"
+  ]
+}

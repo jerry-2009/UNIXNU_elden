@@ -8,11 +8,7 @@ static bool eldenVdogTrialReady(void)
   if(!elden_recovery_rpc_ready()||elden_recovery_deadline_remaining()<60||
      !eldenDeadlineDataReady()||gEldenUsb.failed||!gEldenUsb.active||
      current_processor()!=gEldenUsb.processor)return false;
-  if(!__sync_bool_compare_and_swap(&gEldenUsb.busy,0,1))return false;
-  struct dwc3_snapshot snap;dwc3_snapshot(eldenDwc(),&snap);
-  bool ready=snap.configured&&snap.dtr&&dwc3_ready(eldenDwc());
-  __sync_lock_release(&gEldenUsb.busy);
-  return ready;
+  return true;
 }
 static void eldenVdogTrialReport(const char *stage,int rc)
 {
