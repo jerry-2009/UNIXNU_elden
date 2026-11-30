@@ -1,6 +1,6 @@
-# Elden 当前状态 · 2026-11-29
+# Elden 当前状态 · 2026-11-30
 
-> **构建环境提示**：`CiscoMac` 当前离线，全部内核/驱动构建均在本机 WSL `Ubuntu-22.04` 中执行，命令模板、基线与避坑要点见 [WSL 编译现状与手册](WSL-BUILD-STATUS.md)（GPU 分支仍须等 Stage 6 全部通过后再按 [GPU-MERGE.md](GPU-MERGE.md) 合入）。
+> **构建环境与路线入口**：`CiscoMac` 已恢复在线（单任务显式 `--jobs 1`），本机 WSL `Ubuntu-22.04` 继续作为 2 分钟增量重建与离线回退通道（见 [WSL 编译现状与手册](WSL-BUILD-STATUS.md)）。全项目唯一权威路线图见 [PLAN.md](PLAN.md)。
 
 ## 已固化基线：Wi-Fi r98（Stage 1 完成）
 
@@ -28,15 +28,15 @@ Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、
 
 ## 当前主线阶段顺序
 
-1. **Stage 1（已完成）**：固化 Wi-Fi `r98`（`d6f8bda`）基线到主线文档与 `docs/evidence/`。
-2. **Stage 2（当前重点）**：在 `r98` 基线上收尾充电与电源（双口仲裁与 9V 净充电、旁路、80%/40–60% 保护、拔插/断链恢复），并验证与 Wi-Fi 共存。
-3. **Stage 3（持久 Data 收口已完成）**：2GiB 持久可写 APFS Data 跨冷重启续写与零 panic `ELDEN_DATA REBOOT_FENCE durable=1 closed=1` 已真机连续 2 次冷重启通过（[实录](evidence/stage3-persistent-data-hardware-20261129.json)）；`UmacRegisterAccess.inc` 仅验证 `startup-hold=1` 生命周期，Wi-Fi L3 共存留待 Stage 4 继续攻关。
-4. **Stage 4**：基于 Wi-Fi 基线的日常蓝牙（发现、配对、双向数据、重连、睡眠恢复、共存）。
-5. **Stage 5**：逐项实机验证并合入 `offline-peripheral-fixes`（RTC/唤醒/双击、AP501U 笔、加速度计/陀螺仪、前后摄、双马达；音频调试前先讨论衰减保护）。
-6. **Stage 6（严格 2/2 连续冷重启验收通过）**：统一主线镜像 `boot-signed-stage6-r2.img`（`38328703...`，`1738713600/0/3`，`boot-args=1020 B`）完成 2/2 连续冷重启严格验收（0 panic + `ELDEN_DATA REBOOT_FENCE durable=1 closed=1` + `ELDEN_UFS_IDLE stop=0` + W1–W4 Phase 0 全通，[终验实录](evidence/stage6-basic-integration-pass-20261130.json)）。
-7. **Stage 7**：独立衔接 GPU（`codex/elden-gpu-offline` `GPU-MERGE.md`）。
+1. **Stage 1（已收口）**：固化 Wi-Fi `r98`（`d6f8bda` / `71459fd`）联网基线。
+2. **Stage 2（基线收口，短边 PD `pd-r5` 待拍板）**：完成 `pd-r3`/`pd-r4` 链路收口与 `pd-r5` FCC 覆写准备。
+3. **Stage 3（已收口）**：2GiB 持久可写 APFS Data（`6ef839d`）连续 2 次冷重启零 panic、`REBOOT_FENCE durable=1 closed=1` 与 `ELDEN_UFS_IDLE stop=0` 通过。
+4. **Stage 4（基线收口，Wi-Fi 信道复测待拍板）**：PCIe RC ASPM L0s/L1 清除与 BLE 扩展扫描共存（`ff8d435`）。
+5. **Stage 5（W1–W4 Phase 0 全部收口）**：W1 RTC+Pen（`b9ddfdc`）、W2 SMMU+Motion（`dd3c2bd`）、W3 Camera+Wake+Backlight（`e8809b3`）、W4 Phase 0 双 AW86937 零振动探针（`b76e9f7`）全部真机验收通过。
+6. **Stage 6（严格 2/2 连续冷重启终验通过）**：`8108703` 统一主线镜像 `boot-signed-stage6-r2.img`（`38328703...`，`1738713600/0/3`，`boot-args=1020 B`）完成 2/2 连续冷重启严格验收（0 panic + `ELDEN_DATA REBOOT_FENCE durable=1 closed=1` + `ELDEN_UFS_IDLE stop=0` + W1–W4 Phase 0 全通，[终验实录](evidence/stage6-basic-integration-pass-20261130.json)）。
+7. **Stage 7（当前活跃推进中）**：GPU Phase 1 在独立集成分支 `codex/elden-gpu-mainline-integration` 推进；`p1-r1..p1-r4` 已打通 `prepare_inputs`（`832000000` Hz）/ `GPU power` / `Secure CX` / `bus votes` / `GMU SMMU`，当前定位 `NativeAdrenoGpuContext::bringUp()` `Step::Allocate`（`gpu_step=1`）`0xe00002d5`（0 panic、主线零回归，Stock 绿锁已恢复）。
 
-源码唯一入口是本仓 `main`。详见[主线计划](PLAN.md)、[Wi-Fi 状态](WIFI-STATUS.md)、[充电状态](CHARGING-STATUS.md)与[维护记录](MAINTENANCE.md)。
+源码唯一入口是本仓 `main`。详见唯一权威计划 [PLAN.md](PLAN.md)、[Wi-Fi 状态](WIFI-STATUS.md)、[充电状态](CHARGING-STATUS.md) 与 [维护记录](MAINTENANCE.md)。
 
 ## Stage 5 Window 1（`EldenRtc` + `EldenPen`）真机验收完成（2026-11-30）
 - **镜像与审计**：`boot-signed-stage5-w1-r7.img`（SHA256 `3e1c10a62ccce257ad251e4750c30d7c5193810b5c3042deac8df44eadee66a9`，session `4b80de37c3f607a2`，`accepted_static=true`，`1738713600/0/3`，`boot-args=1014 B <= 1023 B`，30 个 Apple 区域完好，`full_asset_source_closure=false`）。
@@ -98,3 +98,21 @@ Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、
   - **Boot #1**：`20261130-015421.bin`（205,124 B，SHA256 `2fd443d4bd3214e83db218618b8d7dd25a3320f88972b287322e56b1c194698b`；JSON SHA256 `febadf50aae12f86e7671dbe82458c3b4b0ca32ff216143938435cf9dff3e74c`）：**0 panic**，5/5 `ELDEN_DATA UNMOUNT err=0`，`ELDEN_DATA REBOOT_FENCE durable=1 closed=1`，`ELDEN_UFS_IDLE stop=0`，`ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7`；持久 Data `present=245132 -> 247032 (+1900) errors=0`，AppleKeyStore `selector=11` `29/29`，BLE `ext=88 incomplete=0 malformed=0`，W1 RTC `+121s`/Pen 109B、W2 SMMU 6-route `fault=0/0`/Motion `ssc_up=1`、W3 Camera/Wake/Backlight `mode=6`、W4 Phase 0 双 AW86937 `0x9370/0x9370 max_gain=0/0 starts=0/0` 全通干净停机。
   - **Boot #2（`fastboot -s HA2A1PT2 reboot` 无重刷冷启）**：`20261130-015743.bin`（201,145 B，SHA256 `947387188e9ca537d37401790d3783d017580577229f60f52541dfa68cff7ba7`；JSON SHA256 `76bd7a88f392c6a10b55df579a02f5340ea7db230d9697b7e65c8ce58b118c40`）：**0 panic**，5/5 `ELDEN_DATA UNMOUNT err=0`，`ELDEN_DATA REBOOT_FENCE durable=1 closed=1`，`ELDEN_UFS_IDLE stop=0`，`ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7`；持久 Data `present=247032 -> 253500 (+6468) errors=0`，AppleKeyStore `selector=11` `31/31`，BLE `ext=67 incomplete=0 malformed=0`，W1 RTC `+105s`/Pen 109B、W2–W4 Phase 0 全通干净停机。
 - **Stock 绿锁恢复**：已立即通过 `flash_verified_boot.py --write` 刷回 Stock `boot_signed.img`（`8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890`，全量回读匹配），`adb -s HA2A1PT2` 实测确认 `sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`、电量 `99%` / `4412 mV` / 温度 `29.1°C`（USB 供电）。
+
+## Stage 7 GPU Phase 1 实时推进状态（`codex/elden-gpu-mainline-integration`，2026-11-30）
+- **独立工作树**：`C:\Users\Cisco He\.codex\worktrees\elden-gpu-mainline-integration\UniXNU_elden`（主线 `main@8108703` 内核源码零改动）。
+- **实机进度（`p1-r1..p1-r4`）**：已打通 `prepare_inputs`（`soc_id=0x27f`、`speed_bin=0xe8`、`832000000` Hz）、`GPU power`、`CM3 SYSRESET`、`GPU secure CX`、`bus votes` 与 `GMU SMMU`（`gmu_step=7`）；`p1-r4`（`46ffe584...`，0 panic、全主线零回归）验证 `smmu_plan banks=0/2 slots=0/1/2`，将 `GPU SMMU GPU` `0xe00002d5`（`kIOReturnBusy`）精确定位至 `NativeAdrenoGpuContext::bringUp()` `Step::Allocate`（`gpu_step=1`），Stock Android 绿锁已恢复（`98%` / `4449 mV` / `31.5°C`）。
+
+## 文档索引（活跃文档 vs `archive/`）
+
+### 活跃主线文档（`UniXNU_elden/docs/`）
+- **核心路线与状态**：[PLAN.md](PLAN.md)（全项目唯一权威计划）、[CURRENT-STATUS.md](CURRENT-STATUS.md)、[INDEX.md](INDEX.md)
+- **构建与协作维护**：[WSL-BUILD-STATUS.md](WSL-BUILD-STATUS.md)、[CLEAN-BUILD.md](CLEAN-BUILD.md)、[CLEAN-INPUTS.md](CLEAN-INPUTS.md)、[REPRODUCIBILITY.md](REPRODUCIBILITY.md)、[MAINTENANCE.md](MAINTENANCE.md)、[DEVIN-WORKER-WORKFLOW.md](DEVIN-WORKER-WORKFLOW.md)
+- **活跃子系统状态与契约**：[WIFI-STATUS.md](WIFI-STATUS.md)、[CHARGING-STATUS.md](CHARGING-STATUS.md)、[INPUT-STATUS.md](INPUT-STATUS.md)、[DUAL-INPUT-CONTRACT.md](DUAL-INPUT-CONTRACT.md)、[DATA-SEED-OWNERSHIP.md](DATA-SEED-OWNERSHIP.md)、[USER-GUI-STORAGE.md](USER-GUI-STORAGE.md)、[FRAMEBUFFER-WC.md](FRAMEBUFFER-WC.md)、[MEMORY-EXPANSION.md](MEMORY-EXPANSION.md)、[TOUCH-REFERENCE-CHECK.md](TOUCH-REFERENCE-CHECK.md)、[NETWORK-INITIALIZATION.md](NETWORK-INITIALIZATION.md)、[BLUETOOL-LIFECYCLE.md](BLUETOOL-LIFECYCLE.md)、[WCN-PARENT-CLOCK.md](WCN-PARENT-CLOCK.md)、[WCN-SHARED-POWER.md](WCN-SHARED-POWER.md)、[WCN-SHUTDOWN.md](WCN-SHUTDOWN.md)、[WIFI-PLATFORM-SHUTDOWN.md](WIFI-PLATFORM-SHUTDOWN.md)、[WLAN-POWER-NATIVE.md](WLAN-POWER-NATIVE.md)
+- **实证记录**：`docs/evidence/*.json`（原始只读证据，保留原路径与 SHA）
+- **工作台硬件/刷机手册（跨仓）**：`D:\Desktop\Git\Patch\Y700-Elden\docs\INDEX.md`（含 `FLASHING-RECOVERY-GUIDE.md` 及 Devin/多子代理操作指南）
+
+### 历史归档（`UniXNU_elden/docs/archive/`）
+- `archive/20261130/`：已完成阶段的历史可行性/复用审计/评审报告（`AP501U-PENCIL-FEASIBILITY-20261114.md`、`HAPTICS-IPADOS-FEASIBILITY-20261114.md`、`UNIXNU-ORG-REUSE-AUDIT-20261115.md`、`CHARGING-ACCEPTANCE-REVIEW-20261119.md`、`PERIPHERAL-DELIVERY-REVIEW-20261119.md`、`SM8750-WIFI-REUSE-AUDIT-20261120.md`）
+- `archive/20261121/`：2026-11-21 文档整合前原样快照（`PLAN.md`、`CURRENT-STATUS.md`、`WIFI-STATUS.md`、`HANDOVER-20261118.md`、`AGENTS-source-20261121.md`）
+- `archive/pre-cleanup-20261111/`：早期 bringup 逐轮阶段报告与排查笔记
