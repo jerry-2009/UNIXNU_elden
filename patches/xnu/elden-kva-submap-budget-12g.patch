@@ -1,0 +1,81 @@
+From: Elden Memory Expansion Research <codex/mem12g-kva-research>
+Subject: [PATCH] arm64/vm: Route B KVA submap budget tuning for 12/16 GiB RAM on BCM2837
+
+On DEVELOPMENT_ARM64_BCM2837 (!ARM_LARGE_MEMORY, 4 KiB 3-level T1SZ_BOOT=25),
+pmap_virtual_region() reserves [VM_MIN_KERNEL_ADDRESS, LOW_GLOBAL_BASE_ADDRESS)
+(64 GiB), leaving 47.998 GiB [0xfffffff000000000 .. 0xfffffffbffdfc000) for
+physmap + kernel + all kernel_map submaps.
+
+At 8.000 GiB, kmem_init_submaps() has 5.622 GiB remaining for kmem_data/ptr/sprayqtn.
+At 12.000 GiB, physmap (+4 GiB) and compressor (+4 GiB) push total claims to
+37.33 GiB vs 34.94 GiB available (-2.39 GiB deficit -> unsigned underflow in
+vm_kern.c:3545 largest_free_size -= total_claims).
+
+Route B keeps T1SZ_BOOT=25, gVirtBase, DarwinBoot loader contract, and 30/30
+Apple prelinked regions 100% unchanged while freeing 14 GiB of KVA at 12 GiB:
+  - ZONE_MAP_VA_SIZE: 24 GiB -> 16 GiB (still 2.0x ZONE_MAP_MAX=8 GiB)
+  - vm_compressor.c: cap non-macOS compressor_pool_max_size at 6 GiB
+  - BOOTSTRAP_TABLE_SIZE: 16 -> 36 pages (147,456 B) for 12 GiB linear/id maps
+
+Resulting kmem_*_range KVA headroom:
+  -  8.000 GiB: 15.65 GiB (was 5.62 GiB)
+  - 12.000 GiB: 11.65 GiB (was -2.39 GiB deficit)
+  - 16.000 GiB:  7.65 GiB (was -10.39 GiB deficit)
+---
+ osfmk/arm/pmap/pmap.h     | 6 +++---
+ osfmk/arm64/arm_vm_init.c | 6 ++++++
+ osfmk/kern/zalloc.c       | 2 +-
+ osfmk/vm/vm_compressor.c  | 3 +++
+ 4 files changed, 13 insertions(+), 4 deletions(-)
+
+diff --git a/osfmk/arm/pmap/pmap.h b/osfmk/arm/pmap/pmap.h
+index 0e08e56..12g36p0 100644
+--- a/osfmk/arm/pmap/pmap.h
++++ b/osfmk/arm/pmap/pmap.h
+@@ -110,9 +110,9 @@
+-/* Native 4 KiB: two roots plus up to seven L2 pages per 6 GiB mapping.
+- * The physical and virtual bases may each straddle an extra 1 GiB region.
+- */
+-#define BOOTSTRAP_TABLE_SIZE (ARM_PGBYTES * 16)
++/* Native 4 KiB: 12 GiB identity/linear maps + 1 GiB slide need at most 32 pages.
++ * Reserve 36 pages for conservative aperture/slide margin.
++ */
++#define BOOTSTRAP_TABLE_SIZE (ARM_PGBYTES * 36)
+diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
+index 372d044..12g36p0 100644
+--- a/osfmk/arm64/arm_vm_init.c
++++ b/osfmk/arm64/arm_vm_init.c
+@@ -1960,7 +1960,13 @@
+ 	size_t pages_used = 2 * (l1_entries + 1);
++#if !defined(APPLE_ARM64_ARCH_FAMILY) && !__ARM_16K_PG__
++	/* Compare pages with pages; the pool macro is measured in bytes. */
++	if (pages_used > (BOOTSTRAP_TABLE_SIZE / ARM_PGBYTES)) {
++#else
+ 	if (pages_used > BOOTSTRAP_TABLE_SIZE) {
++#endif
+ 		panic("BOOTSTRAP_TABLE_SIZE too small for memory config");
+ 	}
+diff --git a/osfmk/kern/zalloc.c b/osfmk/kern/zalloc.c
+index 608651d..12g16gv 100644
+--- a/osfmk/kern/zalloc.c
++++ b/osfmk/kern/zalloc.c
+@@ -170,7 +170,7 @@
+ #else /* XNU_PLATFORM_MacOSX */
+ #define ZONE_MAP_MAX            (8ULL << 30)
+-#define ZONE_MAP_VA_SIZE        (24ULL << 30)
++#define ZONE_MAP_VA_SIZE        (16ULL << 30)
+ #endif /* !XNU_PLATFORM_MacOSX */
+diff --git a/osfmk/vm/vm_compressor.c b/osfmk/vm/vm_compressor.c
+index 4a4ec03..12g6gcp 100644
+--- a/osfmk/vm/vm_compressor.c
++++ b/osfmk/vm/vm_compressor.c
+@@ -846,6 +846,9 @@
+ 	if (compressor_pool_max_size > max_mem) {
+ 		compressor_pool_max_size = max_mem;
+ 	}
++	if (compressor_pool_max_size > (6ULL << 30)) {
++		compressor_pool_max_size = (6ULL << 30);
++	}
+ 
+ 	if (vm_compression_limit == 0) {
+ 		compressor_pool_size = max_mem;
