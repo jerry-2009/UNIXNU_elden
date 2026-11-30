@@ -4,7 +4,7 @@ import tomllib
 from battery_boot import arguments
 
 
-def with_bluetooth(template, qualification, *, pd_charge=False, persist_mode='none', w1_rtc_pen=False, w2_motion=False, w3_camera_wake=False):
+def with_bluetooth(template, qualification, *, pd_charge=False, persist_mode='none', w1_rtc_pen=False, w2_motion=False, w3_camera_wake=False, w4_haptics=False):
     if not qualification or not all(qualification.get(key) is True for key in (
         'station_trial', 'wifi_battery_runtime_trial', 'sideband_pins_trial',
     )):
@@ -54,9 +54,12 @@ def with_bluetooth(template, qualification, *, pd_charge=False, persist_mode='no
     if w3_camera_wake:
         extra_tokens += ['eca=1', 'etw=1']
         expected.update({'eca': '1', 'etw': '1'})
+    if w4_haptics:
+        extra_tokens += ['eha=1']
+        expected.update({'eha': '1'})
     new_args = ' '.join([*tokens, *extra_tokens])
-    if w3_camera_wake and len(new_args.replace('@SESSION@', '0' * 16).encode()) > 1023:
-        # Per Stage 5 W3 blueprint: drop non-essential telemetry elden-power-votes (saves 18 B)
+    if w4_haptics or (w3_camera_wake and len(new_args.replace('@SESSION@', '0' * 16).encode()) > 1023):
+        # Per Stage 5 W3/W4 blueprint: drop non-essential telemetry elden-power-votes (saves 18 B, keeps boot-args well under 1023 B)
         tokens = [t for t in tokens if t.partition('=')[0] != 'elden-power-votes']
         expected.pop('elden-power-votes', None)
         new_args = ' '.join([*tokens, *extra_tokens])
@@ -65,7 +68,11 @@ def with_bluetooth(template, qualification, *, pd_charge=False, persist_mode='no
     if len(new_args.replace('@SESSION@', '0' * 16).encode()) > 1023:
         raise ValueError('Coexistence entry exceeds the XNU boot argument buffer')
 
-    if w3_camera_wake and persist_mode != 'none':
+    if w4_haptics and persist_mode != 'none':
+        title = f'Wi-Fi+BT+PersistData({persist_mode})+W4HapticsP0 - TEST'
+    elif w4_haptics:
+        title = 'Wi-Fi+BT+W4HapticsP0 - TEST'
+    elif w3_camera_wake and persist_mode != 'none':
         title = f'Wi-Fi+BT+PersistData({persist_mode})+W3CamWake - TEST'
     elif w3_camera_wake:
         title = 'Wi-Fi+BT+W3CamWake - TEST'

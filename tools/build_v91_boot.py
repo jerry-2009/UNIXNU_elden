@@ -49,6 +49,7 @@ def main():
     p.add_argument('--w1-rtc-pen',action='store_true',help='Enable Stage 5 W1 opt-in RTC and AP501U Pen (ert=1 epn=1)')
     p.add_argument('--w2-motion',action='store_true',help='Enable Stage 5 W2 opt-in Shared SMMU + Accel/Gyro CoreMotion (emo=1)')
     p.add_argument('--w3-camera-wake',action='store_true',help='Enable Stage 5 W3 opt-in Camera + Wake/Sleep (eca=1 etw=1)')
+    p.add_argument('--w4-haptics',action='store_true',help='Enable Stage 5 W4 Phase 0 opt-in AW86937 Haptics zero-output probe (eha=1)')
     p.add_argument('--pd-gui',action='store_true',help='Use the existing GUI brightness branch of a qualified PD integration kernel')
     p.add_argument('--early-stall',action='store_true',help='Controlled pre-UFS interrupt-masked watchdog qualification')
     p.add_argument('--bootshim',type=Path,help='Reuse the exact source-pinned 128-byte BootShim binary')
@@ -120,7 +121,7 @@ def main():
     if bt:template=bt_runtime_boot.menu(bt)
     if a.wifi_bluetooth:
         from wifi_station_menu import with_bluetooth
-        template=with_bluetooth(template,bt,pd_charge=a.pd_charge,persist_mode=a.persist_mode,w1_rtc_pen=a.w1_rtc_pen,w2_motion=a.w2_motion,w3_camera_wake=a.w3_camera_wake)
+        template=with_bluetooth(template,bt,pd_charge=a.pd_charge,persist_mode=a.persist_mode,w1_rtc_pen=a.w1_rtc_pen,w2_motion=a.w2_motion,w3_camera_wake=a.w3_camera_wake,w4_haptics=a.w4_haptics)
     wait_sample=None
     if a.wait_sample:
         if not hid or hid['profile']!='v106-rt-memory':raise ValueError('Wait capture requires v106')
