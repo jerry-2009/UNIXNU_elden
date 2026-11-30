@@ -34,7 +34,7 @@ Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、
 4. **Stage 4（基线收口，Wi-Fi 信道复测待拍板）**：PCIe RC ASPM L0s/L1 清除与 BLE 扩展扫描共存（`ff8d435`）。
 5. **Stage 5（W1–W4 Phase 0 全部收口）**：W1 RTC+Pen（`b9ddfdc`）、W2 SMMU+Motion（`dd3c2bd`）、W3 Camera+Wake+Backlight（`e8809b3`）、W4 Phase 0 双 AW86937 零振动探针（`b76e9f7`）全部真机验收通过。
 6. **Stage 6（严格 2/2 连续冷重启终验通过）**：`8108703` 统一主线镜像 `boot-signed-stage6-r2.img`（`38328703...`，`1738713600/0/3`，`boot-args=1020 B`）完成 2/2 连续冷重启严格验收（0 panic + `ELDEN_DATA REBOOT_FENCE durable=1 closed=1` + `ELDEN_UFS_IDLE stop=0` + W1–W4 Phase 0 全通，[终验实录](evidence/stage6-basic-integration-pass-20261130.json)）。
-7. **Stage 7（当前活跃推进中）**：GPU Phase 1 在独立集成分支 `codex/elden-gpu-mainline-integration` 推进；`p1-r1..p1-r4` 已打通 `prepare_inputs`（`832000000` Hz）/ `GPU power` / `Secure CX` / `bus votes` / `GMU SMMU`，当前定位 `NativeAdrenoGpuContext::bringUp()` `Step::Allocate`（`gpu_step=1`）`0xe00002d5`（0 panic、主线零回归，Stock 绿锁已恢复）。
+7. **Stage 7（当前活跃推进中）**：GPU Phase 1（`p1-r6`，`791e1678...`）在独立集成分支 `codex/elden-gpu-mainline-integration` 已实现单次实机 100% 全链通过（`ZAP auth=1` / `BO fence scratch=0x8750830` / `startup rc=0` / `quiesce=0`）并归档推送（零二进制固件）；连续 2 次冷重启稳定性验收实测 2/2 零 panic 与全主线零回归，但暴露 QCOM SCM `tr=2` 并发忙冲突（Boot #1 `zap tr=2`、Boot #2 `secure_cx tr=2`，Stock 绿锁已恢复），待 `p1-r7` 修复 SCM 重试后复测，合入 `main` 待用户拍板。
 
 源码唯一入口是本仓 `main`。详见唯一权威计划 [PLAN.md](PLAN.md)、[Wi-Fi 状态](WIFI-STATUS.md)、[充电状态](CHARGING-STATUS.md) 与 [维护记录](MAINTENANCE.md)。
 
@@ -100,8 +100,11 @@ Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、
 - **Stock 绿锁恢复**：已立即通过 `flash_verified_boot.py --write` 刷回 Stock `boot_signed.img`（`8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890`，全量回读匹配），`adb -s HA2A1PT2` 实测确认 `sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`、电量 `99%` / `4412 mV` / 温度 `29.1°C`（USB 供电）。
 
 ## Stage 7 GPU Phase 1 实时推进状态（`codex/elden-gpu-mainline-integration`，2026-11-30）
-- **独立工作树**：`C:\Users\Cisco He\.codex\worktrees\elden-gpu-mainline-integration\UniXNU_elden`（主线 `main@8108703` 内核源码零改动）。
-- **实机进度（`p1-r1..p1-r4`）**：已打通 `prepare_inputs`（`soc_id=0x27f`、`speed_bin=0xe8`、`832000000` Hz）、`GPU power`、`CM3 SYSRESET`、`GPU secure CX`、`bus votes` 与 `GMU SMMU`（`gmu_step=7`）；`p1-r4`（`46ffe584...`，0 panic、全主线零回归）验证 `smmu_plan banks=0/2 slots=0/1/2`，将 `GPU SMMU GPU` `0xe00002d5`（`kIOReturnBusy`）精确定位至 `NativeAdrenoGpuContext::bringUp()` `Step::Allocate`（`gpu_step=1`），Stock Android 绿锁已恢复（`98%` / `4449 mV` / `31.5°C`）。
+- **独立工作树与分支**：`C:\Users\Cisco He\.codex\worktrees\elden-gpu-mainline-integration\UniXNU_elden`（分支 `codex/elden-gpu-mainline-integration`，主线 `main` 内核源码零改动，合入 `main` 待用户拍板）。
+- **单次全链通过与归档（`p1-r6`）**：镜像 `boot-signed-stage7-gpu-p1-r6.img`（SHA256 `791e1678da5d72f1ab1d5603bb2768591285d6bdc7c2f55aadea34dc96aecc63`，`1738713600/0/3`，`boot-args=998 B`，零音频/马达 `max_gain=0/0`/无 `NativeAdrenoMetal.publish`）单次实测（`20261130-061129.bin`，`9f45d989...`）100% 通过 `ZAP rc=0 phase=6 auth=1`、`fence sub=0 wait=0 obs=3 scratch=0x8750830 health=0`、`startup rc=0 requested=832000000`、`display integration rc=0` 与 `ELDEN_GPU RPC quiesce=0`（严格先于 `ELDEN_UFS_IDLE stop=0`）。4 处真机修复（`RuntimeSource.py`、`prepare_gpu_firmware.py`）与证据 JSON 已推送至 `origin/codex/elden-gpu-mainline-integration`（不含任何二进制固件）。
+- **连续 2 次冷重启稳定性验收（未过 GPU 门禁，暴露 SCM `tr=2` 竞争）**：复用已审计 `p1-r6` 镜像刷入 `boot_a` 并无重刷连续冷启 2 次（Boot #1 `20261130-062618.bin` `aa9e23ae...`，Boot #2 `20261130-062947.bin` `3e40c3a7...`）：两次均 **0 panic**，Stage 3（`present 276355→279373→287703 errors=0`、`REBOOT_FENCE durable=1 closed=1`、`ELDEN_UFS_IDLE stop=0`）、W1–W4（马达 `starts=0/0`）与 BLE（`ext=60`/`46`）零回归，且 `ELDEN_GPU RPC quiesce` 严格先于 `ELDEN_UFS_IDLE stop=0`；但 GPU 在 Boot #1 止步 `L544: Elden GPU zap rc=-536870198 phase=2 auth=0 tr=2 res=0x80000000`，Boot #2 止步 `L525: Elden GPU secure_cx rc=-5 tr=2 res=0x2 calls=1`，共同根因为 `Sm8750ScmInvoke` 未对 QCOM SCM `tr=2`（忙/并发竞争）做串行化与重试。
+- **Stock 绿锁恢复**：已立即刷回 Stock `boot_signed.img`（`8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890`，全量回读匹配），`adb -s HA2A1PT2` 实测 `sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`、电量 `98%` / `4387 mV` / 温度 `32.5°C`。
+- **下一步**：在 `codex/elden-gpu-mainline-integration` 制作 `p1-r7` 修复 SCM `tr=2` 串行化/重试并复测 2/2 连续冷启；Phase 1.5（`adrenoprobed`）需同步在 `eldenShutdownPersistentData()` 补充 `/System/Library/Extensions` 与 `/System/Library/LaunchDaemons` 两个 bindfs overlay 的关机前强制卸载。
 
 ## 文档索引（活跃文档 vs `archive/`）
 
