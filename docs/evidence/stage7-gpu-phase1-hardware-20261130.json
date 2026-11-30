@@ -1,15 +1,16 @@
 {
-  "stage": "Stage 7 GPU Phase 1 — Kernel Adreno 830 Bringup + ZAP Auth + BO Fence + Display Integration + Clean Quiesce (p1-r6)",
+  "stage": "Stage 7 GPU Phase 1 — Kernel Adreno 830 Bringup + ZAP Auth + BO Fence + Display Integration + Clean Quiesce (p1-r7 Strict 2/2 Pass)",
   "date": "2026-11-30",
   "device": "HA2A1PT2 (Lenovo Y700 TB322FC)",
   "branch": "codex/elden-gpu-mainline-integration",
-  "status": "single_boot_passed_2x_cold_reboot_exposed_scm_tr2",
-  "summary": "Adreno 830 GPU Phase 1 (p1-r6) passed 100% end-to-end on real TB322FC hardware: prepare_inputs (832000000 Hz) -> power rc=0 stage=7 -> Secure CX rc=0 -> SMMU GMU+GPU -> firmware memory -> GMU/HFI fw=0x100 hfi=0x1 -> OOB -> CP fence=1 obs=1 -> ZAP rc=0 phase=6 auth=1 -> BO fence sub=0 wait=0 obs=3 scratch=0x8750830 health=0 -> publish rc=0 -> metal rc=0 -> startup rc=0 requested=832000000 retained=1 -> display integration rc=0 -> ELDEN_GPU RPC quiesce=0 strictly before ELDEN_UFS_IDLE stop=0. Zero panics, full W1-W4 / Stage 3 / BLE zero-regression, zero audio, haptics max_gain=0/0 starts=0/0 zero vibration, and NativeAdrenoMetal.publish absent.",
+  "status": "strict_2x_cold_reboot_passed",
+  "summary": "Adreno 830 GPU Phase 1 (p1-r7) passed strict 2/2 consecutive cold-reboot hardware acceptance on Lenovo Y700 TB322FC (HA2A1PT2) with zero panics and zero regressions. Root cause of p1-r6 SCM tr=2 (QCOM_SCM_WAITQ_SLEEP) contention was concurrent TrustZone SMC overlap with ELDEN_ADSP PAS loading (stage 9 -> 10). Fixed in drivers/EldenGpu/RuntimeSource.py via wait_adsp_scm_idle() (serializing GPU SCM calls after native_adsp_stats[0] >= 10) plus bounded elden_scm_invoke tr=2 WAITQ_SLEEP/backoff handling (GET_WQ_CTX + WAITQ_RESUME + IODelay 2-5ms, preserving tr=1/tr=-12). Both consecutive cold boots (without reflashing) completed the entire GPU chain (ZAP rc=0 phase=6 auth=1, BO fence sub=0 wait=0 obs=3 scratch=0x8750830 health=0, startup rc=0 requested=832000000, display integration rc=0, ELDEN_GPU RPC quiesce=0 strictly before ELDEN_UFS_IDLE stop=0), ELDEN_ADSP stage=13 error=0, Stage 3 persistent Data (present 292458->295776->299747 errors=0, REBOOT_FENCE durable=1 closed=1), W1-W4 (haptics max_gain=0/0 starts=0/0), and BLE (ext=166/130) with zero panics, zero audio, and NativeAdrenoMetal.publish absent. Stock Android restored and verified green.",
   "hardware_fixes_p1_r1_to_p1_r6": [
     "TB322FC real Adreno 830 OPP frequency is 832000000 Hz (not 833000000 Hz).",
     "Fixed drivers/EldenGpu/RuntimeSource.py::vote() RPMh wait_mask to (1u << count) - 1u (previously hardcoded 7).",
     "Generated full prepare_gpu_runtime.py derived headers in WSL to resolve NativeAdrenoGmuContext ABI offset delta=0x7d0.",
-    "Extracted TB322FC OEM-signed /vendor/firmware/gen80000_zap.mbn (12,088 B, metadata=4044 B, payload=4096 B, sha256 prefix 1dc9a3f5...) from stock super.bin vendor_a, confirmed gpu_microcode_region@9b09a000 (0x2000), and added --zap-override to tools/prepare_gpu_firmware.py (no firmware binaries committed to git)."
+    "Extracted TB322FC OEM-signed /vendor/firmware/gen80000_zap.mbn (12,088 B, metadata=4044 B, payload=4096 B, sha256 prefix 1dc9a3f5...) from stock super.bin vendor_a, confirmed gpu_microcode_region@9b09a000 (0x2000), and added --zap-override to tools/prepare_gpu_firmware.py (no firmware binaries committed to git).",
+    "p1-r7: Added wait_adsp_scm_idle() (waiting for native_adsp_stats[0] >= 10 before GPU Secure CX and ZAP SCM calls) and elden_scm_invoke() bounded tr=2 (WAITQ_SLEEP GET_WQ_CTX/WAITQ_RESUME + IODelay 2-5ms) wrapper in drivers/EldenGpu/RuntimeSource.py, eliminating TrustZone SMC contention with ELDEN_ADSP."
   ],
   "image": {
     "path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p1-r6-20261130\\boot-signed-stage7-gpu-p1-r6.img",
@@ -150,6 +151,123 @@
       "battery_level_percent": 98,
       "battery_voltage_mv": 4387,
       "battery_temp_deci_c": 325
+    }
+  },
+  "p1_r7_strict_2x_cold_reboot": {
+    "status": "passed_2_of_2",
+    "image": {
+      "path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p1-r7-20261130\\boot-signed-stage7-gpu-p1-r7.img",
+      "size_bytes": 100663296,
+      "sha256": "da5b140b9cfe2a3398239936094f76b2e0370c1bf209a4d0eb1e6d7aaa56ef20",
+      "kernel_entry_sha256": "a96538afd88aad0ac462713a25aa5fe61117ce07e98179d066ef0f734617951f",
+      "kernel_prelinked_sha256": "544ba04bbaaab3a139d0e6f3d304fa68f19573fc3a1d7dba532b2281728ba125",
+      "native_macho_sha256": "68136d2c87c7af83ef8a7c342e1e839c2713f798c16bce60681eabbbeab7d8fe",
+      "lib_elden_gpu_sha256": "c10aabeaf6794eae896d61bf57d93e42454a6ae3bfba7d1a96599d53e2a902a0",
+      "runtime_obj_sha256": "4b600aad7d2752684f91a0b8c007172f3f1d184ee8a00a8618c489ccf7b8018e",
+      "trustcache_sha256": "b2f739c6358867172a4ffb444007caac230714e4e0320c9702bd7baab7f8adbe",
+      "audit_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p1-r7-20261130\\audit-stage7-gpu-p1-r7.json",
+      "audit_sha256": "64ec03912fa9247d7ef0d68c4e33ed8ff1ec039c1251ffe895bee73c47469b3f",
+      "session": "190b6514eba072a9",
+      "accepted_static": true,
+      "boot_args_bytes": 998,
+      "rollback_index": 1738713600,
+      "footer_location": 0,
+      "parent_boot_chain_location": 3,
+      "native_adreno_metal_publish_absent": true,
+      "elden_haptics_has_limits": 0,
+      "max_gain": [
+        0,
+        0
+      ],
+      "zero_audio": true,
+      "full_asset_source_closure": false
+    },
+    "pre_flash_adb": {
+      "battery_level_percent": 100,
+      "battery_voltage_mv": 4470,
+      "battery_temp_deci_c": 303,
+      "fastboot_battery_voltage_mv": 4403,
+      "fastboot_battery_soc_ok": "yes",
+      "flash_output_dir": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p1-r7-20261130\\flash-r7b",
+      "flash_readback_verified": true
+    },
+    "boot1": {
+      "console_log_bin_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p1-r7-20261130\\boot1-console\\20261130-065926.bin",
+      "console_log_bin_sha256": "5eaf77eeee9b6c7cd2ba9a0b36289d0bdd1a724cc89a5f67f20b6f8596e9fe04",
+      "console_log_bytes": 195918,
+      "console_log_json_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p1-r7-20261130\\boot1-console\\20261130-065926.json",
+      "console_log_json_sha256": "3f6b97052c4f2609bb872fc5f9fc14d721c8c831a5e260a3fd5a2a5dfceffe74",
+      "panic_count": 0,
+      "gpu_phase1": {
+        "prepare_inputs": "L520: Elden GPU prepare_inputs ok soc_id=0x27f soc_code=0x2 speed_bin=0xe8 target_hz=832000000 initial=10 bw=6 gpu_cnt=15 gmu_cnt=4",
+        "power": "L523: Elden GPU power rc=0 stage=7 win=0 off=0x71010 val=0x8000003",
+        "adsp_scm_wait": "L525: Elden GPU adsp_scm_wait st0=9 st1=10 waited_ms=130",
+        "secure_cx": "L526: Elden GPU secure_cx rc=0 tr=0 res=0x0 calls=1 smc=1 tr2=0 wq=0",
+        "smmu": "L535: Elden GPU smmu rc=0 phase=6 id1=0x40000015 off=0x22004 val=0x303 ctx=2 gmu_step=7 gpu_step=7",
+        "gmu_hfi": "L538: Elden GPU gmu cold=0 perf=0 load_p=7 fw=0x100 hfi=0x1 proto=0 ao=0x0 cm3=0x1",
+        "oob": "L539: Elden GPU oob=0 gx_rc=0 gx=0x0 cxm_rc=0 cxm=0x4",
+        "cp": "L541: Elden GPU cp run=0 wait=0 fence=1 obs=1",
+        "zap": "L544: Elden GPU zap rc=0 phase=6 auth=1 tr=0 res=0x0 calls=1 smc=4 tr2=0 wq=0",
+        "fence": "L546: Elden GPU fence sub=0 wait=0 obs=3 scratch=0x8750830 health=0",
+        "startup": "L550: Elden GPU startup rc=0 requested=832000000 retained=1",
+        "display_integration": "L551: Elden GPU display integration rc=0",
+        "rpc_quiesce": "L3460: ELDEN_GPU RPC quiesce=0; resources retained until reset",
+        "quiesce_before_ufs_idle": true
+      },
+      "zero_regression": {
+        "adsp_ready": "L712: ELDEN_ADSP stage=13 error=0 slave=6 items=30c QMP=1704 RSC=30800 SCM=0/0 irq=69",
+        "ufs_idle": "L3461: ELDEN_UFS_IDLE stop=0 phase=4 error=0 active=0",
+        "ram_persist_open": "L361: ELDEN_RAM_PERSIST state=2 header=0 gpt=0/0 first=218624000 pages=524288 present=292458 loaded=17 errors=0",
+        "persist_summary_close": "L3640: ELDEN_DATA_PERSIST_SUMMARY state=2 writes=37571 syncs=4546 present=295776 errors=0",
+        "reboot_fence": "L3642: ELDEN_DATA REBOOT_FENCE durable=1 closed=1",
+        "haptics_phase0": "L1135: ELDEN_HAPTICS phase0 rc=0 ready_mask=0x3 id=0x9370/0x9370 waves=5/5 limits=0 max_gain=0/0 starts=0/0 thermal_ready=0 batt=1 temp=3290 ep=1 cyc=5",
+        "bt_discovery": "L3464: ELDEN_BT_DISCOVERY tx=0/0/0/13/25 replies=0/0/0/13/25 status=ffffffff/ffffffff/ffffffff/0/0 inquiry-events=0 le=0 ext=166 incomplete=0 malformed=0"
+      },
+      "between_boots_fastboot_voltage_mv": 4387
+    },
+    "boot2": {
+      "reflashed": false,
+      "console_log_bin_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p1-r7-20261130\\boot2-console\\20261130-070221.bin",
+      "console_log_bin_sha256": "5c4949d93cd4df5b125bceb4d376b212e598705d5ee32c9d5f5544129e9db7a0",
+      "console_log_bytes": 191707,
+      "console_log_json_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p1-r7-20261130\\boot2-console\\20261130-070221.json",
+      "console_log_json_sha256": "63212762bb768395353d23823af9b706138a4e84e5c07a269a874a0f3104a151",
+      "panic_count": 0,
+      "gpu_phase1": {
+        "prepare_inputs": "L523: Elden GPU prepare_inputs ok soc_id=0x27f soc_code=0x2 speed_bin=0xe8 target_hz=832000000 initial=10 bw=6 gpu_cnt=15 gmu_cnt=4",
+        "power": "L525: Elden GPU power rc=0 stage=7 win=0 off=0x71010 val=0x8000003",
+        "adsp_scm_wait": "L527: Elden GPU adsp_scm_wait st0=9 st1=10 waited_ms=70",
+        "secure_cx": "L528: Elden GPU secure_cx rc=0 tr=0 res=0x0 calls=1 smc=1 tr2=0 wq=0",
+        "smmu": "L537: Elden GPU smmu rc=0 phase=6 id1=0x40000015 off=0x22004 val=0x303 ctx=2 gmu_step=7 gpu_step=7",
+        "gmu_hfi": "L540: Elden GPU gmu cold=0 perf=0 load_p=7 fw=0x100 hfi=0x1 proto=0 ao=0x0 cm3=0x1",
+        "oob": "L541: Elden GPU oob=0 gx_rc=0 gx=0x0 cxm_rc=0 cxm=0x4",
+        "cp": "L543: Elden GPU cp run=0 wait=0 fence=1 obs=1",
+        "zap": "L545: Elden GPU zap rc=0 phase=6 auth=1 tr=0 res=0x0 calls=1 smc=5 tr2=0 wq=0",
+        "fence": "L547: Elden GPU fence sub=0 wait=0 obs=3 scratch=0x8750830 health=0",
+        "startup": "L551: Elden GPU startup rc=0 requested=832000000 retained=1",
+        "display_integration": "L552: Elden GPU display integration rc=0",
+        "rpc_quiesce": "L3476: ELDEN_GPU RPC quiesce=0; resources retained until reset",
+        "quiesce_before_ufs_idle": true
+      },
+      "zero_regression": {
+        "adsp_ready": "L716: ELDEN_ADSP stage=13 error=0 slave=6 items=30c QMP=1704 RSC=30800 SCM=0/0 irq=85",
+        "ufs_idle": "L3477: ELDEN_UFS_IDLE stop=0 phase=4 error=0 active=0",
+        "ram_persist_open": "L361: ELDEN_RAM_PERSIST state=2 header=0 gpt=0/0 first=218624000 pages=524288 present=295776 loaded=17 errors=0",
+        "persist_summary_close": "L3575: ELDEN_DATA_PERSIST_SUMMARY state=2 writes=36267 syncs=4483 present=299747 errors=0",
+        "reboot_fence": "L3577: ELDEN_DATA REBOOT_FENCE durable=1 closed=1",
+        "haptics_phase0": "L1229: ELDEN_HAPTICS phase0 rc=0 ready_mask=0x3 id=0x9370/0x9370 waves=5/5 limits=0 max_gain=0/0 starts=0/0 thermal_ready=0 batt=1 temp=3370 ep=1 cyc=5",
+        "bt_discovery": "L3480: ELDEN_BT_DISCOVERY tx=0/0/0/11/21 replies=0/0/0/11/21 status=ffffffff/ffffffff/ffffffff/0/0 inquiry-events=0 le=0 ext=130 incomplete=0 malformed=0"
+      },
+      "post_boot2_fastboot_voltage_mv": 4380
+    },
+    "stock_restore_verified": {
+      "flash_output_dir": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p1-r7-20261130\\restore-stock",
+      "readback_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+      "sys_boot_completed": "1",
+      "ro_boot_verifiedbootstate": "green",
+      "battery_level_percent": 96,
+      "battery_voltage_mv": 4343,
+      "battery_temp_deci_c": 345
     }
   }
 }
