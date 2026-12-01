@@ -1,4 +1,4 @@
-# Elden 当前状态 · 2026-11-30
+# Elden 当前状态 · 2026-12-01
 
 > **构建环境与路线入口**：`CiscoMac` 已恢复在线（单任务显式 `--jobs 1`），本机 WSL `Ubuntu-22.04` 继续作为 2 分钟增量重建与离线回退通道（见 [WSL 编译现状与手册](WSL-BUILD-STATUS.md)）。全项目唯一权威路线图见 [PLAN.md](PLAN.md)。
 > **全景进度条与缺口总账**：13 大子系统移植进度条、缺口总账、三台阶路线图与物理输出设备安全红线见 [PLAN.md § 1–3](PLAN.md#1-全景移植进度条与缺口总账13-大子系统)。
@@ -35,9 +35,24 @@ Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、
 4. **Stage 4（基线收口，Wi-Fi 信道复测待拍板）**：PCIe RC ASPM L0s/L1 清除与 BLE 扩展扫描共存（`ff8d435`）。
 5. **Stage 5（W1–W4 Phase 0 全部收口）**：W1 RTC+Pen（`b9ddfdc`）、W2 SMMU+Motion（`dd3c2bd`）、W3 Camera+Wake+Backlight（`e8809b3`）、W4 Phase 0 双 AW86937 零振动探针（`b76e9f7`）全部真机验收通过。
 6. **Stage 6（严格 2/2 连续冷重启终验通过）**：`8108703` 统一主线镜像 `boot-signed-stage6-r2.img`（`38328703...`，`1738713600/0/3`，`boot-args=1020 B`）完成 2/2 连续冷重启严格验收（0 panic + `ELDEN_DATA REBOOT_FENCE durable=1 closed=1` + `ELDEN_UFS_IDLE stop=0` + W1–W4 Phase 0 全通，[终验实录](evidence/stage6-basic-integration-pass-20261130.json)）。
-7. **Stage 7（Phase 1 严格 2/2 + Phase 1.5 `p15-r3` 验收通过，合入 `main` 与 Phase 2 待拍板）**：GPU Phase 1 `p1-r7`（`da5b140b...`）严格 2/2 连续冷重启全通；Phase 1.5 `p15-r3`（`75e87d77...`，独立分支 `codex/elden-gpu-mainline-integration`）通过 `/usr/libexec` `bindfs` 叠加层 + 563-job `launchd.plist`（`ProcessType=Background`）+ 4K detached 签名与 TrustCache 同步，首次在真实 Adreno 830 硬件上打通独立 `/usr/libexec/adrenoprobed`（`pid=57`，exact-CDHash AMFI 放行）与 `backboardd`/`SpringBoard`/`WidgetRenderer_Defa` 真实用户态 `AGXDeviceUserClient` + `NativeAdrenoMetal` + Turnip 提交（`8/8` 遥测提交 `rc=0x0`、`s34 e0 v4/4 a256/0`），关机 7/7 `bindfs` + `/private/var` APFS `err=0`、`ELDEN_GPU RPC quiesce=0` < `ELDEN_UFS_IDLE stop=0`、`REBOOT_FENCE durable=1 closed=1`、**0 panic**、全主线零回归，Stock 绿锁已恢复；合入 `main` 与 Phase 2（GPU 显示发布）待用户拍板。
+7. **Stage 7（W6 新版 `m2v` 8.000 GiB 全栈 2/2 通关；W7 12.000 GiB / 12.998 GiB + 新版 `m2v` 离线日用版就绪，合入 `main` 待用户拍板）**：在 Phase 1/1.5/2 与 W1–W5 满血全栈（GMEM 1050 MHz `bw=7` + 120 Hz + `ecp=4` 8 核 3.07 GHz + `EldenMotion` `emo=2` `r8`）基础上，W6 完成 CiscoMac 隔离编译新版 `m2v`（`7494126` + `0001`–`0014`）并在 8.000 GiB 全栈上 **2/2 连续冷启 + PNG 零花屏验收通过**；W7 已纯离线将新版 `m2v` 合入 12.000 GiB & 12.998 GiB 日用干净版（`flashed_to_device=false`），留待今晚下班一键选刷目视验机。
 
 源码唯一入口是本仓 `main`。详见唯一权威计划 [PLAN.md](PLAN.md)、[Wi-Fi 状态](WIFI-STATUS.md)、[充电状态](CHARGING-STATUS.md) 与 [维护记录](MAINTENANCE.md)。
+
+## Stage 7 W6（新版 `m2v` 8.000 GiB 全栈 2/2 通过）与 W7（12.000 GiB / 12.998 GiB 待测镜像清单，2026-12-01）
+- **W6 新版 `m2v` (`7494126`) + 8.000 GiB 全栈 2/2 验收通过（`origin/codex/fullstack-m2v-new-8g` @ `ca1aeb6e`）**：
+  - **CiscoMac 隔离产物**：`NativeAdrenoMetal`（11,904,688 B，SHA256 `ff73e867...`，CDHash `34ea3c61956cabbd13ed6a08a3de6186f024eb7e`）、`adrenoprobed`（129,664 B，SHA256 `78eda97d...`，CDHash `7ebe512623e9b8ba13eb5c53217c7afcc2ca925a`）、`libvulkan_freedreno.dylib`（17,362,048 B，SHA256 `a58533d6...`，CDHash `f6f5b1bf97f8c777df8481cc54efb5c70980c042`）；2 处极小编译修复已提交至 `research/AdrenoMetal-a830-opt2` 的 `a830-sm8750-m2v-new`（`102e7dcf`）。
+  - **视觉验收版**：`D:\Desktop\Git\Patch\Y700-Elden\edl_work\stage7-fullstack-m2v-new-8g-20261201\boot-signed-fullstack-m2v-new-8g.img`（SHA256 `1ecc92dbe9d65e7c7d81e7909d31c4e8803d5aa9924a7c650f9b8ada6cfe90a2`，session `3caf17554891af6c`，`boot_args_bytes=1005`，AVB `1738713600/0/3`）。
+  - **2/2 冷重启 + PNG 零花屏实测**：Boot #1（`43b28605...`，max `32.203°C`，CPU gov `723` transfers）与 Boot #2（`9d595362...`，max `33.548°C`，CPU gov `701` transfers）均 0 panic、0 GPU hang/fault/`b3a8`、0 m2v codesign 拒绝、`ELDEN_DATA REBOOT_FENCE durable=1 closed=1`、`sdam-v7` 优雅复位；两轮均捕获完全一致锁屏 PNG（CRC32 `4a9c153c`，SHA256 `daad013fdfe568afbe7c1a6041ae7a2514a133f276f907bcea39a43c59d79033`），目视锐利零花屏；Stock Android 绿锁已恢复（`8b8e72...65890`，97% / 4434 mV / 32.5°C 息屏充电）。
+  - **8.000 GiB 日用干净版（无 `elden-frame-preview`）**：`D:\Desktop\Git\Patch\Y700-Elden\edl_work\stage7-fullstack-m2v-new-8g-20261201\boot-signed-fullstack-m2v-new-8g-clean.img`（SHA256 `2d6a25d2a73cb7f4ffaafff98bb2e5e7ac7fa2dd982e675f3e920bf164145529`，session `69b8f2e076b1b993`，`boot_args_bytes=1010`，`accepted_static=true`）。
+- **W7 今晚下班目视验收待测镜像清单（12.000 GiB / 12.998 GiB + 新版 `m2v`，`origin/codex/fullstack-ram12g-16g-offline` @ `59dddbb5`，纯离线 `flashed_to_device=false`）**：
+  - 均含 **新版 `m2v` (`7494126`) + 1050 MHz `bw=7` 片上 GMEM + 120 Hz + `ecp=4` 8 核 3.07 GHz + `EldenMotion` `emo=2` `r8` + 路线 B KVA**，无 `elden-frame-preview`，严格通过全部静态审计（`accepted_static=true`、AVB `1738713600/0/3`、`boot_args_bytes=1010 <= 1023`、30/30 Apple regions、0 FP/SIMD、0 新增 `__DATA,__mod_init_func`、`_bootstrap_pagetables=36` 页、`tu_debug=""`、零音频、`ELDEN_HAPTICS_HAS_LIMITS=0`/`max_gain=[0,0]`）：
+
+| 推荐档位 | 窗口大小 / KVA 富余 | 镜像路径（一键选刷） | SHA256 | Session |
+| --- | --- | --- | --- | --- |
+| **12.000 GiB 日用干净版**（稳健首选） | `0x300000000`（12,288 MiB，KVA `+11.629 GiB`） | `D:\Desktop\Git\Patch\Y700-Elden\edl_work\stage7-fullstack-m2v-new-ram12g-16g-offline-20261201\boot-signed-fullstack-m2v-new-12g-clean.img` | `8e7c0614069109f69ee208fb6bab6aed461f1dd5d3e3057638db3c059c2f4323` | `2df7447284b90b39` |
+| **12.998 GiB 最大连续窗口日用干净版** | `0x33fe00000`（13,310 MiB，KVA `+10.625 GiB`） | `D:\Desktop\Git\Patch\Y700-Elden\edl_work\stage7-fullstack-m2v-new-ram12g-16g-offline-20261201\boot-signed-fullstack-m2v-new-maxram-clean.img` | `8f8b5f0f35176efb5b64882ced88301fe029037d701e8022da86171b3888b2ad` | `3ecfde58414a968a` |
+| **8.000 GiB 已验保底干净版**（W6 2/2 已过） | `0x200000000`（8,192 MiB） | `D:\Desktop\Git\Patch\Y700-Elden\edl_work\stage7-fullstack-m2v-new-8g-20261201\boot-signed-fullstack-m2v-new-8g-clean.img` | `2d6a25d2a73cb7f4ffaafff98bb2e5e7ac7fa2dd982e675f3e920bf164145529` | `69b8f2e076b1b993` |
 
 ## Stage 5 Window 1（`EldenRtc` + `EldenPen`）真机验收完成（2026-11-30）
 - **镜像与审计**：`boot-signed-stage5-w1-r7.img`（SHA256 `3e1c10a62ccce257ad251e4750c30d7c5193810b5c3042deac8df44eadee66a9`，session `4b80de37c3f607a2`，`accepted_static=true`，`1738713600/0/3`，`boot-args=1014 B <= 1023 B`，30 个 Apple 区域完好，`full_asset_source_closure=false`）。
