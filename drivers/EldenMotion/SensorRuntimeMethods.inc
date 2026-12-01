@@ -68,7 +68,7 @@ static void sensor_motion_observer(void *p,const EldenMotionNativeStatus *status
     auto *c=(SensorRuntimeContext *)p;
     if(!status||!sensor_same(c,status->owner,status->epoch))return;
     if(__atomic_load_n(&c->stopping,__ATOMIC_ACQUIRE)&&status->terminal)sensor_cancel_listener(c);
-    if(!__atomic_load_n(&c->stopping,__ATOMIC_ACQUIRE)&&(status->runtime_error||status->terminal)){
+    if(!__atomic_load_n(&c->stopping,__ATOMIC_ACQUIRE)&&((status->runtime_error&&status->runtime_error!=EldenMotionMalformed)||status->terminal)){
         sensor_remember(c,status->runtime_error?status->runtime_error:-32);sensor_stop_latch(c);
     }
     IOSimpleLockLock(c->status_lock);c->status.motion=*status;
@@ -140,7 +140,13 @@ extern "C" void elden_sensor_runtime_worker(void *argument,wait_result_t){
             if(rc!=-11||sensor_expired(c)){c->cleanup_error=rc==-11?-110:rc;break;}
             sensor_wait(c,10);continue;
         }
-        int rc=elden_sensor_memory_binding_step(c->binding);EldenSensorRpcStatus rpc={};EldenSensorPackStatus pack={};
+        int rc=elden_sensor_memory_binding_step(c->binding);
+        if(rc>0&&__atomic_load_n(&c->motion_started,__ATOMIC_ACQUIRE)&&!__atomic_load_n(&c->stopping,__ATOMIC_ACQUIRE)){
+            for(unsigned burst=1;burst<16&&rc>0&&!__atomic_load_n(&c->stopping,__ATOMIC_ACQUIRE);++burst){
+                rc=elden_sensor_memory_binding_step(c->binding);
+            }
+        }
+        EldenSensorRpcStatus rpc={};EldenSensorPackStatus pack={};
         int status=elden_sensor_memory_binding_status(c->binding,&rpc,&pack);
         if(__atomic_load_n(&c->stopping,__ATOMIC_ACQUIRE))continue;
         if(status||rpc.error||rpc.stage<0||rc<=0){sensor_remember(c,status?status:rpc.error?rpc.error:rc<0?rc:!rc?-32:-13);sensor_stop_latch(c);continue;}
@@ -165,7 +171,7 @@ extern "C" void elden_sensor_runtime_worker(void *argument,wait_result_t){
         }
         if(__atomic_load_n(&c->motion_started,__ATOMIC_ACQUIRE)){
             EldenMotionNativeStatus motion={};error=elden_motion_native_ssc_status(&motion);
-            if(error||motion.runtime_error||motion.terminal){sensor_remember(c,error?error:motion.runtime_error?motion.runtime_error:-32);sensor_stop_latch(c);continue;}
+            if(error||(motion.runtime_error&&motion.runtime_error!=EldenMotionMalformed)||motion.terminal){sensor_remember(c,error?error:motion.runtime_error?motion.runtime_error:-32);sensor_stop_latch(c);continue;}
         }
         sensor_snapshot(c,c->motion_started?EldenSensorRuntimeSampling:EldenSensorRuntimeListener);
     }

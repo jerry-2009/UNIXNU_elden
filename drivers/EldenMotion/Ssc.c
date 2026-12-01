@@ -3,7 +3,7 @@
  * Protocol ordering follows the qualified Pagani/libssc state machine;
  * missing attributes/clock/mount never turn into defaults or fake samples. */
 #include "Ssc.h"
-enum {RequestMs=2000,AttributeMs=5000,StopMs=5000};
+enum {RequestMs=2000,AttributeMs=15000,StopMs=5000};
 static uint64_t ticks(uint32_t ms){return (uint64_t)ms*19200;}
 static void zero(void *p,size_t n){uint8_t *b=p;for(size_t i=0;i<n;i++)b[i]=0;}
 static int owner(const EldenSsc *s,uint64_t id,uint64_t epoch){return s&&s->initialized&&id==s->ops.owner&&epoch==s->ops.epoch;}
@@ -35,7 +35,7 @@ static int request(EldenSsc *s,unsigned conn,unsigned kind,uint32_t message,uint
     EldenSscConnection *c=&s->conn[conn];if(c->pending)return EldenSscBusy;
     if(c->withdrawn||c->next_transaction==UINT16_MAX)return held(s,EldenSscOverflow);
     uint16_t txn=(uint16_t)(c->next_transaction+1);uint8_t packet[208];size_t n;
-    EldenMotionSuid id=s->sensor[kind-1].suid;
+    EldenMotionSuid id=(kind>=1&&kind<=2)?s->sensor[kind-1].suid:(EldenMotionSuid){0,0};
     if(message==512)n=elden_ssc_discovery_request(packet,sizeof(packet),txn,kind);
     else if(message==1)n=elden_ssc_attribute_request(packet,sizeof(packet),txn,id);
     else n=elden_ssc_sampling_request(packet,sizeof(packet),txn,id,rate,message==10);
@@ -49,7 +49,7 @@ static int request(EldenSsc *s,unsigned conn,unsigned kind,uint32_t message,uint
     }
     c->next_transaction=txn;c->pending_transaction=txn;c->pending_message=message;c->pending_kind=kind;c->pending_rate=rate;
     c->sent_ticks=now;c->pending=1;c->used=1;s->requests++;
-    if(message==1)s->sensor[kind-1].attribute_ticks=now;
+    if(message==1&&kind>=1&&kind<=2)s->sensor[kind-1].attribute_ticks=now;
     return 0;
 }
 static void readiness(EldenSsc *s){
@@ -86,9 +86,15 @@ int elden_ssc_step(EldenSsc *s,uint64_t now){
         }
         return withdraw(s,now,0);
     }
-    if(!s->conn[0].pending){for(unsigned i=0;i<2;i++)if(!s->sensor[i].lookup_accepted){
-        rc=request(s,0,i+1,512,0,now);if(rc&&rc!=EldenSscAgain)return rc;break;
-    }}
+    if(!s->conn[0].pending){
+        if(s->wildcard_requested&&!s->wildcard_accepted){
+            rc=request(s,0,3,512,0,now);if(rc&&rc!=EldenSscAgain)return rc;
+        }else{
+            for(unsigned i=0;i<2;i++)if(!s->sensor[i].lookup_accepted){
+                rc=request(s,0,i+1,512,0,now);if(rc&&rc!=EldenSscAgain)return rc;break;
+            }
+        }
+    }
     for(unsigned i=0;i<2;i++){
         EldenSscSensor *sensor=&s->sensor[i];EldenSscConnection *c=&s->conn[i+1];
         if(!sensor->discovered||c->pending)continue;
@@ -121,11 +127,15 @@ static int response(EldenSsc *s,unsigned conn,const uint8_t *p,size_t n,uint16_t
     uint64_t client;int rc=elden_motion_client_response(p,n,txn,&client);if(rc)return held(s,rc);
     if(c->client&&c->client!=client)return held(s,EldenMotionPeer);
     if(count(&s->responses))return held(s,EldenSscOverflow);
-    c->client=client;c->pending=0;EldenSscSensor *sensor=&s->sensor[c->pending_kind-1];
-    if(c->pending_message==512)sensor->lookup_accepted=1;
-    else if(c->pending_message==1)sensor->attribute_accepted=1;
-    else if(c->pending_message==513){sensor->active_rate=c->pending_rate;sensor->disable_confirmed=0;}
-    else if(c->pending_message==10){sensor->active_rate=0;sensor->disable_confirmed=1;}
+    c->client=client;c->pending=0;
+    if(c->pending_message==512&&c->pending_kind==3)s->wildcard_accepted=1;
+    else if(c->pending_kind>=1&&c->pending_kind<=2){
+        EldenSscSensor *sensor=&s->sensor[c->pending_kind-1];
+        if(c->pending_message==512)sensor->lookup_accepted=1;
+        else if(c->pending_message==1)sensor->attribute_accepted=1;
+        else if(c->pending_message==513){sensor->active_rate=c->pending_rate;sensor->disable_confirmed=0;}
+        else if(c->pending_message==10){sensor->active_rate=0;sensor->disable_confirmed=1;}
+    }
     if(c->early_length){
         uint32_t length=c->early_length;c->early_length=0;
         rc=elden_ssc_receive(s,s->ops.owner,s->ops.epoch,&s->server,conn,c->early,length,now);if(rc<0&&rc!=EldenSscAgain)return rc;
@@ -133,9 +143,10 @@ static int response(EldenSsc *s,unsigned conn,const uint8_t *p,size_t n,uint16_t
     return 0;
 }
 static int lookup(EldenSsc *s,const uint8_t *p,size_t n,uint64_t client){
+    elden_ssc_inspect_suid_packet(p,n,client);
     EldenMotionSuid ids[2];uint8_t found[2]={0};
     for(unsigned i=0;i<2;i++){
-        EldenMotionSuid id;int rc=elden_motion_discovery_report(p,n,client,i+1,&id);if(rc<0)return held(s,rc);
+        EldenMotionSuid id;int rc=elden_motion_discovery_report(p,n,client,i+1,&id);if(rc<0)return rc==EldenMotionMalformed?rc:held(s,rc);
         if(rc==1){
             EldenSscSensor *sensor=&s->sensor[i];
             if(sensor->discovered&&!suid(sensor->suid,id))return held(s,EldenMotionStale);
@@ -156,9 +167,9 @@ static int report(EldenSsc *s,unsigned conn,const uint8_t *p,size_t n,uint64_t n
     if(count(&s->reports))return held(s,EldenSscOverflow);
     if(conn==0)return s->closing?0:lookup(s,p,n,c->client);
     EldenSscSensor *sensor=&s->sensor[conn-1];if(!sensor->discovered)return held(s,EldenMotionPeer);
-    int64_t error;int rc=elden_ssc_report_error(p,n,c->client,sensor->suid,&error);if(rc<0)return held(s,rc);if(rc==1)return held(s,EldenMotionPeer);
+    int64_t error;int rc=elden_ssc_report_error(p,n,c->client,sensor->suid,&error);if(rc<0)return rc==EldenMotionMalformed?rc:held(s,rc);if(rc==1)return held(s,EldenMotionPeer);
     if(s->closing)return 0;
-    EldenSscAttrs attrs;rc=elden_ssc_attribute_report(p,n,c->client,sensor->suid,conn,&attrs);if(rc<0)return held(s,rc);
+    EldenSscAttrs attrs;rc=elden_ssc_attribute_report(p,n,c->client,sensor->suid,conn,&attrs);if(rc<0)return rc==EldenMotionMalformed?rc:held(s,rc);
     if(rc==1){
         if(sensor->attribute_seen)return held(s,EldenMotionPeer);
         EldenMotionSpec spec={0};spec.suid=sensor->suid;spec.kind=conn;
@@ -204,6 +215,13 @@ int elden_ssc_stop(EldenSsc *s,uint64_t id,uint64_t epoch,uint64_t now){
     }
     if(!s->server_up)return withdraw(s,now,1);
     rc=elden_ssc_step(s,now);return s->state==EldenSscStopped?0:rc?rc:EldenSscAgain;
+}
+int elden_ssc_requery(EldenSsc *s,uint64_t id,uint64_t epoch){
+    if(!owner(s,id,epoch))return EldenMotionStale;
+    if(s->closing||s->state==EldenSscHeld||s->state==EldenSscStopped)return EldenSscClosed;
+    s->wildcard_requested=1;s->wildcard_accepted=0;
+    for(unsigned i=0;i<2;i++)if(!s->sensor[i].discovered)s->sensor[i].lookup_accepted=0;
+    return 0;
 }
 uint32_t elden_ssc_idle_ms(const EldenSsc *s,uint64_t now){
     if(!s||!s->initialized||!now)return 1;uint64_t next=now>UINT64_MAX-ticks(60000)?UINT64_MAX:now+ticks(60000);

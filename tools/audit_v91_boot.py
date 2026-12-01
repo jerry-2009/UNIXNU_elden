@@ -37,6 +37,7 @@ def main():
     p.add_argument('--persist-mode',choices=('none','survey','init','resume'),default='none')
     p.add_argument('--w1-rtc-pen',action='store_true')
     p.add_argument('--w2-motion',action='store_true')
+    p.add_argument('--w2-motion-cal',action='store_true')
     p.add_argument('--w3-camera-wake',action='store_true')
     p.add_argument('--w4-haptics',action='store_true')
     a=p.parse_args();checked=check_image(a.image,'boot_a');stock=check_image(a.stock_boot,'boot_a');check_image(a.parent_vbmeta,'vbmeta')
@@ -125,7 +126,7 @@ def main():
         template=bt_runtime_boot.menu(bt)
     if a.wifi_bluetooth:
         from wifi_station_menu import with_bluetooth
-        template=with_bluetooth(template,bt,pd_charge=a.pd_charge,persist_mode=a.persist_mode,w1_rtc_pen=a.w1_rtc_pen,w2_motion=a.w2_motion,w3_camera_wake=a.w3_camera_wake,w4_haptics=a.w4_haptics)
+        template=with_bluetooth(template,bt,pd_charge=a.pd_charge,persist_mode=a.persist_mode,w1_rtc_pen=a.w1_rtc_pen,w2_motion=a.w2_motion,w2_motion_cal=a.w2_motion_cal,w3_camera_wake=a.w3_camera_wake,w4_haptics=a.w4_haptics)
     wait_sample=None
     if a.wait_sample:
         if not hid or hid['profile']!='v106-rt-memory':raise ValueError('Wait capture requires v106')
@@ -150,9 +151,10 @@ def main():
     if a.wifi_bluetooth:report['wifi_bluetooth']=True
     if a.w1_rtc_pen:report['w1_rtc_pen']=True
     if a.w2_motion:report['w2_motion']=True
+    if a.w2_motion_cal:report['w2_motion_cal']=True
     if a.w3_camera_wake:report['w3_camera_wake']=True
     if a.w4_haptics:report['w4_haptics']=True
-    if a.persist_mode!='none' or a.w1_rtc_pen or a.w2_motion or a.w3_camera_wake or a.w4_haptics:
+    if a.persist_mode!='none' or a.w1_rtc_pen or a.w2_motion or a.w2_motion_cal or a.w3_camera_wake or a.w4_haptics:
         if a.persist_mode!='none':report['persist_mode']=a.persist_mode
         boot_args_bytes=len(cfg['entry'][0]['args'].encode())
         if boot_args_bytes>1023:raise RuntimeError(f'boot-args exceeds 1023 B ({boot_args_bytes})')

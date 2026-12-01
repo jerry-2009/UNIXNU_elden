@@ -44,6 +44,7 @@ int elden_motion_native_ssc_request_stop(uint64_t owner,uint64_t epoch);
  * <=5.5s acknowledgement; nonzero retains providers and refuses release. */
 int elden_motion_native_ssc_stop(uint64_t owner,uint64_t epoch);
 int elden_motion_native_ssc_status(EldenMotionNativeStatus *);
+int elden_motion_native_ssc_requery(uint64_t owner,uint64_t epoch);
 /* Recovery-compatible:1when absent or actually terminal-success,0otherwise. */
 int elden_motion_native_ssc_recovery_stop(void);
 /* One original-owner, nonblocking status observer installed before start.

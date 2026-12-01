@@ -33,6 +33,8 @@
 extern "C" {
 int elden_recovery_armed(void);
 extern volatile int native_owner_data_status, elden_init_exec_accepted;
+extern volatile int32_t native_adsp_stats[16];
+extern char native_adsp_text[96];
 void elden_usb_log_putc(char);
 uint32_t elden_usb_power_budget_ua(void);
 void elden_cpu_perf_survey_start(void);
@@ -815,8 +817,9 @@ static void worker(void *,wait_result_t) {
             __atomic_store_n(&elden_pmic_valid,0u,__ATOMIC_RELEASE);
             if(elden_pmic_stats[0]!=3) {
                 elden_pmic_stats[0]=3;elden_pmic_stats[8]=(unsigned)poll.failed_field;
-                report("\nELDEN_PMIC stopped field=%d timeout=%u errors=%u; fresh GLINK epoch required\n",
-                    poll.failed_field,poll.timeouts,poll.errors);
+                report("\nELDEN_PMIC stopped field=%d timeout=%u errors=%u adsp_stage=%d slave=0x%x text=%s; fresh GLINK epoch required\n",
+                    poll.failed_field,poll.timeouts,poll.errors,
+                    (int)native_adsp_stats[0],(unsigned)native_adsp_stats[3],native_adsp_text);
 #if ELDEN_BATTERY_RUNTIME
                 elden_battery_runtime_unavailable(poll.epoch,EldenBatteryMissing);
 #endif

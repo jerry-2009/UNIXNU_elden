@@ -58,7 +58,7 @@ typedef struct {
     EldenSscOps ops;EldenSscServer server;EldenSscConnection conn[EldenSscConnections];
     EldenSscSensor sensor[2];uint64_t last_ticks,stop_deadline,retry_ticks;
     uint32_t state,requests,responses,reports,samples,rejected;
-    int error;uint8_t initialized,server_up,has_clock,closing;
+    int error;uint8_t initialized,server_up,has_clock,closing,wildcard_requested,wildcard_accepted;
 } EldenSsc;
 
 /* All manager methods run on the owning sensor worker. Caller tags every
@@ -70,6 +70,7 @@ int elden_ssc_receive(EldenSsc *,uint64_t owner,uint64_t epoch,const EldenSscSer
                       const uint8_t *,size_t,uint64_t now_ticks);
 int elden_ssc_demand(EldenSsc *,uint64_t owner,uint64_t epoch,unsigned kind,uint32_t hz);
 int elden_ssc_stop(EldenSsc *,uint64_t owner,uint64_t epoch,uint64_t now_ticks);
+int elden_ssc_requery(EldenSsc *,uint64_t owner,uint64_t epoch);
 /* Read-only readiness for native HID; includes actual firmware attributes,
  * live session and provider proof. Bind event hooks before starting demands. */
 int elden_ssc_admit(EldenSsc *,uint64_t owner,uint64_t epoch,unsigned kind,int cleanup);
@@ -83,6 +84,7 @@ size_t elden_ssc_sampling_request(uint8_t *,size_t,uint16_t,EldenMotionSuid,uint
 int elden_ssc_attribute_report(const uint8_t *,size_t,uint64_t client,EldenMotionSuid,unsigned kind,EldenSscAttrs *);
 int elden_ssc_report_error(const uint8_t *,size_t,uint64_t client,EldenMotionSuid,int64_t *);
 int elden_ssc_packet_identity(const uint8_t *,size_t,uint8_t *type,uint16_t *transaction);
+void elden_ssc_inspect_suid_packet(const uint8_t *,size_t,uint64_t client);
 uint32_t elden_ssc_pick_rate(const EldenSscAttrs *,uint32_t hz);
 int elden_ssc_spec_valid(const EldenMotionSpec *,const EldenSscAttrs *,unsigned kind,EldenMotionSuid);
 

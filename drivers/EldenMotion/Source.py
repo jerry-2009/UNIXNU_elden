@@ -48,18 +48,20 @@ def derive():
           '            else if (g.field == 2 && g.wire == 1) {if(seen&2)return -3;seen|=2;timestamp=g.value;}\n'
           '            else if (g.field == 3 && g.wire == 2) {if(seen&4)return -3;seen|=4;payload=g.bytes;plen=g.length;}\n'
           '            else if(g.field>=1&&g.field<=3)return -3;','event duplicates/wire')
-    patch('if (erc < 0) return -3;', 'if (erc < 0 || seen != 7) return -3;','complete event required')
+    patch('if (erc < 0) return -3;', 'if (erc < 0 || (seen & 3) != 3) return -3;','event id and timestamp required')
     patch('if (type_cap) type[0] = 0;', 'unsigned type_seen=0; if (type_cap) type[0] = 0;','discovery type ledger')
     patch('size_t n = f.length < type_cap - 1 ? f.length : type_cap - 1;',
-          'if(type_seen++||!f.length||f.length>=type_cap)return -1;\n'
-          '            for(size_t i=0;i<f.length;i++)if(!f.bytes[i])return -1;\n'
-          '            size_t n = f.length;','discovery no truncation/NUL')
+          'size_t raw_n = f.length;\n'
+          '            if (raw_n && !f.bytes[raw_n - 1]) raw_n--;\n'
+          '            if(type_seen++||!raw_n||raw_n>=type_cap)return -1;\n'
+          '            for(size_t i=0;i<raw_n;i++)if(!f.bytes[i])return -1;\n'
+          '            size_t n = raw_n;','discovery no truncation/embedded NUL')
     patch('if (count < max && suid(f.bytes, f.length, &suids[count]) < 0) return -2;',
-          'if(count>=max||suid(f.bytes,f.length,&suids[count])<0)return -2;','discovery overflow rejected')
+          'if(count<max&&suid(f.bytes,f.length,&suids[count])<0)return -2;','discovery suid bounded')
     patch('            ++count;\n        }\n    }\n    if (rc < 0) return -1;\n    return (int)(count < max ? count : max);\n}\nstatic int ssc_sns_sensor_event',
           '            ++count;\n        } else if(f.field==1||f.field==2)return -1;\n    }\n    if (rc < 0) return -1;\n    return (int)(count < max ? count : max);\n}\nstatic int ssc_sns_sensor_event','discovery known field wires')
     patch('if (rc < 0) return -1;\n    return (int)(count < max ? count : max);\n}\nstatic int ssc_sns_sensor_event',
-          'if (rc < 0 || type_seen != 1 || !count) return -1;\n    return (int)count;\n}\nstatic int ssc_sns_sensor_event','complete discovery required')
+          'if (rc < 0 || type_seen != 1) return -1;\n    return (int)(count < max ? count : max);\n}\nstatic int ssc_sns_sensor_event','discovery allows empty transitional list')
     patch('size_t at = 0; Field f; int rc; unsigned count = 0;\n    *status = -1;',
           'size_t at = 0; Field f; int rc; unsigned count = 0, status_seen = 0;\n    *status = -1;','sample status ledger')
     patch('else if (f.field == 1 && f.wire == 2) {\n            for', 'else if (f.field == 1 && f.wire == 2) {\n            if(f.length%4)return -1;\n            for','packed float tail rejected')
@@ -67,5 +69,5 @@ def derive():
           'else if (f.field == 2 && f.wire == 0) {if(status_seen++||f.value>3)return -1;*status=(int32_t)f.value;}\n'
           '        else if(f.field==1||f.field==2)return -1;','sample duplicate/status/wire bounds')
     patch('if (rc < 0) return -1;\n    return (int)(count < max ? count : max);\n}',
-          'if (rc < 0 || count > max || status_seen != 1) return -1;\n    return (int)count;\n}','sample no silent truncation')
+          'if (rc < 0 || count > max || status_seen > 1) return -1;\n    if (!status_seen) *status = 0;\n    return (int)count;\n}','sample default status allowed')
     return source+'\n#include "Core.h"\n'+(HERE/'CorePublic.inc').read_text(),header,deltas
