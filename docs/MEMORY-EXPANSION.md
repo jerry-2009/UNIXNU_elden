@@ -245,9 +245,13 @@ RAM Data扩容也单独记录：调整实际APFS容器和RAM块设备大小、�
   - SHA256：`9c58c57adc4cab848be946d03828d12808cb85b1b25bc2a28efa8bd38a73f969`（`100,663,296 B`，`gzip_bytes=24,015,513`，唯一 session `1710c59743627f43`）；
   - 全套静态门禁全绿：`accepted_static=true`、AVB `1738713600/0/3`、`boot_args_bytes=1010 <= 1023`、`30/30` Apple regions、`fp_simd_diffs=0`、`mod_init_func_added=0`（`824 B`）、`_bootstrap_pagetables=36` 页（`147,456 B`）、UEFI `darwinboot-memory-outside` 字符串与 XNU 20 个新符号全部在位、`tu_debug=""`、零音频、`ELDEN_HAPTICS_HAS_LIMITS=0`/`max_gain=[0,0]`、无 `elden-frame-preview`。
 
-### 11. 今晚下班目视验机四档梯队（W8 + W9 + W11 统一清单）
+### 11. 2026-12-01 下午 W14：四档今晚日用镜像 100% 特性对齐（合入 W12 `IODTNVRAM` 解除遮蔽）
 
-1. **保底档（8.000 GiB，W8 2/2 真机已过）**：`stage7-fullstack-m2v-new-gop-pll-8g-20261201\boot-signed-fullstack-m2v-new-gop-pll-8g-clean.img`（`c7c76f0e...`，session `5a46d898b427d301`）
-2. **首选档（12.000 GiB，W9 路线 B KVA `+11.629 GiB`）**：`stage7-fullstack-m2v-new-gop-pll-ram12g-16g-offline-20261201\boot-signed-fullstack-m2v-new-gop-pll-12g-clean.img`（`775be881...`，session `e85d9b2eb841a6b2`）
-3. **连续上限档（12.998 GiB，W9 路线 B KVA `+10.625 GiB`）**：`stage7-fullstack-m2v-new-gop-pll-ram12g-16g-offline-20261201\boot-signed-fullstack-m2v-new-gop-pll-maxram-clean.img`（`e48d0cc0...`，session `ee11768046b3e025`）
-4. **满血激活档（13.822 GiB，W11 内嵌 `UEFI-mem16g-outside.fd` `e351b02c...`，+844.000 MiB 就绪激活）**：`stage7-fullstack-m2v-new-gop-pll-ram13p8g-outside-20261201\boot-signed-fullstack-m2v-new-gop-pll-13p8g-outside-active-clean.img`（`9c58c57a...`，session `1710c59743627f43`）
+- **同步内容**：将 W12（`065ffac`，8.000 GiB 2/2 实机 A/B 实锤 0 → 6 条用户态 NVRAM 写入）的 `ArmDTPlatform::excludeList() -> "('options')"` 纯离线同步至 `codex/fullstack-ram12g-16g-offline`（`9e48e1a`）与 `codex/fullstack-ram13p8g-outside-offline`（`850d59c`，沿用 `UEFI-mem16g-outside.fd` `e351b02c...`），使今晚下班目视验机的全部四档镜像实现 **100% 特性对齐**（新版 `m2v` `7494126` + W8 `GopFramebuffer` PLL/Fence + 片上 GMEM `1050 MHz` `bw=7` + `120 Hz` + 8 核 `3.07 GHz` `ecp=4` + `EldenMotion` `icm4x6xa` `emo=2` `r8` + W12 `IODTNVRAM` 解除遮蔽；无 `elden-frame-preview`、零音频、`ELDEN_HAPTICS_HAS_LIMITS=0`/`max_gain=[0,0]`、AVB `1738713600/0/3`、`boot_args_bytes=1010 <= 1023`、`30/30` Apple regions、`0` FP/SIMD、`0` 新增 `__mod_init_func`、`_bootstrap_pagetables=36` 页、`ArmDTPlatform.o` 含 `('options')`、`flashed_to_device=false`）：
+
+| 梯队 | 窗口大小 / KVA 富余 | 完整镜像路径 | SHA256 | Session | 备注 |
+| --- | --- | --- | --- | --- | --- |
+| **① 保底档（8.000 GiB）** | `0x200000000`（8,192 MiB） | `D:\Desktop\Git\Patch\Y700-Elden\edl_work\stage7-fullstack-nvram-unshadow-8g-20261201\boot-signed-fullstack-nvram-unshadow-8g-clean.img` | `2861c1a959919dfea923122d693d7f2c12cc42385bca3023c638da675192d96a` | `392a323c27786c67` | W12 `065ffac` **2/2 实机已过** |
+| **② 首选档（12.000 GiB）** | `0x300000000`（12,288 MiB，KVA `+11.629 GiB`） | `D:\Desktop\Git\Patch\Y700-Elden\edl_work\stage7-fullstack-final-parity-20261201\boot-signed-fullstack-final-12g-clean.img` | `830b773b79a5757220c00f26f4d1ada182f0d1d980d74cd04611093918a759e5` | `07973f322eab9216` | W14 `9e48e1a` 静态全绿 |
+| **③ 连续上限档（12.998 GiB）** | `0x33fe00000`（13,310 MiB，KVA `+10.625 GiB`） | `D:\Desktop\Git\Patch\Y700-Elden\edl_work\stage7-fullstack-final-parity-20261201\boot-signed-fullstack-final-12p998g-clean.img` | `59af4f93c4aa0200f9041fc4015035a24a330737438aad93796b98479d8ebf53` | `8e20579f016192c0` | W14 `9e48e1a` 静态全绿 |
+| **④ 满血激活档（13.822 GiB）** | `0x33fe00000` + 844 MiB（14,154 MiB，动态 KVA `+10.627 GiB` / 线性下界 `+9.799 GiB`） | `D:\Desktop\Git\Patch\Y700-Elden\edl_work\stage7-fullstack-final-parity-20261201\boot-signed-fullstack-final-13p822g-active-clean.img` | `daff9d17ad7b93451d342b0539400e400f1ee78e11eef7875e6f5b0a032b8adb` | `a096e0234f38a326` | W14 `850d59c` 含 `UEFI-mem16g-outside.fd` 静态全绿 |
