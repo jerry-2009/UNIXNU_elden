@@ -1,0 +1,152 @@
+{
+  "date": "2026-12-01",
+  "wave": "Stage 7 Wave 13 (Afternoon Autonomous Queue - Iris VPU 3.5 EldenVideo V1 Read-Only Survey)",
+  "branch": "codex/elden-video-v1-survey-8g",
+  "base_commit": "065ffac",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "Lenovo Y700 Elden (TB322FC / SM8750 / Adreno 830 / WCN7750)",
+    "memory_window_bytes": 8589934592,
+    "memory_window_gib": 8.0
+  },
+  "stock_android_vpu35_firmware_survey": {
+    "status": "SELINUX_RESTRICTED_NON_ROOT",
+    "checked_paths": {
+      "/vendor/firmware": "Permission denied (ls -la /vendor shows d????????? under SELinux enforcing for shell)",
+      "/vendor/firmware_mnt": "Permission denied (ls -la /vendor shows d????????? under SELinux enforcing for shell)",
+      "/vendor/firmware_mnt/image": "Permission denied",
+      "/vendor/firmware/vpu35_4v.mbn": "stat Permission denied",
+      "/odm/firmware": "No such file or directory (/odm contains only etc/ and lost+found/; /odm/etc has no .mbn files)"
+    },
+    "pulled_files": [],
+    "note": "Non-root Stock Android SELinux policy blocks shell access to /vendor/firmware and /vendor/firmware_mnt; root not forced per Wave 13 rules, and V1 read-only survey does not require firmware."
+  },
+  "elden_video_v1_modules": {
+    "files": [
+      "drivers/EldenVideo/VideoHw.h",
+      "drivers/EldenVideo/VideoSurvey.h",
+      "drivers/EldenVideo/EldenVideoSurvey.cpp",
+      "drivers/EldenVideo/tests/video_survey_host.cpp"
+    ],
+    "readonly_redline_verified": {
+      "zero_mmio_writes": true,
+      "zero_hfi": true,
+      "zero_pas9_power_on": true,
+      "forbidden_regs_excluded": ["0xa001c (CPU_CS_A2HSOFTINTCLR)", "0xa0150 (CPU_IC_SOFTINT)"],
+      "kill_switch": "elden-video-survey=0 (default enabled, 0 extra boot-args bytes)"
+    },
+    "host_unit_tests": {
+      "compiler": "g++ -std=c++20 -O2 -Wall -Wextra -Werror (WSL Ubuntu-22.04)",
+      "warnings": 0,
+      "tests_passed": 8,
+      "tests_total": 8,
+      "output": "video_survey_host: ALL 8 TESTS PASS"
+    }
+  },
+  "static_audit": {
+    "accepted_static": true,
+    "profile": "stage7-elden-video-v1-survey-8g-clean",
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-elden-video-v1-survey-8g-20261201\\boot-signed-elden-video-v1-survey-8g-clean.img",
+    "image_sha256": "4057ef3ee3bf23044f3405f248b9baa39b93079cd6addc9c6284c6d96aebff59",
+    "session": "51b4a78f6e5af451",
+    "boot_args_bytes": 1010,
+    "avb": "1738713600/0/3",
+    "original_regions_preserved": 30,
+    "fp_simd_diffs": 0,
+    "mod_init_func_bytes": 824,
+    "elden_video_survey_obj_sha256": "f80d569870b5fb9f0cc4ff10dbf0e8f5dd4ec4ca8be82b94c16ad6df79fe476c",
+    "cpu_perf_obj_sha256": "4ab3b41dde027935248b1c53e4575c386ae9b83dd097ac4eeb9d6515810e2178",
+    "native_macho_sha256": "23119f411e236e9dbc4f9fbe1b992edc7da59c07cb0dedcbe7ae2abd5aa9334e",
+    "kernel_prelinked_sha256": "5a8cf15c1cf2e5a0f5bc4077488f701da06c5824cf5b256e5333bfac782a3190",
+    "kernel_entry_sha256": "8e50c621a4c1097624afe230c615f1683b0b60d2ab08cafea6b85d761300b20e",
+    "frame_preview_enabled": false,
+    "tu_debug": "",
+    "zero_audio": true,
+    "elden_haptics_has_limits": 0,
+    "max_gain": [0, 0]
+  },
+  "hardware_validation_2_of_2": {
+    "pre_flash": {
+      "verifiedbootstate": "green",
+      "battery_pct": 100,
+      "battery_mv_adb": 4473,
+      "temp_c": 28.1,
+      "fastboot_battery_mv": 4434,
+      "fastboot_battery_soc_ok": "yes",
+      "flash_write_power_mv": 4421,
+      "flash_readback_sha256_match": true
+    },
+    "elden_video_survey_live_telemetry": {
+      "gcc_branches": {
+        "VIDEO_AHB_0x132004": "0x88000002 (off, CLK_OFF=1)",
+        "VIDEO_XO_0x132038": "0x88000000 (off)",
+        "VIDEO_AXI0_0x132018": "0x8a200000 (off)",
+        "VIDEO_AXI1_0x132028": "0x8a200000 (off)"
+      },
+      "videocc_and_iris_gate": "Safely skipped (cc_read=0, ctrl_read=0, codec_read=0, reason=gcc_video_ahb_off, state=cold)",
+      "apps_smmu_0x15000000": {
+        "scr0": "0x00230406",
+        "idr0": "0x4c017e84",
+        "idr1": "0x60000053",
+        "groups": 128,
+        "free_groups": 114,
+        "banks": 83,
+        "used_banks": 10,
+        "free_banks": 73,
+        "free_cb_list": "10-82",
+        "pages": 128,
+        "coherent_table_walks": true,
+        "streams_0x1940_0x194f_matches": 0,
+        "s1940": "none",
+        "s1947": "none"
+      },
+      "survey_stats": {
+        "loads": 149,
+        "pages_mapped": 2,
+        "map_failures": 0,
+        "writes": 0
+      }
+    },
+    "boot1": {
+      "log_file": "20261201-094924.bin",
+      "log_bytes": 210783,
+      "log_sha256": "d3107f37fe27857c2b9e7b70b42d31e43b0ae080dca8de9f5ee34e54d721da37",
+      "nvram_write_count": 6,
+      "gop_fence_telemetry": "ELDEN_GOP_FENCE frame queries=8 r0=0 r1=0 none=8 fb=0 early=0 waits=0 irq=0 timer=0 wait_total_us=0 wait_max_us=0 slow=0 forced=0",
+      "gpu": "Elden GPU startup rc=0 requested=1050000000 retained=1; ELDEN_GPU_ADDON files=10 written=2 same=8 failed=0 err=0",
+      "cpu_gov": "ELDEN_CPU_GOV mode=4 peak-khz=2745600,3072000 restore=2/2 release clean=1; RPC stop=1",
+      "motion": "icm4x6xa accel+gyro qualified (avail=1 phys=1)",
+      "thermal_max_c": 31.408,
+      "panic_count": 0,
+      "serror_count": 0,
+      "real_smmu_fault_count": 0,
+      "shutdown_fence": "ELDEN_DATA REBOOT_FENCE durable=1 closed=1 -> ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7"
+    },
+    "boot2": {
+      "log_file": "20261201-095401.bin",
+      "log_bytes": 213368,
+      "log_sha256": "af1360aad2073f0061f1a380c37a0578436876ca9a938676bfde53e8536c50d1",
+      "nvram_write_count": 6,
+      "gop_fence_telemetry": "ELDEN_GOP_FENCE frame queries=4 r0=0 r1=0 none=4 fb=0 early=0 waits=0 irq=0 timer=0 wait_total_us=0 wait_max_us=0 slow=0 forced=0",
+      "gpu": "Elden GPU startup rc=0 requested=1050000000 retained=1; ELDEN_GPU_ADDON files=10 written=2 same=8 failed=0 err=0",
+      "cpu_gov": "ELDEN_CPU_GOV mode=4 peak-khz=2745600,3072000 restore=2/2 release clean=1 held=0 transfers=733; RPC stop=1",
+      "motion": "icm4x6xa accel+gyro qualified (avail=1 phys=1)",
+      "thermal_max_c": 32.911,
+      "panic_count": 0,
+      "serror_count": 0,
+      "real_smmu_fault_count": 0,
+      "shutdown_fence": "ELDEN_DATA REBOOT_FENCE durable=1 closed=1 -> ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7"
+    }
+  },
+  "stock_android_restore": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "fastboot_restore_mv": 4398,
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_pct": 97,
+    "battery_mv": 4436,
+    "temp_c": 31.7,
+    "screen_off_keyevent_223": true
+  }
+}
