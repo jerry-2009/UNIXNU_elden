@@ -17,6 +17,7 @@
 #include <stdint.h>
 
 #include "VideoV2Core.h"
+#include "VideoV3Session.h"
 #ifdef ELDEN_VIDEO_FW_SEED
 #include "EldenVideoFirmwareSeed.h"
 #endif
@@ -189,9 +190,14 @@ struct KernelHwV2 {
     IOMemoryMap *carveMap = nullptr;
     IOBufferMemoryDescriptor *ucDesc = nullptr;
     IOBufferMemoryDescriptor *tblDesc = nullptr;
+    IOBufferMemoryDescriptor *arenaDesc = nullptr;
     IOMemoryMap *ucMap = nullptr;
+    IOMemoryMap *arenaMap = nullptr;
+    uint64_t *arenaPagesBuf = nullptr;
+    uint32_t arenaPagesCap = 0u;
     bool ucPrepared = false;
     bool tblPrepared = false;
+    bool arenaPrepared = false;
 
     uintptr_t pageVa(uint64_t pa) {
         const uint64_t base = pa & ~0xfffull;
@@ -260,7 +266,7 @@ struct KernelHwV2 {
 
     bool dmaAlloc(DmaBundle &d) {
         const uint64_t ucTotal = (static_cast<uint64_t>(kUcBytes) + 4096u + 0x3fffu) & ~0x3fffull;
-        const uint64_t tblTotal = (vsmmu::kTablePages * 4096ull + 0x3fffu) & ~0x3fffull;
+        const uint64_t tblTotal = (vsmmu::kSessionTablePages * 4096ull + 0x3fffu) & ~0x3fffull;
         ucDesc = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(
             kernel_task, static_cast<IOOptionBits>(kIODirectionInOut), ucTotal, 0x0000000ffffff000ull);
         tblDesc = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(
@@ -306,17 +312,84 @@ struct KernelHwV2 {
         }
         IOByteCount tblLen = 0;
         d.tablesPa = tblDesc->getPhysicalSegment(0, &tblLen, kIOMemoryMapperNone);
-        if (!d.tablesPa || (d.tablesPa & 0xfffu) || tblLen < vsmmu::kTablePages * 4096u) {
+        if (!d.tablesPa || (d.tablesPa & 0xfffu) || tblLen < vsmmu::kSessionTablePages * 4096u) {
             dmaFree(d);
             return false;
         }
         d.uc = reinterpret_cast<volatile uint32_t *>(ucMap->getVirtualAddress());
         d.tables = static_cast<uint64_t *>(tblDesc->getBytesNoCopy());
+        d.tablePages = vsmmu::kSessionTablePages;
         bzero(d.tables, tblTotal);
         return true;
     }
 
+    bool arenaAlloc(uint32_t bytes, volatile uint8_t **vaOut, uint64_t **pagesOut) {
+        arenaFree();
+        if (!bytes || (bytes & 0xfffu)) return false;
+        const unsigned nPages = bytes / 4096u;
+        arenaPagesBuf = static_cast<uint64_t *>(IOMallocData(static_cast<vm_size_t>(nPages) * sizeof(uint64_t)));
+        if (!arenaPagesBuf) return false;
+        arenaPagesCap = nPages;
+        arenaDesc = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(
+            kernel_task, static_cast<IOOptionBits>(kIODirectionInOut), bytes, 0x0000000ffffff000ull);
+        if (!arenaDesc || arenaDesc->prepare() != kIOReturnSuccess) {
+            arenaFree();
+            return false;
+        }
+        arenaPrepared = true;
+        void *cached = arenaDesc->getBytesNoCopy();
+        if (!cached) {
+            arenaFree();
+            return false;
+        }
+        bzero(cached, bytes);
+        cleanToPocKernel(cached, bytes);
+        for (unsigned i = 0u; i < nPages; ++i) {
+            IOByteCount segLen = 0;
+            const uint64_t pa = arenaDesc->getPhysicalSegment(static_cast<IOByteCount>(i) * 4096u, &segLen, kIOMemoryMapperNone);
+            if (!pa || (pa & 0xfffu) || segLen < 4096u) {
+                arenaFree();
+                return false;
+            }
+            arenaPagesBuf[i] = pa;
+        }
+        arenaMap = arenaDesc->createMappingInTask(kernel_task, 0, kIOMapAnywhere | kIOMapWriteCombineCache, 0, bytes);
+        if (!arenaMap) {
+            arenaFree();
+            return false;
+        }
+        *vaOut = reinterpret_cast<volatile uint8_t *>(arenaMap->getVirtualAddress());
+        *pagesOut = arenaPagesBuf;
+        return true;
+    }
+
+    void arenaFree() {
+        if (arenaMap) { arenaMap->release(); arenaMap = nullptr; }
+        if (arenaDesc) {
+            if (arenaPrepared) { arenaDesc->complete(); arenaPrepared = false; }
+            arenaDesc->release();
+            arenaDesc = nullptr;
+        }
+        if (arenaPagesBuf) {
+            IOFreeData(arenaPagesBuf, static_cast<vm_size_t>(arenaPagesCap) * sizeof(uint64_t));
+            arenaPagesBuf = nullptr;
+            arenaPagesCap = 0u;
+        }
+    }
+
+    void hashActiveNv12(const volatile uint8_t *base, char text[65]) {
+        SHA256_CTX ctx;
+        SHA256_Init(&ctx);
+        eldenvideo::v3::traverseActiveNv12(base, [&](const uint8_t *row, uint32_t n) {
+            SHA256_Update(&ctx, row, n);
+        });
+        uint8_t digest[32] = {};
+        SHA256_Final(digest, &ctx);
+        eldenvideo::v3::hexDigest(digest, text);
+    }
+
     void dmaFree(DmaBundle &d) {
+        arenaFree();
         if (ucMap) { ucMap->release(); ucMap = nullptr; }
         if (ucDesc) {
             if (ucPrepared) { ucDesc->complete(); ucPrepared = false; }
@@ -386,7 +459,8 @@ struct KernelHwV2 {
 struct RuntimeBox {
     KernelHwV2 hw{};
     BringupV2<KernelHwV2> bringup;
-    RuntimeBox() : bringup(hw) {}
+    eldenvideo::v3::SessionV3<BringupV2<KernelHwV2>> session;
+    RuntimeBox() : bringup(hw), session(bringup) {}
 };
 
 static unsigned gStarted = 0u;
@@ -507,6 +581,39 @@ static void v2Worker(void *, wait_result_t) {
           r.fwVersion[0] ? r.fwVersion : "-");
     v2log("\nELDEN_VIDEO_V2 end rc=%d stage=%s err=%s sfr=[%s]\n",
           rc, r.failedStage, errorName(rc), r.sfr[0] ? r.sfr : "-");
+
+    if (rc == kOk && !__atomic_load_n(&gStopRequested, __ATOMIC_ACQUIRE)) {
+        unsigned v3Enabled = 1u;
+        PE_parse_boot_argn("elden-video-v3", &v3Enabled, sizeof(v3Enabled));
+        if (v3Enabled != 0u) {
+            v2log("\nELDEN_VIDEO_V3 begin codec=h264 res=%ux%u au_bytes=%u arena_mb=%u\n",
+                  eldenvideo::v3::kWidth, eldenvideo::v3::kHeight,
+                  static_cast<unsigned>(sizeof(eldenvideo::v3::kAccessUnit)),
+                  eldenvideo::v3::kArenaBytes / (1024u * 1024u));
+            const int v3rc = box->session.run();
+            const eldenvideo::v3::DecodeReport &dr = box->session.rep;
+            v2log("\nELDEN_VIDEO_V3 psc count=%u res=0x%08x crop=0x%08x/0x%08x depth=0x%08x n=%u profile=%u level=%u returned=0x%08x\n",
+                  dr.pscCount, dr.psc.resolution, dr.psc.crop[0], dr.psc.crop[1],
+                  dr.psc.depth, dr.psc.n, dr.psc.profile, dr.psc.level, dr.psc.returned);
+            v2log("\nELDEN_VIDEO_V3 decode ok=%u filled_len=%u etb=%u ebd=%u fbd=%u raw_idx=%u releases=%u drain_ack=%u last=%u us=%llu fsr=0x%08x wd=%u\n",
+                  (v3rc == kOk) ? 1u : 0u, dr.filledLen, dr.etb, dr.ebd, dr.decoded,
+                  dr.rawIndex, dr.releases, dr.drainAck ? 1u : 0u, dr.last ? 1u : 0u,
+                  static_cast<unsigned long long>(dr.decodeUs), dr.smmuFsr, dr.watchdog);
+            v2log("\nELDEN_VIDEO_V3 nv12 y=%u/%u/%u u=%u/%u/%u v=%u/%u/%u crc32=0x%08x sha256=%s golden=%u valid=%u\n",
+                  dr.nv12.yMin, dr.nv12.yMean, dr.nv12.yMax,
+                  dr.nv12.uMin, dr.nv12.uMean, dr.nv12.uMax,
+                  dr.nv12.vMin, dr.nv12.vMean, dr.nv12.vMax,
+                  dr.nv12.crc32, dr.nv12.sha256[0] ? dr.nv12.sha256 : "-",
+                  dr.nv12.goldenMatch ? 1u : 0u, dr.nv12.pixelValid ? 1u : 0u);
+            v2log("\nELDEN_VIDEO_V3 close stop_raw=%u stop_in=%u closed=%u unmap=%u arena_freed=%u close_rc=%d\n",
+                  dr.stopRaw ? 1u : 0u, dr.stopInput ? 1u : 0u, dr.closed ? 1u : 0u,
+                  dr.arenaUnmapped ? 1u : 0u, dr.arenaFreed ? 1u : 0u, dr.closeRc);
+            v2log("\nELDEN_VIDEO_V3 end rc=%d stage=%s err=%s err_type=0x%08x err_flags=0x%08x port=%u\n",
+                  v3rc, dr.failedStage, errorName(v3rc), dr.errorType, dr.errorFlags, dr.errorPort);
+        } else {
+            v2log("\nELDEN_VIDEO_V3 skipped reason=boot_arg_disabled\n");
+        }
+    }
 
     __atomic_store_n(&gWorkerActive, 0u, __ATOMIC_RELEASE);
     thread_terminate(current_thread());

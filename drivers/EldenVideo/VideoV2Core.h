@@ -722,6 +722,8 @@ constexpr uint16_t kStreams[2] = {kStreamNs, kStreamNsPxl};
 constexpr unsigned kSyncPolls = 100000u;
 
 constexpr unsigned kTablePages = 4u;
+constexpr unsigned kArenaL3Pages = 16u;                    // 16 x 2 MiB = 32 MiB session arena
+constexpr unsigned kSessionTablePages = kTablePages + kArenaL3Pages; // 20 pages = 80 KiB
 constexpr unsigned kWindowPages = kUcRegionBytes / 4096u; // 1024
 constexpr unsigned kUcPages = kUcBytes / 4096u;           // 770
 constexpr uint64_t kOutMask = 0x0000fffffffff000ull;
@@ -751,6 +753,7 @@ struct Routed {
 struct Tables {
     uint64_t *cpu = nullptr;
     uint64_t pa = 0u;
+    unsigned pageCount = kTablePages;
 };
 
 struct Fault {
@@ -839,14 +842,17 @@ Plan planSmmu(Read rd) {
 }
 
 inline bool buildTables(Tables &t, const uint64_t *pages, unsigned count, uint64_t scratch) {
-    if (!t.cpu || (t.pa & 0xfffu) || t.pa < kXnuDramBase || t.pa >= kXnuDramEnd || !pages || count != kUcPages) {
+    if (!t.cpu || t.pageCount < kTablePages || t.pageCount > kSessionTablePages ||
+        (t.pa & 0xfffu) || t.pa < kXnuDramBase || t.pa >= kXnuDramEnd ||
+        static_cast<uint64_t>(t.pageCount) * 4096u > kXnuDramEnd - t.pa ||
+        !pages || count != kUcPages) {
         return false;
     }
     if ((scratch & 0xfffu) || scratch < kXnuDramBase || scratch >= kXnuDramEnd) return false;
     for (unsigned i = 0; i < count; ++i) {
         if ((pages[i] & 0xfffu) || pages[i] < kXnuDramBase || pages[i] >= kXnuDramEnd) return false;
     }
-    for (unsigned i = 0; i < kTablePages * 512u; ++i) t.cpu[i] = 0u;
+    for (unsigned i = 0; i < t.pageCount * 512u; ++i) t.cpu[i] = 0u;
     uint64_t *l1 = t.cpu;
     uint64_t *l2 = t.cpu + 512u;
     uint64_t *l3 = t.cpu + 1024u;
@@ -862,7 +868,7 @@ inline bool buildTables(Tables &t, const uint64_t *pages, unsigned count, uint64
 
 inline uint64_t walk(const Tables &t, uint32_t iova) {
     auto at = [&](uint64_t pa) -> uint64_t {
-        if (pa < t.pa || pa >= t.pa + kTablePages * 4096u) return 0u;
+        if (pa < t.pa || pa >= t.pa + static_cast<uint64_t>(t.pageCount) * 4096u) return 0u;
         return t.cpu[(pa - t.pa) / 8u];
     };
     uint64_t d = at(t.pa + 8u * (iova >> 30));
@@ -900,9 +906,10 @@ inline bool cbarRestorable(uint32_t v, uint32_t idr0) {
 }
 
 template <class O>
-const char *apply(const Plan &p, uint64_t tablePa, O &ops, Routed &done) {
+const char *apply(const Plan &p, uint64_t tablePa, O &ops, Routed &done, unsigned tablePages = kTablePages) {
     if (p.error) return p.error;
-    if (!tablePa || (tablePa & 0xfffu) || ((tablePa + kTablePages * 4096u - 1u) >> kPaBits[p.pasize])) {
+    if (!tablePa || (tablePa & 0xfffu) || tablePages < kTablePages || tablePages > kSessionTablePages ||
+        ((tablePa + static_cast<uint64_t>(tablePages) * 4096u - 1u) >> kPaBits[p.pasize])) {
         return "table_pa_invalid";
     }
     // Check no active S1 bank holds our ASID
@@ -1298,6 +1305,7 @@ struct DmaBundle {
     uint64_t scratch = 0u;
     uint64_t *tables = nullptr;
     uint64_t tablesPa = 0u;
+    unsigned tablePages = vsmmu::kTablePages;
 };
 
 struct ScmCallResult {
@@ -1384,10 +1392,11 @@ public:
         dmaHeld = true;
         tables.cpu = dma.tables;
         tables.pa = dma.tablesPa;
+        tables.pageCount = dma.tablePages ? dma.tablePages : vsmmu::kTablePages;
         if (!vsmmu::buildTables(tables, dma.pages, vsmmu::kUcPages, dma.scratch)) {
             return failAndTeardown("smmu_tables", kErrSmmu);
         }
-        hw.cleanToPoc(tables.cpu, vsmmu::kTablePages * 4096u);
+        hw.cleanToPoc(tables.cpu, static_cast<uint64_t>(tables.pageCount) * 4096u);
         for (unsigned i = 0; i < vsmmu::kWindowPages; ++i) {
             const uint64_t want = i < vsmmu::kUcPages ? dma.pages[i] : dma.scratch;
             if (vsmmu::walk(tables, kIovaBase + 4096u * i + 0x10u) != want + 0x10u) {
@@ -1408,7 +1417,7 @@ public:
         rep.hwVer = ops.rd(kIrisBase + kWrapperHwVersion);
 
         // 5. Apply Apps SMMU bank & 0x1940/0x1947 routes
-        if (const char *why = vsmmu::apply(plan, tables.pa, ops, routed)) {
+        if (const char *why = vsmmu::apply(plan, tables.pa, ops, routed, tables.pageCount)) {
             (void)why;
             return failAndTeardown("smmu_apply", kErrSmmu);
         }
@@ -1560,6 +1569,18 @@ public:
         return rep.teardownRc;
     }
 
+    int sendHfi(uint32_t bytes) {
+        if (hfi::writePacket(mem, hfi::kCmdq, tx, bytes, [this] { hw.barrier(); }) != 0) return kErrHfi;
+        ops.wr(kIrisBase + kForbiddenCpuIcSoftInt, kSoftIntH2a);
+        return kOk;
+    }
+    void drainDebug() {
+        for (unsigned n = 0; n < 32u; ++n) {
+            uint32_t dbytes = 0u;
+            if (hfi::readPacket(mem, hfi::kDbgq, rx, sizeof(rx), &dbytes, [this] { hw.barrier(); }) == 1) break;
+        }
+    }
+
 private:
     int fail(const char *stage, int rc) {
         rep.rc = rc;
@@ -1572,11 +1593,6 @@ private:
         (void)teardown();
         return rc;
     }
-    int sendHfi(uint32_t bytes) {
-        if (hfi::writePacket(mem, hfi::kCmdq, tx, bytes, [this] { hw.barrier(); }) != 0) return kErrHfi;
-        ops.wr(kIrisBase + kForbiddenCpuIcSoftInt, kSoftIntH2a);
-        return kOk;
-    }
     int waitHfi(hfi::Reply &r, uint32_t timeoutMs) {
         const uint64_t start = hw.nowUs();
         const uint32_t target = mem.ld(hfi::qhdr(hfi::kCmdq) + hfi::kQWrite);
@@ -1588,10 +1604,7 @@ private:
                 if (rc == -2) continue;
                 if (rc != 0 || !hfi::parseResponse(rx, bytes, r)) return kErrHfi;
             }
-            for (unsigned n = 0; n < 32u; ++n) {
-                uint32_t dbytes = 0u;
-                if (hfi::readPacket(mem, hfi::kDbgq, rx, sizeof(rx), &dbytes, [this] { hw.barrier(); }) == 1) break;
-            }
+            drainDebug();
             if (power.controllerReadable()) {
                 const uint32_t irq = ops.rd(kIrisBase + kWrapperIntrStatus);
                 if (irq & (1u << 3)) {
