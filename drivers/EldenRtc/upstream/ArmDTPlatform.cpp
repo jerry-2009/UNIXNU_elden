@@ -142,9 +142,12 @@ const char *ArmDTPlatform::deleteList (void)
   return "()";
 }
 
+// Exclude 'options' so IODTPlatformExpert::processTopLevel() does not create
+// a placeholder IOPlatformDevice nub at IODeviceTree:/options that shadows
+// the canonical IODTNVRAM service published by publishNVRAM().
 const char *ArmDTPlatform::excludeList (void)
 {
-  return "()";
+  return "('options')";
 }
 
 bool ArmDTPlatform::hasNVRAMProxy (IOService *provider)

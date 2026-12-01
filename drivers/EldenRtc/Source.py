@@ -35,4 +35,10 @@ def platform():
             'void (*set) (uint64_t) = __atomic_load_n (&gClockSet, __ATOMIC_ACQUIRE);\n  if (set == nullptr) set = elden_rtc_clock_set;'
         )
     )
-    return (text[:position]+block+text[position:]).encode()
+    merged = text[:position]+block+text[position:]
+    excl_old = 'const char *ArmDTPlatform::excludeList (void)\n{\n  return "()";\n}'
+    excl_new = 'const char *ArmDTPlatform::excludeList (void)\n{\n  return "(\'options\')";\n}'
+    if merged.count(excl_old) != 1:
+        raise ValueError('ArmDTPlatform::excludeList anchor changed')
+    merged = merged.replace(excl_old, excl_new, 1)
+    return merged.encode()
