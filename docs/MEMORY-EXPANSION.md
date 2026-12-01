@@ -233,9 +233,21 @@ RAM Data扩容也单独记录：调整实际APFS容器和RAM块设备大小、�
   - SHA256：`af3cbb2f430ae573160493268faeef9b4908475024243008867a097c9ea2a4c6`（`100,663,296 B`，唯一 session `be09edacde76990c`）；
   - 全套静态门禁全绿：`accepted_static=true`、AVB `1738713600/0/3`、`boot_args_bytes=1010 <= 1023`、`30/30` Apple regions、`fp_simd_diffs=0`（5 个窗外补丁 `.o` 均强制 `-target-feature -neon -fp-armv8` 零 FP/SIMD）、`mod_init_func_added=0`（`824 B`）、`_bootstrap_pagetables=36` 页（`147,456 B`）、`tu_debug=""`、零音频、`ELDEN_HAPTICS_HAS_LIMITS=0`/`max_gain=[0,0]`、无 `elden-frame-preview`。
 
-### 10. 今晚下班目视验机四档梯队（W8 + W9 + W10 统一清单）
+### 10. 2026-12-01 下午 W11：CiscoMac 隔离编出 `UEFI-mem16g-outside.fd` 与 13.822 GiB 满血激活日用干净版
+
+- **CiscoMac 隔离构建 `DarwinBoot.efi` 与 `UEFI-mem16g-outside.fd`（`/tmp/elden-uefi-outside-build`，零修改 `/Users/ciscohe/Desktop/UniXNU_elden`）**：
+  - 同步 Windows `research/DarwinBoot @ 98f528d`（含 `5243c68` + `869e2af` 完整 `DarwinOutsideRanges` 实现）至隔离目录 `/tmp/elden-uefi-outside-build/DarwinBoot`，在 `WindowSize.h` 保持 **16 GiB 窗口上限**（`0x400000000ULL`，经 `llvm-objdump` 验证 ARM64 机器码 `423c: mov x9, #-0x400000001`）；
+  - 只读复用 CiscoMac EDK2 `CLANGPDB`（`/Users/ciscohe/toolchains/llvm-20/bin`）与 `MU_BASECORE/BaseTools` 编译出 **`DarwinBoot.efi`**（`36,864 B`，SHA256 `85fee238bed750281dcf32340b4b667a71b6d082e422166b21b2a6e9bde67ef6`），实测包含 `darwinboot-memory-outside`、`darwinboot-memory-size`、`darwinboot-memory-excluded`、`darwinboot-loader-inputs` 与 `payload-disk-outside=0`；
+  - 使用 EDK2 `GenSec` + `GenFfs` + `LzmaCompress` 在已验 `UEFI-mem16g-bound.fd`（`5d26734c...`）内将旧 `1B64AF87-8415-4B57-9B16-680D70913B9F` 替换为等长 `EFI_FV_FILETYPE_FFS_PAD`（其余 222 个 FFS 零偏移），并在 `FVMAIN.Fv` 末尾追加新 `DarwinBoot.ffs`（`0x9036 B`，`State=0xF8`），合成 **`UEFI-mem16g-outside.fd`**（`4,194,304 B`，SHA256 `e351b02c3135b7816351acc5e806495fdbc5e5da412e2da0c63756e2c632c446`）；
+  - 通过 EDK2 递归 `VolInfo`（加载 `GuidedSectionTools.txt`，224/3 文件 0 错误）与 WSL 独立解压回读核验（提取出的 `DarwinBoot.efi` SHA256 逐字节匹配），已拉回 `D:\Desktop\Git\Patch\Y700-Elden\edl_work\stage7-fullstack-m2v-new-gop-pll-ram13p8g-outside-20261201\UEFI-mem16g-outside.fd`（旧 `UEFI-mem16g-bound.fd` 完好未覆盖）。
+- **回填重打包 13.822 GiB 满血激活日用干净版（`flashed_to_device=false`）**：
+  - 路径：`D:\Desktop\Git\Patch\Y700-Elden\edl_work\stage7-fullstack-m2v-new-gop-pll-ram13p8g-outside-20261201\boot-signed-fullstack-m2v-new-gop-pll-13p8g-outside-active-clean.img`
+  - SHA256：`9c58c57adc4cab848be946d03828d12808cb85b1b25bc2a28efa8bd38a73f969`（`100,663,296 B`，`gzip_bytes=24,015,513`，唯一 session `1710c59743627f43`）；
+  - 全套静态门禁全绿：`accepted_static=true`、AVB `1738713600/0/3`、`boot_args_bytes=1010 <= 1023`、`30/30` Apple regions、`fp_simd_diffs=0`、`mod_init_func_added=0`（`824 B`）、`_bootstrap_pagetables=36` 页（`147,456 B`）、UEFI `darwinboot-memory-outside` 字符串与 XNU 20 个新符号全部在位、`tu_debug=""`、零音频、`ELDEN_HAPTICS_HAS_LIMITS=0`/`max_gain=[0,0]`、无 `elden-frame-preview`。
+
+### 11. 今晚下班目视验机四档梯队（W8 + W9 + W11 统一清单）
 
 1. **保底档（8.000 GiB，W8 2/2 真机已过）**：`stage7-fullstack-m2v-new-gop-pll-8g-20261201\boot-signed-fullstack-m2v-new-gop-pll-8g-clean.img`（`c7c76f0e...`，session `5a46d898b427d301`）
 2. **首选档（12.000 GiB，W9 路线 B KVA `+11.629 GiB`）**：`stage7-fullstack-m2v-new-gop-pll-ram12g-16g-offline-20261201\boot-signed-fullstack-m2v-new-gop-pll-12g-clean.img`（`775be881...`，session `e85d9b2eb841a6b2`）
 3. **连续上限档（12.998 GiB，W9 路线 B KVA `+10.625 GiB`）**：`stage7-fullstack-m2v-new-gop-pll-ram12g-16g-offline-20261201\boot-signed-fullstack-m2v-new-gop-pll-maxram-clean.img`（`e48d0cc0...`，session `ee11768046b3e025`）
-4. **窗外收编实验档（13.822 GiB，W10 XNU+ADT 就绪，待 CiscoMac `UEFI-mem16g-outside.fd`）**：`stage7-fullstack-m2v-new-gop-pll-ram13p8g-outside-20261201\boot-signed-fullstack-m2v-new-gop-pll-13p8g-outside-clean.img`（`af3cbb2f...`，session `be09edacde76990c`）
+4. **满血激活档（13.822 GiB，W11 内嵌 `UEFI-mem16g-outside.fd` `e351b02c...`，+844.000 MiB 就绪激活）**：`stage7-fullstack-m2v-new-gop-pll-ram13p8g-outside-20261201\boot-signed-fullstack-m2v-new-gop-pll-13p8g-outside-active-clean.img`（`9c58c57a...`，session `1710c59743627f43`）
