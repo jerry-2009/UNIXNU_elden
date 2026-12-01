@@ -1,0 +1,120 @@
+{
+  "accepted_static": true,
+  "offline_only": true,
+  "flashed_to_device": false,
+  "profile": "stage7-gpu-p2-ram12g-120hz",
+  "route": "Route B (KVA internal submap budget tuning, T1SZ_BOOT=25 unchanged)",
+  "zone_map_va_gib": 16,
+  "compressor_max_gib": 6,
+  "kva_headroom_12g_gib": 11.629,
+  "kva_headroom_16g_gib": 7.613,
+  "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-gpu-p2-ram12g-120hz-20261201\\boot-signed-gpu-p2-ram12g-120hz.img",
+  "image_sha256": "46adf4363c2be206191531c577e54138e0de7c5cfe23b9a78880d4bc2eafcbfd",
+  "image_bytes": 100663296,
+  "gzip_bytes": 30405549,
+  "payload_fat_bytes": 83886080,
+  "bootshim_sha256": "34a99858ec2073071553af5b338bec6cd0a048d895f38828ddcbf8a4a7d42e99",
+  "uefi_fd_name": "UEFI-mem16g-bound.fd",
+  "uefi_fd_sha256": "5d26734c25e1918a487ca2505f3a5fef6d3ac3b822c5c8083a93d73c226ace1d",
+  "kernel_entry_sha256": "22830dfacfe0c9b73a997da6a720612a601bd8ab636a5b1f61284cf89ef62ea1",
+  "kernel_prelinked_sha256": "ea6a8fa7cd4f5495d3a0867b98e05749f1d05349a84116f44834b9b45be20b42",
+  "native_macho_sha256": "f28a54855b92448e67dff4cf78a03bdf3392233fdb9d997bd19bbf63517c63f1",
+  "zalloc_obj_sha256": "273e75df2ad5e04d838368f9f29497bb120e0a9775989c64626c7c872dc95223",
+  "vm_compressor_obj_sha256": "9aac908cbb6e15e16f4a9d19a9b58902dee6c8efe05dae19eca20ba659d591c8",
+  "pmap_obj_sha256": "bdde1545a11d0cb9ec4c5f9030a0c09b25165e47011842cdd5157a56803de4ec",
+  "arm_vm_init_obj_sha256": "27147fc57ae853eefcd82e850d4b34760faeb9a616bc73315bace24de6f08f00",
+  "start_obj_sha256": "7362d2429cd5083573b5e99da05ae0e911c83fee9c0aec6e31b91dcdf6899b7a",
+  "shengufs_obj_sha256": "56da30444aeba5ccfbadec846239c85ed8506c8b24614e4799f80dd6d7e4acc2",
+  "kern_exec_obj_sha256": "09f97a1126fa4ac8e8fdd9ed18debafb5497eb2724cf1daedd466409ae313e50",
+  "display_glue_obj_sha256": "4ed2e393139ebccb28d2ee879455d0c97879d0eafe740a8ee75dcea577605bf3",
+  "memory_window_bytes": 12884901888,
+  "bootstrap_pagetables_bytes": 147456,
+  "bootstrap_pagetables_pages": 36,
+  "start_exact_changes": [
+    {
+      "before": [
+        "d2800202",
+        "mov\tx2, #0x10               ; =16"
+      ],
+      "after": [
+        "d2800482",
+        "mov\tx2, #0x24               ; =36"
+      ]
+    },
+    {
+      "before": [
+        "9140432a",
+        "add\tx10, x25, #0x10, lsl #12 ; =0x10000"
+      ],
+      "after": [
+        "9140932a",
+        "add\tx10, x25, #0x24, lsl #12 ; =0x24000"
+      ]
+    },
+    {
+      "before": [
+        "9140432a",
+        "add\tx10, x25, #0x10, lsl #12 ; =0x10000"
+      ],
+      "after": [
+        "9140932a",
+        "add\tx10, x25, #0x24, lsl #12 ; =0x24000"
+      ]
+    }
+  ],
+  "fp_simd_diffs": 0,
+  "launchd_cache_jobs": 563,
+  "launchd_cache_cdhash": "408e2f320f5822063dca9028a53d37e76025938a",
+  "adrenoprobed_owner_launch_cdhash": "b1bdad82540148ec5a8dc1cf589ffb0f61b8780d",
+  "original_regions_preserved": 30,
+  "mod_init_func_added": 0,
+  "rollback_index": 1738713600,
+  "footer_location": 0,
+  "parent_boot_chain_location": 3,
+  "session": "c01228810b6bc7b4",
+  "boot_args_bytes": 1017,
+  "boot_args_added": [
+    "elden-gpu=1",
+    "elden-gpu-hz=900000000",
+    "sheng-gpu-addon=1"
+  ],
+  "sheng_vsync": 120,
+  "sheng_vsync_fixed": true,
+  "elden_gpu_hz": 900000000,
+  "elden_frame_preview_opt_in_only": true,
+  "elden_frame_preview_in_boot_args": false,
+  "keep_packed_data": true,
+  "darwinboot_preflight": "OK",
+  "trustcache_sha256": "e7b03bc3bfe80f02e6585e4a53343d64ba43ad9bdfa8817df53423cbde15f774",
+  "cdhashes_injected": [
+    "9b44ebbf93deb3fca534cdca888f7a1957cb48d5",
+    "b1bdad82540148ec5a8dc1cf589ffb0f61b8780d",
+    "f6f5b1bf97f8c777df8481cc54efb5c70980c042",
+    "408e2f320f5822063dca9028a53d37e76025938a"
+  ],
+  "adt_sha256": "52ed1fe7868fbb165b9549f68873ac26dc6757c9105ef3b0da81414928fb9e54",
+  "gpuaddon_sha256": "d8bcae3a31db23bbf4fece84957d4b94b56a0f9e18637a4de167e2d8fe9ee0c5",
+  "gpuaddon_bytes": 15412568,
+  "gpuaddon_file_count": 9,
+  "gpuaddon_files": [
+    "addons/NativeAdrenoMetal.bundle/Info.plist",
+    "addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal",
+    "addons/NativeAdrenoMetal.bundle/_CodeSignature/CodeResources",
+    "addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib",
+    "addons/NativeAdrenoMetal.publish",
+    "bin/adrenoprobed",
+    "daemons/org.blu-sharky.adrenoprobed.plist",
+    "prefs/com.apple.backboardd.plist",
+    "tu_debug"
+  ],
+  "native_adreno_metal_publish_present": true,
+  "backboardd_prefs_present": true,
+  "backboardd_prefs_sha256": "fd296e4e9288a53160f03a4ceaa7df47ee08a8d829b1b0aca0373569f8b18baf",
+  "tu_debug": "sysmem,nocb",
+  "elden_haptics_has_limits": 0,
+  "max_gain": [
+    0,
+    0
+  ],
+  "zero_audio": true
+}
