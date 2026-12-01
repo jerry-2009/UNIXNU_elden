@@ -1,0 +1,137 @@
+{
+  "date": "2026-12-01",
+  "wave": "Stage 7 Wave 15 (Afternoon Autonomous Queue - Iris VPU 3.5 EldenVideo V2 PAS 9 + SMMU + HFI Gen2 SYS_INIT)",
+  "branch": "codex/elden-video-v2-hfi-8g",
+  "base_commit": "10c6175",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "Lenovo Y700 Elden (TB322FC / SM8750 / Adreno 830 / WCN7750)",
+    "memory_window_bytes": 8589934592,
+    "memory_window_gib": 8.0
+  },
+  "elden_video_v2_modules": {
+    "files": [
+      "drivers/EldenVideo/VideoV2Hw.h",
+      "drivers/EldenVideo/VideoMdt.h",
+      "drivers/EldenVideo/VideoV2Core.h",
+      "drivers/EldenVideo/EldenVideoV2.cpp",
+      "drivers/EldenVideo/tests/video_v2_host.cpp",
+      "scripts/build_and_package_stage7_elden_video_v2_hfi_8g.py"
+    ],
+    "firmware_injection": {
+      "source_local_only": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\vpu35-firmware-20261201\\vpu35_4v.mbn",
+      "committed_to_git": false,
+      "raw_bytes": 2392776,
+      "sha256": "602adecf46773eed44fe1f0a78d9fb024e5a08e8152d16d9d2fb2df42546dc8c",
+      "zlib9_bytes": 886573,
+      "elf32_phdrs": 22,
+      "loadable_segments": 15,
+      "metadata_bytes": 5564,
+      "carveout_region": "0x9c300000..0x9cb00000 (8 MiB, exact fit)",
+      "kill_switch": "elden-video-v2=0 (default enabled, 0 extra boot-args bytes)"
+    },
+    "host_unit_tests": {
+      "compiler": "g++ -std=c++20 -O2 -Wall -Wextra -Werror (WSL Ubuntu-22.04)",
+      "warnings": 0,
+      "tests_passed": 5,
+      "tests_total": 5,
+      "output": "video_v2_host: ALL 5 TESTS PASS"
+    }
+  },
+  "static_audit": {
+    "accepted_static": true,
+    "profile": "stage7-elden-video-v2-hfi-8g-clean",
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-elden-video-v2-hfi-8g-20261201\\boot-signed-elden-video-v2-hfi-8g-clean.img",
+    "image_sha256": "fa893db21a7aa587e4e8ba5f9a89beccf5f1cfb74cc6e2527950932466aeb0c8",
+    "session": "e1ec6de2062e8611",
+    "boot_args_bytes": 1010,
+    "avb": "1738713600/0/3",
+    "original_regions_preserved": 30,
+    "fp_simd_diffs": 0,
+    "mod_init_func_bytes": 824,
+    "elden_video_v2_obj_sha256": "9fccf938f13df92ecce184fd0beff57b56c2d70eb5b0b89d1ffa0a5cfc33fddc",
+    "cpu_perf_obj_sha256": "ea0f60aae20ad45e216eccc9abb3266a86eb77504a726e435e4a4a09d4762a6f",
+    "shengufs_obj_sha256": "5ca8332cf9639b119fb8e3b34e2650622b82c9a6092d19d3b3148d5f83d33942",
+    "native_macho_sha256": "ef941225e3c72dde18e1fb458096ba7cf6f1a3a7c93f3381ce4802de9965db91",
+    "kernel_prelinked_sha256": "5de6f3c2a6485456ce7b2530fdce74a182b990f2b73267928f95cf8060b90b7a",
+    "kernel_entry_sha256": "de0f222cdf2b61b79cf4456dedc636a41c457054fe110748f5bf268b91486454",
+    "frame_preview_enabled": false,
+    "tu_debug": "",
+    "zero_audio": true,
+    "elden_haptics_has_limits": 0,
+    "max_gain": [0, 0]
+  },
+  "hardware_validation_2_of_2": {
+    "pre_flash": {
+      "verifiedbootstate": "green",
+      "battery_pct": 100,
+      "battery_mv_adb": 4464,
+      "temp_c": 27.1,
+      "fastboot_battery_mv": 4430,
+      "fastboot_battery_soc_ok": "yes",
+      "flash_write_power_mv": 4419,
+      "flash_readback_sha256_match": true
+    },
+    "boot1": {
+      "log_file": "20261201-105131.bin",
+      "log_bytes": 208414,
+      "log_sha256": "467595eeb7adbe7ebba5fdb8b04e8e9e9d36f79549a3ed9256854130ea614b44",
+      "elden_video_v2": {
+        "mdt": "phdrs=22 loadable=15 span=0x800000 meta=5564 stored=1337640",
+        "power": "gdsc_mvs0c=0xfa226800 gdsc_mvs0=0xfa226800 pll0=0xe0000005 hw_ver=0x80300000 rpmh_reqs=2",
+        "smmu": "bank=81 grp0=127 grp1=126 fsr=0x00000000",
+        "scm": "init=0(0/0x0/2) mem=0(0/0x0/1) auth=0(0/0x0/4) mpvar=0(0/0x0/1)",
+        "hfi": "boot_ok=1 ctrl_status=0x40000001 sys_init_done=1 ver_ok=1 hdrs=2 pkts=2 us=1139 wd=0",
+        "firmware_version": "14:vfw-3.5:rel0030-87dd8d278dfb17987c59da5ca4c00f683d6ee243                PROD                 :hyd-lablnx446",
+        "end": "rc=0 stage=none err=ok sfr=[Init SFR msg, NOT an error?]",
+        "shutdown": "L3648: ELDEN_VIDEO_V2 shutdown rc=0 pas_shutdown=0(0/0x0/2) smmu_detached=1 power_off=1 dma_freed=1; L3650: ELDEN_VIDEO_V2 RPC stop=0"
+      },
+      "nvram_write_count": 6,
+      "gop_fence_telemetry": "ELDEN_GOP_FENCE frame queries=4 r0=0 r1=0 none=4 fb=0 early=0 waits=0 irq=0 timer=0 wait_total_us=0 wait_max_us=0 slow=0 forced=0",
+      "gpu": "Elden GPU startup rc=0 requested=1050000000 retained=1; ELDEN_GPU_ADDON files=10 written=2 same=8 failed=0 err=0",
+      "cpu_gov": "ELDEN_CPU_GOV mode=4 peak-khz=2745600,3072000 restore=2/2 release clean=1 held=0 transfers=251; RPC stop=1",
+      "motion": "icm4x6xa accel+gyro qualified (avail=1 phys=1)",
+      "thermal_max_c": 30.692,
+      "panic_count": 0,
+      "serror_count": 0,
+      "real_smmu_fault_count": 0,
+      "shutdown_fence": "ELDEN_VIDEO_V2 shutdown rc=0 -> ELDEN_CPU_GOV RPC stop=1 -> ELDEN_UFS_IDLE stop=0 -> ELDEN_DATA REBOOT_FENCE durable=1 closed=1 -> ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7"
+    },
+    "boot2": {
+      "log_file": "20261201-105443.bin",
+      "log_bytes": 208041,
+      "log_sha256": "c5ce7e7860cb3d7901f9974ab9e38500cf8397f2dfe4d88b64d116d712a75dfc",
+      "elden_video_v2": {
+        "mdt": "phdrs=22 loadable=15 span=0x800000 meta=5564 stored=1337640",
+        "power": "gdsc_mvs0c=0xfa226800 gdsc_mvs0=0xfa226800 pll0=0xe0000005 hw_ver=0x80300000 rpmh_reqs=2",
+        "smmu": "bank=81 grp0=127 grp1=126 fsr=0x00000000",
+        "scm": "init=0(0/0x0/3) mem=0(0/0x0/1) auth=0(0/0x0/3) mpvar=0(0/0x0/1)",
+        "hfi": "boot_ok=1 ctrl_status=0x40000001 sys_init_done=1 ver_ok=1 hdrs=2 pkts=2 us=1140 wd=0",
+        "firmware_version": "14:vfw-3.5:rel0030-87dd8d278dfb17987c59da5ca4c00f683d6ee243                PROD                 :hyd-lablnx446",
+        "end": "rc=0 stage=none err=ok sfr=[Init SFR msg, NOT an error?]",
+        "shutdown": "L3680: ELDEN_VIDEO_V2 shutdown rc=0 pas_shutdown=0(0/0x0/1) smmu_detached=1 power_off=1 dma_freed=1; L3682: ELDEN_VIDEO_V2 RPC stop=0"
+      },
+      "nvram_write_count": 6,
+      "gop_fence_telemetry": "ELDEN_GOP_FENCE frame queries=8 r0=0 r1=0 none=8 fb=0 early=0 waits=0 irq=0 timer=0 wait_total_us=0 wait_max_us=0 slow=0 forced=0",
+      "gpu": "Elden GPU startup rc=0 requested=1050000000 retained=1; ELDEN_GPU_ADDON files=10 written=2 same=8 failed=0 err=0",
+      "cpu_gov": "ELDEN_CPU_GOV mode=4 peak-khz=2745600,3072000 restore=2/2 release clean=1 held=0 transfers=317; RPC stop=1",
+      "motion": "icm4x6xa accel+gyro qualified (avail=1 phys=1)",
+      "thermal_max_c": 32.035,
+      "panic_count": 0,
+      "serror_count": 0,
+      "real_smmu_fault_count": 0,
+      "shutdown_fence": "ELDEN_VIDEO_V2 shutdown rc=0 -> ELDEN_CPU_GOV RPC stop=1 -> ELDEN_UFS_IDLE stop=0 -> ELDEN_DATA REBOOT_FENCE durable=1 closed=1 -> ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7"
+    }
+  },
+  "stock_android_restore": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "fastboot_restore_mv": 4397,
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_pct": 97,
+    "battery_mv": 4440,
+    "temp_c": 30.9,
+    "screen_off_keyevent_223": true
+  }
+}
