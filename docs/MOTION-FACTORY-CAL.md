@@ -78,3 +78,18 @@
    - **实测现象（`r6`）**：开机约 **15–20 秒**、文件服务推进至 **`opens=160`（`calls=684`）附近**时，**ADSP 整条 GLINK 链路（含 `ELDEN_PMIC`、`ELDEN_UCSI` 与 SSC）同步超时失联**。
    - **安全与稳定性基线**：全过程保持 **0 panic / 0 SMMU fault**，未触发内核崩溃或 SMMU 越界，回程与 Stock 恢复正常。
    - **当前定位结论与后续排查**：同步超时波及整条 ADSP GLINK（不仅限于 SSC 通道），说明诱因指向 ADSP 侧在 `opens=160` 附近触发的传感探针/固件状态异常或共享传输/资源死锁，而非单纯文件缺失或权限拒绝。代码保留在本地独立工作树 `codex/elden-motion-factory-cal`，待下一步对照 ADSP `opens=160` 前后的具体访问路径与探针序列定位确切诱因。
+
+## 6. 2026-12-01 白天第五波全线突破：`emo=2` `r8` 根治 `sns_watchdog.c:84` 并解锁真实 `icm4x6xa` `accel` & `gyro`
+
+> **分支与提交**：`origin/codex/elden-motion-factory-cal` @ `f30318b640663707328e1bdbb1289ff9fedb5d8d`（仅含源码与审计证据，零固件/二进制入库；`main` 内核源码零改动）。
+
+1. **精确根因定位与 120× FastRPC 提速修复**：
+   - **根因**：`elden_sensor_memory_native_publish()` 每次 FastRPC `next2` 均调用完整的 `elden_smmu_shared_observe()`（约 900 次非缓存 SMMU MMIO 读取 × 2 = ~1,800 次读 / ~24 ms），导致 681 次文件监听调用耗时拉长至 ~18 秒，直接触发 ADSP `sns_watchdog.c:84` 致命看门狗复位并拖垮整条 ADSP GLINK 链路。
+   - **修复（`r8`）**：热路径切换为轻量 `sensor_memory_admit()` + `dsb sy`，仅每 1,024 次调用执行一次周期 `observe`，并采用 16× 紧凑 drain 循环与静默 per-open `IOLog`。
+   - **性能实测**：FastRPC 文件服务吞吐暴涨 **120×**——**600 次调用仅耗时 125 ms**，**3,600 次调用仅耗时 720 ms（~5,000 次/秒）**。
+2. **真机硬件验收结果（`boot-r8.img` `ac9e336a...`，Session `c154c97c2f1773f9`）**：
+   - **ADSP / PMIC 全程健康**：**0 `ELDEN_ADSP FATAL`**、**0 `sns_watchdog`**、`ELDEN_PMIC` 稳定存活至 **`cycle=34`**（0 超时）。
+   - **解锁真实 6 轴 IMU（`TDK-Invensense icm4x6xa`）**：
+     - **`accel`**：SUID `61ab5376b4a5c9aa:58442ede47acd316`，持续采样 **1,953 帧**，静置重力矢量 **`mag = 0.9968 g`（`9.775 m/s²`，平放 `rot=0`）**，证实 ADSP 已正确应用同机出厂 `fac_cal.bias`；
+     - **`gyro`**：SUID `149aec423efc86a1:454ade501760a30f`，持续采样 **1,953 帧**。
+   - **系统稳定性基线**：**0 panic**、**0 SMMU fault**、`ELDEN_UFS_IDLE stop=0`、`REBOOT_FENCE durable=1 closed=1`，并已恢复 Stock Android 绿锁熄屏冷却。

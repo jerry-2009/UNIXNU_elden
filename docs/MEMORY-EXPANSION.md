@@ -186,3 +186,14 @@ RAM Data扩容也单独记录：调整实际APFS容器和RAM块设备大小、�
     - `kernel.macho`（prelinked）SHA256：`ec92f51486189d2f259286fb13faa7062b7730fd26ed761a83bf1585bf3c5bb2`
     - `entry/kernel.macho` SHA256：`31aba2a6b6774144be2498157b5bc3fe992fa4b1e53f542ead33be326cdad3db`
   - 静态门禁全绿：`original_regions_preserved = 30/30`、`added_mod_init_func = 0`、`fp_simd_diff_total = 0`、`zero_audio = true`、`max_gain = [0, 0]`、`boot_args_bytes = 1020 <= 1023`、`flashed_to_device = false`，留待白天目视验机。
+
+### 7. 2026-12-01 白天合流：GPU Phase 2 (120 Hz / 900 MHz) + 8 GiB 实测通关与 12 GiB 离线预打包就绪
+
+- **GPU Phase 2 120 Hz / 900 MHz + 8.000 GiB RAM 真机 2/2 一次通过**（`origin/codex/gpu-p2-ram8g-combined` @ `e2b8f12b0d96734e0f243aebaeccf2c1c0d3b50d`）：
+  - 镜像 `boot-signed-gpu-p2-ram8g-120hz.img`（SHA256 `b31f87d6f8821fdb95def51d37bbbd9a0ec24b00e423980e1bf15bf083fed7ae`，session `b8806b3563f80b03`）在 8.000 GiB（`2,097,152` 页）基线上启用 `sheng-vsync=120` + `elden-gpu-hz=900000000` 并去除常态 WC 显存读回抖动（`frame_begin_count=0`，`elden-frame-preview` 改为显式 opt-in），连续 **2/2 次冷启全通**（19/19 & 31/31 BGRA swaps，最高温 **27.9°C**，0 panic / 0 SMMU fault）。
+- **GPU Phase 2 120 Hz / 900 MHz + 12.000 GiB KVA 路线 B 纯离线预打包与静态审计全绿**（`origin/codex/gpu-p2-ram12g-120hz` @ `edbeb62`）：
+  - 离线合流 `e2b8f12b`（120 Hz / 900 MHz / opt-in preview）与 `316a063a`（路线 B：`ZONE_MAP_VA_SIZE` `24->16 GiB`、`compressor_pool_max_size <= 6 GiB`、`BOOTSTRAP_TABLE_SIZE=36` 页，12 GiB 富余 **`+11.629 GiB`**），搭配已验证的 `UEFI-mem16g-bound.fd`（`5d26734c25e1918a487ca2505f3a5fef6d3ac3b822c5c8083a93d73c226ace1d`）与 `12.000 GiB`（`0x300000000`）ADT 窗口；
+  - 本地签名镜像：`D:\Desktop\Git\Patch\Y700-Elden\edl_work\stage7-gpu-p2-ram12g-120hz-20261201\boot-signed-gpu-p2-ram12g-120hz.img`
+    - SHA256：`46adf4363c2be206191531c577e54138e0de7c5cfe23b9a78880d4bc2eafcbfd`（`100,663,296 B`，`gzip_bytes=30,405,549`，唯一 session `c01228810b6bc7b4`）；
+    - 静态审计全过：`accepted_static=true`、`flashed_to_device=false`、AVB `1738713600/0/3`、`boot_args_bytes=1017 <= 1023`、`30/30` Apple regions、`fp_simd_diffs=0`、`mod_init_func_added=0`、`_bootstrap_pagetables=36` 页（`147,456 B`）、零音频、`ELDEN_HAPTICS_HAS_LIMITS=0` / `max_gain=[0, 0]`；
+  - 纯构建脚本与静态审计 JSON 已推送至 `origin/codex/gpu-p2-ram12g-120hz`（零二进制入库），留待用户下班回家在平板前一键目视验机。
