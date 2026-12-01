@@ -1,0 +1,230 @@
+{
+  "milestone": "Afternoon Wave 6: 8.000 GiB Full-Stack + New m2v (AdrenoMetal 7494126 + metal2vulkan 87a869f7 + patches 0001-0014) - Strict 2/2 Cold Reboot & Visual PNG Zero-Corruption Pass",
+  "date_utc": "2026-12-01",
+  "date_local": "2026-12-01+08:00",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "Lenovo Y700 (TB322FC)",
+    "soc": "SM8750 (6x Oryon Silver NCC0 + 2x Oryon Prime NCC1, Adreno 830, TDK-Invensense icm4x6xa)"
+  },
+  "branch": "codex/fullstack-m2v-new-8g",
+  "base_commit": "c6cf3cbe",
+  "m2v_new_ciscomac_isolated_build": {
+    "build_root": "/tmp/elden-m2v-new-build",
+    "adrenometal_branch": "a830-sm8750-m2v-new",
+    "adrenometal_commit": "74941260ac45fdd6977f2d6706ffbedb8b21cffa",
+    "adrenometal_build_fix_commit": "102e7dcf6054e4a7485206efda6108dfb4184a33",
+    "metal2vulkan_commit": "87a869f7",
+    "patches": "0001-0014",
+    "unixnu_official_scripts_commit": "4765758",
+    "artifacts": {
+      "NativeAdrenoMetal": {
+        "bytes": 11904688,
+        "sha256": "ff73e867499278e721ce27da8f45a8820b91c37b5101080c2e53f4b5b2b6867c",
+        "cdhash": "34ea3c61956cabbd13ed6a08a3de6186f024eb7e"
+      },
+      "adrenoprobed": {
+        "bytes": 129664,
+        "sha256": "78eda97d0507c11295f3571a5a3a756272e3f03a761a52b8008240e17d2e80ce",
+        "cdhash": "7ebe512623e9b8ba13eb5c53217c7afcc2ca925a"
+      },
+      "libvulkan_freedreno.dylib": {
+        "bytes": 17362048,
+        "sha256": "a58533d61bcb0fef05aa8724cc3195d135b2dc900910cda004ca966ee6bb37d2",
+        "cdhash": "f6f5b1bf97f8c777df8481cc54efb5c70980c042"
+      }
+    },
+    "all_trust_cdhashes": [
+      "34ea3c61956cabbd13ed6a08a3de6186f024eb7e",
+      "7ebe512623e9b8ba13eb5c53217c7afcc2ca925a",
+      "f6f5b1bf97f8c777df8481cc54efb5c70980c042",
+      "408e2f320f5822063dca9028a53d37e76025938a"
+    ]
+  },
+  "preview_image_static_audit": {
+    "accepted_static": true,
+    "profile": "stage7-fullstack-m2v-new-8g",
+    "frame_preview_enabled": true,
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-m2v-new-8g-20261201\\boot-signed-fullstack-m2v-new-8g.img",
+    "image_sha256": "1ecc92dbe9d65e7c7d81e7909d31c4e8803d5aa9924a7c650f9b8ada6cfe90a2",
+    "image_bytes": 100663296,
+    "gzip_bytes": 23999651,
+    "session": "3caf17554891af6c",
+    "boot_args_bytes": 1005,
+    "ecp_mode": 4,
+    "emo_mode": 2,
+    "pack_bin_sha256": "c15444508fce07f79c0e61b794516d64ae66b2855d709745a9f4b9c1f1a1b25b",
+    "pack_bin_bytes": 661117,
+    "pack_zlib_bytes": 52515,
+    "cpu_caps_khz": {
+      "ncc0_silver": 2745600,
+      "ncc1_prime": 3072000
+    },
+    "thermal_cutoff_c": 40.0,
+    "cpu_perf_obj_sha256": "07a64522b2bb347a67e9f8c09eb32a53b928fc8814539d3942a4aca73478b33a",
+    "shengufs_obj_sha256": "38de4044793967ddce7c359af01a32d9a29ab648c3170770c5e2e20f8cf55231",
+    "motion_ar_sha256": "1fc384ee809b1a60a09bb9cd5230e919e4b114f74362fd0527907876936410",
+    "native_macho_sha256": "00fec6670d0c5fce816ecf5b87d905a58d8a4080763ba97c300ea04c35a5a0a0",
+    "kernel_prelinked_sha256": "3afee8b1c4a4531309e33a6f1c0894ee11990842207d6ab4487e88fee219478f",
+    "kernel_entry_sha256": "0a0ee3896939fec9a9b71b793de296616e7e47278d4395024f131e1edd14ea0c",
+    "memory_window_bytes": 8589934592,
+    "sheng_vsync": 120,
+    "elden_gpu_hz": 1050000000,
+    "tu_debug": "",
+    "original_regions_preserved": 30,
+    "mod_init_func_bytes": 824,
+    "fp_simd_diffs": 0,
+    "avb": {
+      "rollback_index": 1738713600,
+      "footer_location": 0,
+      "parent_boot_chain_location": 3
+    },
+    "elden_haptics_has_limits": 0,
+    "max_gain": [0, 0],
+    "zero_audio": true
+  },
+  "clean_daily_image_static_audit": {
+    "accepted_static": true,
+    "profile": "stage7-fullstack-m2v-new-8g-clean",
+    "frame_preview_enabled": false,
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-m2v-new-8g-20261201\\boot-signed-fullstack-m2v-new-8g-clean.img",
+    "image_sha256": "2d6a25d2a73cb7f4ffaafff98bb2e5e7ac7fa2dd982e675f3e920bf164145529",
+    "image_bytes": 100663296,
+    "gzip_bytes": 23999651,
+    "session": "69b8f2e076b1b993",
+    "boot_args_bytes": 1010,
+    "ecp_mode": 4,
+    "emo_mode": 2,
+    "pack_bin_sha256": "c15444508fce07f79c0e61b794516d64ae66b2855d709745a9f4b9c1f1a1b25b",
+    "pack_bin_bytes": 661117,
+    "pack_zlib_bytes": 52515,
+    "native_macho_sha256": "8f2ae0efabcfb0d431b3f6b1a2ace2287997c05a302c485d938cf5ce01a0b842",
+    "kernel_prelinked_sha256": "d4ba7143a8a3dabc9079d43cd85a36911715032294b99dd26ea0c68445986c92",
+    "kernel_entry_sha256": "77bd0739066174acdbb47435c7b179c7802519a4e8dcd6cab55e9567d6e3dd5b",
+    "memory_window_bytes": 8589934592,
+    "sheng_vsync": 120,
+    "elden_gpu_hz": 1050000000,
+    "tu_debug": "",
+    "original_regions_preserved": 30,
+    "mod_init_func_bytes": 824,
+    "fp_simd_diffs": 0,
+    "avb": {
+      "rollback_index": 1738713600,
+      "footer_location": 0,
+      "parent_boot_chain_location": 3
+    },
+    "elden_haptics_has_limits": 0,
+    "max_gain": [0, 0],
+    "zero_audio": true
+  },
+  "flash_write": {
+    "image_sha256": "1ecc92dbe9d65e7c7d81e7909d31c4e8803d5aa9924a7c650f9b8ada6cfe90a2",
+    "full_readback_sha256": "1ecc92dbe9d65e7c7d81e7909d31c4e8803d5aa9924a7c650f9b8ada6cfe90a2",
+    "only_disk_target": "boot_a LUN4:113318+24576",
+    "battery_mv": 4422,
+    "battery_soc_ok": "yes",
+    "gpt_identity_checked": true,
+    "success": true
+  },
+  "cold_reboot_gate": {
+    "required": "2/2",
+    "passed": "2/2",
+    "visual_png_zero_corruption_verified": true,
+    "lockscreen_png": {
+      "source": 7,
+      "width": 238,
+      "height": 380,
+      "crc32": "4a9c153c",
+      "crc_ok": true,
+      "bytes_ok": true,
+      "png_sha256": "daad013fdfe568afbe7c1a6041ae7a2514a133f276f907bcea39a43c59d79033",
+      "visual_inspection": "Sharp lock-screen frame identical across boot1 and boot2 with zero corruption, tearing, or color shift"
+    },
+    "runs": [
+      {
+        "run": 1,
+        "log_file": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-m2v-new-8g-20261201\\boot1\\20261201-060955.bin",
+        "log_bytes": 1134124,
+        "log_sha256": "43b28605dd5c9020ff1fbd8e0460c04bafe6093ffae1c34a5d8301a7c3f9d336",
+        "ram_physbase": "8c007c000",
+        "ram_physsize": "200000000",
+        "gpu_startup": "Elden GPU startup rc=0 requested=1050000000 retained=1",
+        "gpu_addon": "ELDEN_GPU_ADDON files=10 written=6 same=4 failed=0 err=0 ext=5/0 daemons=5/0 bin=5/0",
+        "vsync_hz": 120,
+        "gpu_fault_or_hang_count": 0,
+        "m2v_codesign_reject_count": 0,
+        "panic_count": 0,
+        "cpu_gov_release": "ELDEN_CPU_GOV mode=4 release clean=1 held=0 transfers=723",
+        "motion_sensor": "icm4x6xa (TDK-Invensense, accel+gyro qualified)",
+        "thermal_max_c": 32.203,
+        "shutdown_fence": [
+          "ELDEN_DATA REBOOT_FENCE durable=1 closed=1",
+          "ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7"
+        ],
+        "frames": [
+          {
+            "file": "boot1_frame1_src6.png",
+            "id": 1,
+            "source": 6,
+            "crc32": "82ad1d95",
+            "png_sha256": "68e32c47545b166db9979f97903c5d62a4713035a1ac133a390cab7633ddd5ea"
+          },
+          {
+            "file": "boot1_frame2_src7.png",
+            "id": 2,
+            "source": 7,
+            "crc32": "4a9c153c",
+            "png_sha256": "daad013fdfe568afbe7c1a6041ae7a2514a133f276f907bcea39a43c59d79033"
+          }
+        ]
+      },
+      {
+        "run": 2,
+        "log_file": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-m2v-new-8g-20261201\\boot2\\20261201-061259.bin",
+        "log_bytes": 1142157,
+        "log_sha256": "9d5953623b231a23ef22941dde00871340037d1d3cbd79d182c8bb5d439a753e",
+        "ram_physbase": "8c007c000",
+        "ram_physsize": "200000000",
+        "gpu_startup": "Elden GPU startup rc=0 requested=1050000000 retained=1",
+        "gpu_addon": "ELDEN_GPU_ADDON files=10 written=2 same=8 failed=0 err=0 ext=5/0 daemons=5/0 bin=5/0",
+        "vsync_hz": 120,
+        "gpu_fault_or_hang_count": 0,
+        "m2v_codesign_reject_count": 0,
+        "panic_count": 0,
+        "cpu_gov_release": "ELDEN_CPU_GOV mode=4 release clean=1 held=0 transfers=701",
+        "motion_sensor": "icm4x6xa (TDK-Invensense, accel+gyro qualified, 1950 accel + 1950 gyro samples, mag_mms2=996)",
+        "thermal_max_c": 33.548,
+        "shutdown_fence": [
+          "ELDEN_DATA REBOOT_FENCE durable=1 closed=1",
+          "ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7"
+        ],
+        "frames": [
+          {
+            "file": "boot2_frame1_src6.png",
+            "id": 1,
+            "source": 6,
+            "crc32": "82ad1d95",
+            "png_sha256": "68e32c47545b166db9979f97903c5d62a4713035a1ac133a390cab7633ddd5ea"
+          },
+          {
+            "file": "boot2_frame2_src7.png",
+            "id": 2,
+            "source": 7,
+            "crc32": "4a9c153c",
+            "png_sha256": "daad013fdfe568afbe7c1a6041ae7a2514a133f276f907bcea39a43c59d79033"
+          }
+        ]
+      }
+    ]
+  },
+  "stock_android_restore": {
+    "image": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\signing\\phase5_resign\\boot_signed.img",
+    "full_readback_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_level_pct": 97,
+    "battery_voltage_mv": 4434,
+    "battery_temp_c": 32.5,
+    "screen_off_keyevent_223": true
+  }
+}
