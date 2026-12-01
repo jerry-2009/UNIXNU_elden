@@ -93,3 +93,8 @@
      - **`accel`**：SUID `61ab5376b4a5c9aa:58442ede47acd316`，持续采样 **1,953 帧**，静置重力矢量 **`mag = 0.9968 g`（`9.775 m/s²`，平放 `rot=0`）**，证实 ADSP 已正确应用同机出厂 `fac_cal.bias`；
      - **`gyro`**：SUID `149aec423efc86a1:454ade501760a30f`，持续采样 **1,953 帧**。
    - **系统稳定性基线**：**0 panic**、**0 SMMU fault**、`ELDEN_UFS_IDLE stop=0`、`REBOOT_FENCE durable=1 closed=1`，并已恢复 Stock Android 绿锁熄屏冷却。
+
+## 7. 2026-12-01 下午 W4/W5 满血全栈合流验收与 12G / 12.998G 离线就绪
+
+- **W4 8.000 GiB 终极全栈真机 2/2 一次通过（`origin/codex/fullstack-gpu-cpu-motion-8g` @ `c6cf3cbe`）**：`EldenMotion` `emo=2` `r8`（本地 `pack.bin` 7/7 封签，零固件入库）与 **Adreno 830 满血片上 GMEM 1050 MHz (`bw=7`) 120 Hz** 及 **`ecp=4` 8 核 3.07 GHz SCMI 动态调频** 同镜合流，连续 2/2 冷启一次通过（真机采样 220/258 帧真 `icm4x6xa` IMU、`~9.8 m/s²`，32/32 & 29/29 BGRA swaps，最高温 32.5°C，0 panic / 0 SMMU fault）。
+- **W5 12.000 GiB & 12.998 GiB 离线全栈镜像同步就绪（`origin/codex/fullstack-ram12g-16g-offline` @ `eb7df05`）**：上述完整 `EldenMotion` `emo=2` `r8` 栈已同步编入 12.000 GiB（`39e85ec8...`，session `0815ef8eca47b9d0`）与 12.998 GiB 最大连续内存（`b370bfa5...`，session `fe9c74ec6190c695`）两枚离线镜像（`flashed_to_device=false`，静态审计全绿），下一步推进板级 `orient` (`+x,-y,-z`) 与 `Orientation` 自动旋屏消费端绑定。

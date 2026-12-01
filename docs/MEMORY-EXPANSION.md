@@ -197,3 +197,21 @@ RAM Data扩容也单独记录：调整实际APFS容器和RAM块设备大小、�
     - SHA256：`46adf4363c2be206191531c577e54138e0de7c5cfe23b9a78880d4bc2eafcbfd`（`100,663,296 B`，`gzip_bytes=30,405,549`，唯一 session `c01228810b6bc7b4`）；
     - 静态审计全过：`accepted_static=true`、`flashed_to_device=false`、AVB `1738713600/0/3`、`boot_args_bytes=1017 <= 1023`、`30/30` Apple regions、`fp_simd_diffs=0`、`mod_init_func_added=0`、`_bootstrap_pagetables=36` 页（`147,456 B`）、零音频、`ELDEN_HAPTICS_HAS_LIMITS=0` / `max_gain=[0, 0]`；
   - 纯构建脚本与静态审计 JSON 已推送至 `origin/codex/gpu-p2-ram12g-120hz`（零二进制入库），留待用户下班回家在平板前一键目视验机。
+
+### 8. 2026-12-01 下午 W4/W5 终极全栈合流与 12.000 GiB / 12.998 GiB 最大连续内存离线构建
+
+- **下午 W4 — 8.000 GiB 终极全栈大合流真机 2/2 一次通过（`origin/codex/fullstack-gpu-cpu-motion-8g` @ `c6cf3cbe`）**：
+  - 在 8.000 GiB 基线上一次性合流下午 W1/W2 **Adreno 830 满血片上 GMEM (`tu_debug=""`) + 并发分块 + 1050 MHz (`bw=7`) + 120 Hz**（`9fcd7264`）、下午 W3 **8 核 SM8750 SCMI 动态调频 (`ecp=4`：Silver 2745.6 MHz / Prime 3072.0 MHz，3.02×)**（`3641b0b5`）与 **`EldenMotion` `emo=2` `r8` 真 `icm4x6xa` IMU**（`f30318b6`），连续 **2/2 次冷启一次通过**（32/32 & 29/29 BGRA swaps，220/258 帧真 IMU、`~9.8 m/s²`，最高温 32.5°C，0 panic / 0 SMMU fault）。
+- **下午 W5 — `HA2A1PT2` 物理最大安全连续窗口核验与满血全栈 12.000 GiB / 12.998 GiB 纯离线预打包（`origin/codex/fullstack-ram12g-16g-offline` @ `eb7df05`）**：
+  - **真实物理最大连续窗口精确核算（绝不虚报）**：
+    - 反汇编 `UEFI-mem16g-bound.fd` 中的 `darwinboot_new.efi`（`0x22b0..0x22f0`）并对照 `HA2A1PT2` 实机 `memory-plan.json` 证实：物理最大连续 DRAM 块为 `0x8c0000000..0xc00000000`（`0x340000000` = **13.000 GiB**）；
+    - 因 `DarwinBoot` 按 `2 MiB + 0x7c000` 对齐内核基址（`physbase = 0x8c007c000`），剩余连续可用空间为 `0xc00000000 - 0x8c007c000 = 0x33ff84000`；若请求 `0x340000000`（13.000 GiB）将越界 `496 KiB` 被加载器拒绝；
+    - 因此在 `2 MiB` 块对齐约束下，**Elden 真实最大安全连续可分配窗口为 `0x33fe00000`（`13,310 MiB` = `12.998047 GiB`）**，末端落于 `0xbffe7c000`，距 `0xc00000000` 保留 `+1.516 MiB` 安全余量（亦完全低于 Linux 动态 `debug_kinfo@0xbfffff000`）；超出 `13 GiB` 的高位非连续段（`759 + 85 = 844 MiB`）仍需回移 `window-outside-memory-adoption` 方可收编。
+  - **两枚纯离线待验镜像（`D:\Desktop\Git\Patch\Y700-Elden\edl_work\stage7-fullstack-12g-16g-20261201\`，`flashed_to_device=false`）**：
+    1. **12.000 GiB 满血全栈版**（`boot-signed-fullstack-12g.img`）：
+       - 窗口：`0x300000000`（`12,288 MiB` = `12.000 GiB`），路线 B KVA 净富余 **`+11.629 GiB`**；
+       - SHA256：`39e85ec864271405662744d0df793cf069e20ebf0b3ae0c358f24034600c3785`（`100,663,296 B`，`gzip_bytes=30,533,184`，唯一 session `0815ef8eca47b9d0`）；
+    2. **12.998 GiB 最大安全连续内存满血全栈版**（`boot-signed-fullstack-maxram.img`）：
+       - 窗口：`0x33fe00000`（`13,310 MiB` = `12.998 GiB`），路线 B KVA 净富余 **`+10.625 GiB`**（按 13 GiB 保守上界核算；16 GiB 理论富余 `+7.613 GiB`）；
+       - SHA256：`b370bfa5f39401079ac268a00f8f0e128186413c3051e46a7673e27d97f15b12`（`100,663,296 B`，`gzip_bytes=30,533,191`，唯一 session `fe9c74ec6190c695`）；
+  - **统一静态审计结论**：两枚镜像均 `accepted_static=true`、`flashed_to_device=false`、搭配 `UEFI-mem16g-bound.fd`（`5d26734c...`）、AVB `1738713600/0/3`、`boot_args_bytes=1010 <= 1023`、`30/30` Apple regions、`fp_simd_diffs=0`、`mod_init_func_added=0`（`824 B`）、`_bootstrap_pagetables=36` 页（`147,456 B`）、零音频、`ELDEN_HAPTICS_HAS_LIMITS=0` / `max_gain=[0, 0]`；仅纯脚本与审计 JSON 提交至 `origin/codex/fullstack-ram12g-16g-offline` @ `eb7df05`。
