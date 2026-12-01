@@ -1,6 +1,7 @@
-# Elden 当前状态 · 2026-11-29
+# Elden 当前状态 · 2026-11-30
 
-> **构建环境提示**：`CiscoMac` 当前离线，全部内核/驱动构建均在本机 WSL `Ubuntu-22.04` 中执行，命令模板、基线与避坑要点见 [WSL 编译现状与手册](WSL-BUILD-STATUS.md)（GPU 分支仍须等 Stage 6 全部通过后再按 [GPU-MERGE.md](GPU-MERGE.md) 合入）。
+> **构建环境与路线入口**：`CiscoMac` 已恢复在线（单任务显式 `--jobs 1`），本机 WSL `Ubuntu-22.04` 继续作为 2 分钟增量重建与离线回退通道（见 [WSL 编译现状与手册](WSL-BUILD-STATUS.md)）。全项目唯一权威路线图见 [PLAN.md](PLAN.md)。
+> **全景进度条与缺口总账**：13 大子系统移植进度条、缺口总账、三台阶路线图与物理输出设备安全红线见 [PLAN.md § 1–3](PLAN.md#1-全景移植进度条与缺口总账13-大子系统)。
 
 ## 已固化基线：Wi-Fi r98（Stage 1 完成）
 
@@ -28,15 +29,15 @@ Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、
 
 ## 当前主线阶段顺序
 
-1. **Stage 1（已完成）**：固化 Wi-Fi `r98`（`d6f8bda`）基线到主线文档与 `docs/evidence/`。
-2. **Stage 2（当前重点）**：在 `r98` 基线上收尾充电与电源（双口仲裁与 9V 净充电、旁路、80%/40–60% 保护、拔插/断链恢复），并验证与 Wi-Fi 共存。
-3. **Stage 3（持久 Data 收口已完成）**：2GiB 持久可写 APFS Data 跨冷重启续写与零 panic `ELDEN_DATA REBOOT_FENCE durable=1 closed=1` 已真机连续 2 次冷重启通过（[实录](evidence/stage3-persistent-data-hardware-20261129.json)）；`UmacRegisterAccess.inc` 仅验证 `startup-hold=1` 生命周期，Wi-Fi L3 共存留待 Stage 4 继续攻关。
-4. **Stage 4**：基于 Wi-Fi 基线的日常蓝牙（发现、配对、双向数据、重连、睡眠恢复、共存）。
-5. **Stage 5**：逐项实机验证并合入 `offline-peripheral-fixes`（RTC/唤醒/双击、AP501U 笔、加速度计/陀螺仪、前后摄、双马达；音频调试前先讨论衰减保护）。
-6. **Stage 6（严格 2/2 连续冷重启验收通过）**：统一主线镜像 `boot-signed-stage6-r2.img`（`38328703...`，`1738713600/0/3`，`boot-args=1020 B`）完成 2/2 连续冷重启严格验收（0 panic + `ELDEN_DATA REBOOT_FENCE durable=1 closed=1` + `ELDEN_UFS_IDLE stop=0` + W1–W4 Phase 0 全通，[终验实录](evidence/stage6-basic-integration-pass-20261130.json)）。
-7. **Stage 7**：独立衔接 GPU（`codex/elden-gpu-offline` `GPU-MERGE.md`）。
+1. **Stage 1（已收口）**：固化 Wi-Fi `r98`（`d6f8bda` / `71459fd`）联网基线。
+2. **Stage 2（基线收口，短边 PD `pd-r5` 待拍板）**：完成 `pd-r3`/`pd-r4` 链路收口与 `pd-r5` FCC 覆写准备。
+3. **Stage 3（已收口）**：2GiB 持久可写 APFS Data（`6ef839d`）连续 2 次冷重启零 panic、`REBOOT_FENCE durable=1 closed=1` 与 `ELDEN_UFS_IDLE stop=0` 通过。
+4. **Stage 4（基线收口，Wi-Fi 信道复测待拍板）**：PCIe RC ASPM L0s/L1 清除与 BLE 扩展扫描共存（`ff8d435`）。
+5. **Stage 5（W1–W4 Phase 0 全部收口）**：W1 RTC+Pen（`b9ddfdc`）、W2 SMMU+Motion（`dd3c2bd`）、W3 Camera+Wake+Backlight（`e8809b3`）、W4 Phase 0 双 AW86937 零振动探针（`b76e9f7`）全部真机验收通过。
+6. **Stage 6（严格 2/2 连续冷重启终验通过）**：`8108703` 统一主线镜像 `boot-signed-stage6-r2.img`（`38328703...`，`1738713600/0/3`，`boot-args=1020 B`）完成 2/2 连续冷重启严格验收（0 panic + `ELDEN_DATA REBOOT_FENCE durable=1 closed=1` + `ELDEN_UFS_IDLE stop=0` + W1–W4 Phase 0 全通，[终验实录](evidence/stage6-basic-integration-pass-20261130.json)）。
+7. **Stage 7（Phase 1 严格 2/2 + Phase 1.5 `p15-r3` 验收通过，合入 `main` 与 Phase 2 待拍板）**：GPU Phase 1 `p1-r7`（`da5b140b...`）严格 2/2 连续冷重启全通；Phase 1.5 `p15-r3`（`75e87d77...`，独立分支 `codex/elden-gpu-mainline-integration`）通过 `/usr/libexec` `bindfs` 叠加层 + 563-job `launchd.plist`（`ProcessType=Background`）+ 4K detached 签名与 TrustCache 同步，首次在真实 Adreno 830 硬件上打通独立 `/usr/libexec/adrenoprobed`（`pid=57`，exact-CDHash AMFI 放行）与 `backboardd`/`SpringBoard`/`WidgetRenderer_Defa` 真实用户态 `AGXDeviceUserClient` + `NativeAdrenoMetal` + Turnip 提交（`8/8` 遥测提交 `rc=0x0`、`s34 e0 v4/4 a256/0`），关机 7/7 `bindfs` + `/private/var` APFS `err=0`、`ELDEN_GPU RPC quiesce=0` < `ELDEN_UFS_IDLE stop=0`、`REBOOT_FENCE durable=1 closed=1`、**0 panic**、全主线零回归，Stock 绿锁已恢复；合入 `main` 与 Phase 2（GPU 显示发布）待用户拍板。
 
-源码唯一入口是本仓 `main`。详见[主线计划](PLAN.md)、[Wi-Fi 状态](WIFI-STATUS.md)、[充电状态](CHARGING-STATUS.md)与[维护记录](MAINTENANCE.md)。
+源码唯一入口是本仓 `main`。详见唯一权威计划 [PLAN.md](PLAN.md)、[Wi-Fi 状态](WIFI-STATUS.md)、[充电状态](CHARGING-STATUS.md) 与 [维护记录](MAINTENANCE.md)。
 
 ## Stage 5 Window 1（`EldenRtc` + `EldenPen`）真机验收完成（2026-11-30）
 - **镜像与审计**：`boot-signed-stage5-w1-r7.img`（SHA256 `3e1c10a62ccce257ad251e4750c30d7c5193810b5c3042deac8df44eadee66a9`，session `4b80de37c3f607a2`，`accepted_static=true`，`1738713600/0/3`，`boot-args=1014 B <= 1023 B`，30 个 Apple 区域完好，`full_asset_source_closure=false`）。
@@ -98,3 +99,35 @@ Wi-Fi `r98` 已在真机 EDL 首次冷启一次通过完整 WPA2 四次握手、
   - **Boot #1**：`20261130-015421.bin`（205,124 B，SHA256 `2fd443d4bd3214e83db218618b8d7dd25a3320f88972b287322e56b1c194698b`；JSON SHA256 `febadf50aae12f86e7671dbe82458c3b4b0ca32ff216143938435cf9dff3e74c`）：**0 panic**，5/5 `ELDEN_DATA UNMOUNT err=0`，`ELDEN_DATA REBOOT_FENCE durable=1 closed=1`，`ELDEN_UFS_IDLE stop=0`，`ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7`；持久 Data `present=245132 -> 247032 (+1900) errors=0`，AppleKeyStore `selector=11` `29/29`，BLE `ext=88 incomplete=0 malformed=0`，W1 RTC `+121s`/Pen 109B、W2 SMMU 6-route `fault=0/0`/Motion `ssc_up=1`、W3 Camera/Wake/Backlight `mode=6`、W4 Phase 0 双 AW86937 `0x9370/0x9370 max_gain=0/0 starts=0/0` 全通干净停机。
   - **Boot #2（`fastboot -s HA2A1PT2 reboot` 无重刷冷启）**：`20261130-015743.bin`（201,145 B，SHA256 `947387188e9ca537d37401790d3783d017580577229f60f52541dfa68cff7ba7`；JSON SHA256 `76bd7a88f392c6a10b55df579a02f5340ea7db230d9697b7e65c8ce58b118c40`）：**0 panic**，5/5 `ELDEN_DATA UNMOUNT err=0`，`ELDEN_DATA REBOOT_FENCE durable=1 closed=1`，`ELDEN_UFS_IDLE stop=0`，`ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7`；持久 Data `present=247032 -> 253500 (+6468) errors=0`，AppleKeyStore `selector=11` `31/31`，BLE `ext=67 incomplete=0 malformed=0`，W1 RTC `+105s`/Pen 109B、W2–W4 Phase 0 全通干净停机。
 - **Stock 绿锁恢复**：已立即通过 `flash_verified_boot.py --write` 刷回 Stock `boot_signed.img`（`8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890`，全量回读匹配），`adb -s HA2A1PT2` 实测确认 `sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`、电量 `99%` / `4412 mV` / 温度 `29.1°C`（USB 供电）。
+
+## Stage 7 GPU Phase 1 实时推进状态（`codex/elden-gpu-mainline-integration`，2026-11-30）
+- **独立工作树与分支**：`C:\Users\Cisco He\.codex\worktrees\elden-gpu-mainline-integration\UniXNU_elden`（分支 `codex/elden-gpu-mainline-integration`，主线 `main` 内核源码零改动，合入 `main` 待用户拍板）。
+- **单次全链通过与归档（`p1-r6`）**：镜像 `boot-signed-stage7-gpu-p1-r6.img`（SHA256 `791e1678da5d72f1ab1d5603bb2768591285d6bdc7c2f55aadea34dc96aecc63`，`1738713600/0/3`，`boot-args=998 B`，零音频/马达 `max_gain=0/0`/无 `NativeAdrenoMetal.publish`）单次实测（`20261130-061129.bin`，`9f45d989...`）100% 通过 `ZAP rc=0 phase=6 auth=1`、`fence sub=0 wait=0 obs=3 scratch=0x8750830 health=0`、`startup rc=0 requested=832000000`、`display integration rc=0` 与 `ELDEN_GPU RPC quiesce=0`（严格先于 `ELDEN_UFS_IDLE stop=0`）。4 处真机修复（`RuntimeSource.py`、`prepare_gpu_firmware.py`）与证据 JSON 已推送至 `origin/codex/elden-gpu-mainline-integration`（不含任何二进制固件）。
+- **连续 2 次冷重启稳定性验收（未过 GPU 门禁，暴露 SCM `tr=2` 竞争）**：复用已审计 `p1-r6` 镜像刷入 `boot_a` 并无重刷连续冷启 2 次（Boot #1 `20261130-062618.bin` `aa9e23ae...`，Boot #2 `20261130-062947.bin` `3e40c3a7...`）：两次均 **0 panic**，Stage 3（`present 276355→279373→287703 errors=0`、`REBOOT_FENCE durable=1 closed=1`、`ELDEN_UFS_IDLE stop=0`）、W1–W4（马达 `starts=0/0`）与 BLE（`ext=60`/`46`）零回归，且 `ELDEN_GPU RPC quiesce` 严格先于 `ELDEN_UFS_IDLE stop=0`；但 GPU 在 Boot #1 止步 `L544: Elden GPU zap rc=-536870198 phase=2 auth=0 tr=2 res=0x80000000`，Boot #2 止步 `L525: Elden GPU secure_cx rc=-5 tr=2 res=0x2 calls=1`，共同根因为 `Sm8750ScmInvoke` 未对 QCOM SCM `tr=2`（忙/并发竞争）做串行化与重试。
+- **Stock 绿锁恢复**：已立即刷回 Stock `boot_signed.img`（`8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890`，全量回读匹配），`adb -s HA2A1PT2` 实测 `sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`、电量 `98%` / `4387 mV` / 温度 `32.5°C`。
+- **严格 2/2 连续冷重启验收通过（`p1-r7`，2026-11-30）**：定位 `p1-r6` `tr=2`（`QCOM_SCM_WAITQ_SLEEP`）根因为 GPU 与 `ELDEN_ADSP` PAS 加载（`stage 9→10`）并发争抢 TrustZone SMC。在工作树 `drivers/EldenGpu/RuntimeSource.py` 中新增 `wait_adsp_scm_idle()`（等待 `native_adsp_stats[0] >= 10` 后再调用 GPU Secure CX / ZAP SCM）与 `elden_scm_invoke` 有界 `tr=2`（`GET_WQ_CTX` + `WAITQ_RESUME` + `IODelay` 2–5 ms，保留 `tr=1`/`tr=-12` 处理）包装。
+- **镜像与审计（`p1-r7`）**：`boot-signed-stage7-gpu-p1-r7.img`（SHA256 `da5b140b9cfe2a3398239936094f76b2e0370c1bf209a4d0eb1e6d7aaa56ef20`，session `190b6514eba072a9`，审计 SHA256 `64ec03912fa9247d7ef0d68c4e33ed8ff1ec039c1251ffe895bee73c47469b3f`，`accepted_static=true`，`1738713600/0/3`，`boot-args=998 B <= 1023 B`，零音频/马达 `max_gain=0/0`/无 `NativeAdrenoMetal.publish`）。
+- **无重刷连续 2 次冷重启实测（2/2 全通）**：
+  - **Boot #1**（`20261130-065926.bin`，SHA256 `5eaf77eeee9b6c7cd2ba9a0b36289d0bdd1a724cc89a5f67f20b6f8596e9fe04`）：**0 panic**，`adsp_scm_wait st0=9 st1=10 waited_ms=130`，`secure_cx rc=0`，`ZAP rc=0 phase=6 auth=1`，`fence sub=0 wait=0 obs=3 scratch=0x8750830 health=0`，`startup rc=0 requested=832000000`，`display integration rc=0`，`ELDEN_GPU RPC quiesce=0`（L3460）严格先于 `ELDEN_UFS_IDLE stop=0`（L3461），`ELDEN_ADSP stage=13 error=0`，`ELDEN_RAM_PERSIST state=2 present=292458→295776 errors=0`，`REBOOT_FENCE durable=1 closed=1`，W1–W4（马达 `max_gain=0/0 starts=0/0`）与 BLE（`ext=166`）零回归。
+  - **Boot #2**（`20261130-070221.bin`，SHA256 `5c4949d93cd4df5b125bceb4d376b212e598705d5ee32c9d5f5544129e9db7a0`）：**0 panic**，`adsp_scm_wait st0=9 st1=10 waited_ms=70`，`secure_cx rc=0`，`ZAP rc=0 phase=6 auth=1`，`fence sub=0 wait=0 obs=3 scratch=0x8750830 health=0`，`startup rc=0 requested=832000000`，`display integration rc=0`，`ELDEN_GPU RPC quiesce=0`（L3476）严格先于 `ELDEN_UFS_IDLE stop=0`（L3477），`ELDEN_ADSP stage=13 error=0`，`ELDEN_RAM_PERSIST state=2 present=295776→299747 errors=0`，`REBOOT_FENCE durable=1 closed=1`，W1–W4（马达 `max_gain=0/0 starts=0/0`）与 BLE（`ext=130`）零回归。
+- **Stock 绿锁恢复（`p1-r7`）**：已立即刷回 Stock `boot_signed.img`（`8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890`，全量回读匹配），`adb -s HA2A1PT2` 实测 `sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`、电量 `96%` / `4343 mV` / `34.5°C`。
+- **Phase 1.5 无头用户态 Metal+Turnip 与独立 `adrenoprobed` 验收通过（`p15-r3`，2026-11-30）**：
+  - **最小实现（仅独立工作树）**：在 `drivers/EldenGpu/Phase15LaunchSource.py` 中通过 `/usr/libexec` `bindfs`（`MNT_RDONLY|MNT_UNION`）叠加层暴露 `/usr/libexec/adrenoprobed`（与 `/usr/libexec/unixnu-wpa_supplicant` 共存），在 563-job `launchd.plist` 中配置 `ProgramArguments=["/usr/libexec/adrenoprobed"]` + `ProcessType=Background` 并做 4K detached ad-hoc 签名与 TrustCache 同步（CDHash `408e2f320f5822063dca9028a53d37e76025938a`），保留 `ELDEN_GPU_OWNER_LAUNCH` 对 `adrenoprobed`（`b1bdad82540148ec5a8dc1cf589ffb0f61b8780d`）的 `category6-volume-only` AMFI 放行，并在 `tools/build_gpu_recovery.py` 中保障 6 挂载点 `bindfs` 关机卸载。
+  - **镜像与静态审计**：`boot-signed-stage7-gpu-p15-r3.img`（SHA256 `75e87d77251f80ac835b1e038d1fea9dad52c7cfcb078a1a5523bcd8648efeb2`，session `2935b87e54376c7e`，`accepted_static=true`，`1738713600/0/3`，`boot-args=1016 B <= 1023 B`，30/30 Apple regions，0 新增 `__mod_init_func`，严格无 `NativeAdrenoMetal.publish`，`tu_debug=sysmem,nocb`，零音频/马达 `max_gain=0/0`）。
+  - **真机实测（`20261130-085948.bin`，164,123 B，SHA256 `a96eba25a30e0f2ee87268631b8709711a759807ebaee8f484967414e6f48222`）**：**0 panic**；`ELDEN_GPU_ADDON files=7 written=1 same=6 failed=0 err=0 ext=5/0 daemons=5/0 bin=5/0`，`ELDEN_BT_CACHE stage=5 status=0 bytes=898409 signed-cache=1`，`Cache sent to launchd successfully`；独立 `/usr/libexec/adrenoprobed`（`pid=57`）通过 `ELDEN_GPU_OWNER_LAUNCH accepted pid=57 exact-cdhash=1 fs=bindfs category6-volume-only` 拉起并完成 `AGXDeviceUserClient` `mount ok=1` + 2/2 `submit rc=0x0`（`n=6, 7`）+ `ELDEN_GPU_PROBE[adrenoprobed] adrenopro s34 e0 v4/4 t4afe1f71 a256/0`，同时 `backboardd`（5/5 `submit rc=0x0`）、`SpringBoard`（`submit rc=0x0 n=8`）、`WidgetRenderer_Defa` 均输出实测 `s34 e0 v4/4 a256/0` 探针；关机 7/7 `bindfs`（含两层 `/usr/libexec`）+ `/private/var` APFS `err=0`、`ELDEN_GPU RPC quiesce=0`（L2702）< `ELDEN_UFS_IDLE stop=0`（L2703）、`ELDEN_DATA_PERSIST_SUMMARY state=2 present=322973 errors=0`、`REBOOT_FENCE durable=1 closed=1`，ADSP（`stage=13`）/Wi-Fi（`ELDEN_WIFI_OWNER_LAUNCH pid=39`）/BLE（`ext=144`）/W1–W4（马达 `max_gain=0/0 starts=0/0`）全零回归。
+  - **Stock 绿锁恢复（`p15-r3`）**：已刷回官方 Stock `boot_signed.img`（`8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890`，全量回读匹配），`adb -s HA2A1PT2` 实测确认 `sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`、电量 `98%` / `4452 mV` / 温度 `31.1°C`。
+- **下一步**：Phase 1 与 Phase 1.5 源码与实测证据均已归档推送至 `origin/codex/elden-gpu-mainline-integration`（零二进制固件）；合入 `main` 与启动 Phase 2（GPU 显示发布）待用户拍板。
+
+## 文档索引（活跃文档 vs `archive/`）
+
+### 活跃主线文档（`UniXNU_elden/docs/`）
+- **核心路线与状态**：[PLAN.md](PLAN.md)（全项目唯一权威计划）、[CURRENT-STATUS.md](CURRENT-STATUS.md)、[INDEX.md](INDEX.md)
+- **构建与协作维护**：[WSL-BUILD-STATUS.md](WSL-BUILD-STATUS.md)、[CLEAN-BUILD.md](CLEAN-BUILD.md)、[CLEAN-INPUTS.md](CLEAN-INPUTS.md)、[REPRODUCIBILITY.md](REPRODUCIBILITY.md)、[MAINTENANCE.md](MAINTENANCE.md)、[DEVIN-WORKER-WORKFLOW.md](DEVIN-WORKER-WORKFLOW.md)
+- **活跃子系统状态与契约**：[WIFI-STATUS.md](WIFI-STATUS.md)、[CHARGING-STATUS.md](CHARGING-STATUS.md)、[INPUT-STATUS.md](INPUT-STATUS.md)、[DUAL-INPUT-CONTRACT.md](DUAL-INPUT-CONTRACT.md)、[DATA-SEED-OWNERSHIP.md](DATA-SEED-OWNERSHIP.md)、[USER-GUI-STORAGE.md](USER-GUI-STORAGE.md)、[FRAMEBUFFER-WC.md](FRAMEBUFFER-WC.md)、[MEMORY-EXPANSION.md](MEMORY-EXPANSION.md)、[TOUCH-REFERENCE-CHECK.md](TOUCH-REFERENCE-CHECK.md)、[NETWORK-INITIALIZATION.md](NETWORK-INITIALIZATION.md)、[BLUETOOL-LIFECYCLE.md](BLUETOOL-LIFECYCLE.md)、[WCN-PARENT-CLOCK.md](WCN-PARENT-CLOCK.md)、[WCN-SHARED-POWER.md](WCN-SHARED-POWER.md)、[WCN-SHUTDOWN.md](WCN-SHUTDOWN.md)、[WIFI-PLATFORM-SHUTDOWN.md](WIFI-PLATFORM-SHUTDOWN.md)、[WLAN-POWER-NATIVE.md](WLAN-POWER-NATIVE.md)
+- **实证记录**：`docs/evidence/*.json`（原始只读证据，保留原路径与 SHA）
+- **工作台硬件/刷机手册（跨仓）**：`D:\Desktop\Git\Patch\Y700-Elden\docs\INDEX.md`（含 `FLASHING-RECOVERY-GUIDE.md` 及 Devin/多子代理操作指南）
+
+### 历史归档（`UniXNU_elden/docs/archive/`）
+- `archive/20261130/`：已完成阶段的历史可行性/复用审计/评审报告（`AP501U-PENCIL-FEASIBILITY-20261114.md`、`HAPTICS-IPADOS-FEASIBILITY-20261114.md`、`UNIXNU-ORG-REUSE-AUDIT-20261115.md`、`CHARGING-ACCEPTANCE-REVIEW-20261119.md`、`PERIPHERAL-DELIVERY-REVIEW-20261119.md`、`SM8750-WIFI-REUSE-AUDIT-20261120.md`）
+- `archive/20261121/`：2026-11-21 文档整合前原样快照（`PLAN.md`、`CURRENT-STATUS.md`、`WIFI-STATUS.md`、`HANDOVER-20261118.md`、`AGENTS-source-20261121.md`）
+- `archive/pre-cleanup-20261111/`：早期 bringup 逐轮阶段报告与排查笔记

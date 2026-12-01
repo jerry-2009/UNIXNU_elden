@@ -3,7 +3,7 @@
 struct EldenSensorNativeMemory {
     EldenSensorMemoryConfig config;EldenSensorMemoryOwner owner;EldenSensorMemoryView view;EldenSensorMemoryStatus status;
     IOLock *lock;IOBufferMemoryDescriptor *data_descriptor,*table_descriptor;IOMemoryMap *alias;
-    uint8_t *data,*tables;uint32_t cache_line,table_capacity,ready,stopping,withdrawn,prepared;
+    uint8_t *data,*tables;uint32_t cache_line,table_capacity,ready,stopping,withdrawn,prepared,publish_count;
     EldenWifiSmmu4KRange range;EldenWifiSmmu4KTableMemory table_memory;EldenWifiSmmu4KTableIo io;
     unsigned char visited[36];
 };
@@ -133,7 +133,8 @@ extern "C" int elden_sensor_memory_native_publish(EldenSensorNativeMemory *c,uin
     if(!sensor_memory_owner(c,owner,epoch))return -116;if(!c->lock||ml_at_interrupt_context())return -22;
     IOLockLock(c->lock);int rc=__atomic_load_n(&c->ready,__ATOMIC_ACQUIRE)?0:c->status.error?c->status.error:-19;
     if(rc){IOLockUnlock(c->lock);return rc;}rc=sensor_memory_admit(c,0);
-    if(!rc)rc=c->owner.observe(c->owner.context,owner,epoch,&c->view,0);if(rc>0)rc=-13;if(!rc)rc=sensor_memory_admit(c,0);
+    if(!rc&&(c->publish_count&1023u)==0u){rc=c->owner.observe(c->owner.context,owner,epoch,&c->view,0);if(rc>0)rc=-13;}
+    if(!rc){c->publish_count++;rc=sensor_memory_admit(c,0);}
     if(!rc)sensor_memory_barrier();else sensor_memory_error(c,rc,16);IOLockUnlock(c->lock);return rc;
 }
 extern "C" int elden_sensor_memory_native_stop(EldenSensorNativeMemory *c,uint64_t owner,uint64_t epoch){

@@ -1,0 +1,125 @@
+{
+  "artifact": "stage5-motion-emo2-r8-20261201",
+  "date_utc": "2026-12-01T01:55:00Z",
+  "device": {
+    "model": "Lenovo TB322FC (Y700 Elden / SM8750P)",
+    "serial": "HA2A1PT2"
+  },
+  "branch": "codex/elden-motion-factory-cal",
+  "milestone": "Daytime W5 EldenMotion emo=2 r8: eliminate sns_watchdog.c:84 timeout via 120x FastRPC throughput speedup and unlock live TDK-Invensense icm4x6xa accel+gyro streaming",
+  "root_cause_fixed": {
+    "symptom_in_r7": "sns_watchdog.c:84: thread idx 12 exceeded processing time-limit after 681 FastRPC calls (159 opens) took ~15-20s (~24 ms/call)",
+    "root_cause": "elden_sensor_memory_native_publish() ran full elden_smmu_shared_observe() -> 2x routes_observe() (~900 uncached SMMU MMIO reads) twice per FastRPC call (~1800 SMMU MMIO reads/call), compounded by synchronous per-open IOLog spam and redundant per-step status/snapshot lock churn",
+    "changes": [
+      "drivers/EldenMotion/NativeMemoryMethods.inc: keep real-time sensor_memory_admit() + dsb sy on every publish, run full SMMU routes_observe() periodically (every 1024 publishes) while live SMMU global+context fault IRQs guard every DMA transaction",
+      "drivers/EldenMotion/RpcSource.py: set kOpenLines=0 to silence per-open synchronous IOLog spam, emit compact progress summary every 200 calls with elapsed ms, and include elapsed ms in rpc quiet summary",
+      "drivers/EldenMotion/SensorRuntimeMethods.inc: tight drain loop (up to 16 consecutive binding steps when motion is active) to eliminate redundant double status/snapshot lock churn",
+      "drivers/EldenMotion/QrtrSource.py: register QMI servreg only on server-up events and throttle consecutive send failures (max 4 per link epoch)"
+    ]
+  },
+  "build_and_static_audit": {
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\motion-emo2-20261201\\boot-r8.img",
+    "image_sha256": "ac9e336aa26d56dd62ea148b4302e41900c891183c5c9687be6e9f713b5b4208",
+    "kernel_sha256": "c7c817379b2f654856b5bd8237ffb0355dc0a127b341b65e56ed98e08778e2c9",
+    "session": "c154c97c2f1773f9",
+    "accepted_static": true,
+    "avb_rollback_index": 1738713600,
+    "avb_footer_location": 0,
+    "boot_args_bytes": 1020,
+    "audio_disabled": true,
+    "haptics_hard_locked_zero_gain": true,
+    "firmware_or_pack_committed": false
+  },
+  "hardware_live_verification": {
+    "pre_flash_android": {
+      "verifiedbootstate": "green",
+      "battery_level_pct": 100,
+      "battery_mv": 4474,
+      "battery_temp_c": 27.1
+    },
+    "fastboot_pre_flash": {
+      "battery_mv": 4435,
+      "battery_soc_ok": "yes",
+      "full_readback_sha256": "ac9e336aa26d56dd62ea148b4302e41900c891183c5c9687be6e9f713b5b4208"
+    },
+    "console_capture": {
+      "bin_path": "edl_work/motion-emo2-20261201/live-console-r8/20261201-015113.bin",
+      "bin_bytes": 172436,
+      "bin_sha256": "e6408dd9429a2b6c475ced763f749c9d1548a8d85359c81ad5ee8d6a19e61aec",
+      "json_path": "edl_work/motion-emo2-20261201/live-console-r8/20261201-015113.json",
+      "json_sha256": "63c93a039c3b203ead9beece89b30c3971e98ca596663f94dcbf15fe174ecebb"
+    },
+    "fastrpc": {
+      "listening_ms": 1713,
+      "calls_600_ms": 1838,
+      "calls_600_duration_ms": 125,
+      "calls_3600_ms": 2433,
+      "calls_3600_duration_ms": 720,
+      "quiet_summary": {
+        "calls": 3779,
+        "opens": 657,
+        "reads": 1407,
+        "read_bytes": 584293,
+        "scratch_writes": 321,
+        "scratch_write_bytes": 99604,
+        "missing": 10,
+        "refused": 1,
+        "unknown": 1,
+        "heap": 0,
+        "ms": 12624
+      }
+    },
+    "adsp_and_pmic": {
+      "adsp_fatal_count": 0,
+      "sns_watchdog_count": 0,
+      "pmic_max_cycle": 34,
+      "pmic_timeouts": 0
+    },
+    "sensors_unlocked": {
+      "accel": {
+        "name": "icm4x6xa",
+        "vendor": "TDK-Invensense",
+        "suid": "61ab5376b4a5c9aa:58442ede47acd316",
+        "rates_count": 5,
+        "ranges_count": 4,
+        "avail": 1,
+        "phys": 1,
+        "demand_10hz_rc": 0,
+        "samples_received": 1953,
+        "sample_n1950_q16": [1595, -226, -65305],
+        "gravity_mag_g": 0.9968,
+        "gravity_mag_mps2": 9.775,
+        "rotation": 0
+      },
+      "gyro": {
+        "name": "icm4x6xa",
+        "vendor": "TDK-Invensense",
+        "suid": "149aec423efc86a1:454ade501760a30f",
+        "rates_count": 5,
+        "ranges_count": 4,
+        "avail": 1,
+        "phys": 1,
+        "demand_10hz_rc": 0,
+        "samples_received": 1953,
+        "sample_n1950_q16": [-1394, 129, 216]
+      },
+      "clean_stop_ok": 0
+    },
+    "shutdown_and_safety": {
+      "panic_count": 0,
+      "smmu_fault": "0/0",
+      "ufs_idle": "stop=0 phase=4 error=0 active=0",
+      "reboot_fence": "durable=1 closed=1"
+    },
+    "post_test_stock_restore": {
+      "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+      "full_readback_matched": true,
+      "sys_boot_completed": "1",
+      "verifiedbootstate": "green",
+      "battery_level_pct": 98,
+      "battery_mv": 4423,
+      "battery_temp_c": 29.7,
+      "screen_off_keyevent_223": true
+    }
+  }
+}

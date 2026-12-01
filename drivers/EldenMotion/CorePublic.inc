@@ -2,13 +2,13 @@
 static int valid_suid(EldenMotionSuid s){return (s.low||s.high)&&!(s.low==Ssc_SUID_SENSOR_LOW&&s.high==Ssc_SUID_SENSOR_HIGH);}
 static int strict_qmi(const uint8_t *p,size_t n,SscQmiMessage *out){
     if(!p||!out||n>Ssc_QMI_HEADER+65535u)return EldenMotionArgument;
-    SscQmiMessage m;if(ssc_qmi_parse(p,n,&m)||n!=(size_t)Ssc_QMI_HEADER+m.tlv_length)return EldenMotionMalformed;
-    uint8_t tags[32]={0};size_t at=0;
+    SscQmiMessage m;if(ssc_qmi_parse(p,n,&m)||n<(size_t)Ssc_QMI_HEADER+m.tlv_length)return EldenMotionMalformed;
+    size_t at=0;
     while(at<m.tlv_length){
         if(m.tlv_length-at<3)return EldenMotionMalformed;
-        unsigned tag=m.tlv[at];unsigned len=get16(m.tlv+at+1);
-        if(tags[tag/8]&(1u<<(tag%8))||len>m.tlv_length-at-3)return EldenMotionMalformed;
-        tags[tag/8]|=(uint8_t)(1u<<(tag%8));at+=len+3;
+        unsigned len=get16(m.tlv+at+1);
+        if(len>m.tlv_length-at-3)return EldenMotionMalformed;
+        at+=len+3;
     }
     *out=m;return 0;
 }
@@ -17,7 +17,7 @@ static int report(const uint8_t *p,size_t n,uint64_t expected,const uint8_t **ev
     if(m.type!=Ssc_QMI_INDICATION||(m.msg!=Ssc_SNS_CLIENT_REPORT_IND&&m.msg!=Ssc_SNS_CLIENT_JUMBO_REPORT_IND))return EldenMotionPeer;
     const uint8_t *v;uint16_t len;
     if(ssc_qmi_tlv(&m,1,&v,&len)||len!=8||get64(v)!=expected)return EldenMotionPeer;
-    if(ssc_qmi_tlv(&m,2,&v,&len)||len<2||get16(v)!=len-2)return EldenMotionMalformed;
+    if(ssc_qmi_tlv(&m,2,&v,&len)||len<2||get16(v)>len-2)return EldenMotionMalformed;
     uint64_t client;const uint8_t *data;uint16_t size;
     if(ssc_sns_qmi_report(&m,&client,&data,&size)||client!=expected)return EldenMotionMalformed;
     // First pass validates every nested event before any output/callback.
@@ -44,21 +44,29 @@ int elden_motion_client_response(const uint8_t *p,size_t n,uint16_t txn,uint64_t
     if(!out||!txn)return EldenMotionArgument;SscQmiMessage m;int rc=strict_qmi(p,n,&m);if(rc)return rc;
     if(m.type!=Ssc_QMI_RESPONSE||m.msg!=Ssc_SNS_CLIENT_REQ||m.txn!=txn)return EldenMotionPeer;
     const uint8_t *v;uint16_t len;
-    if(ssc_qmi_tlv(&m,2,&v,&len)||len!=4||ssc_qmi_tlv(&m,0x10,&v,&len)||len!=8||ssc_qmi_tlv(&m,0x11,&v,&len)||len!=4)return EldenMotionMalformed;
+    if(ssc_qmi_tlv(&m,2,&v,&len)||len!=4||ssc_qmi_tlv(&m,0x10,&v,&len)||len!=8)return EldenMotionMalformed;
+    int has_status=!ssc_qmi_tlv(&m,0x11,&v,&len);
+    if(has_status&&len!=4)return EldenMotionMalformed;
     uint16_t result,error;uint64_t client;int32_t sns;
-    if(ssc_sns_qmi_response(&m,&result,&error,&client,&sns)||result||error||sns||!client)return EldenMotionPeer;
+    if(ssc_sns_qmi_response(&m,&result,&error,&client,&sns)||result||error||(has_status&&sns)||!client)return EldenMotionPeer;
     *out=client;return 0;
 }
 struct Discovery {uint32_t kind;EldenMotionSuid found;int has,error;};
 static void discovery(void *v,SscSuid from,uint32_t msg,uint64_t time,const uint8_t *p,size_t n){
     struct Discovery *d=v;(void)time;if(msg!=Ssc_SNS_SUID_EVENT)return;
     if(from.low!=Ssc_SUID_SENSOR_LOW||from.high!=Ssc_SUID_SENSOR_HIGH){d->error=EldenMotionPeer;return;}
-    char type[16];SscSuid ids[4];int count=ssc_sns_suid_event(p,n,type,sizeof(type),ids,4);
+    char type[48];SscSuid ids[4];int count=ssc_sns_suid_event(p,n,type,sizeof(type),ids,4);
     if(count<0){d->error=EldenMotionMalformed;return;}
     const char *wanted=d->kind==EldenMotionAccel?"accel":"gyro";unsigned i=0;
     while(wanted[i]&&type[i]==wanted[i])i++;if(wanted[i]||type[i])return;
-    EldenMotionSuid actual={ids[0].low,ids[0].high};
-    if(count!=1||!valid_suid(actual)||(d->has&&(d->found.low!=actual.low||d->found.high!=actual.high))){d->error=EldenMotionPeer;return;}
+    if(count==0)return;
+    EldenMotionSuid actual={0,0};
+    for(int k=0;k<count;k++){
+        EldenMotionSuid cand={ids[k].low,ids[k].high};
+        if(valid_suid(cand)){actual=cand;break;}
+    }
+    if(!valid_suid(actual))return;
+    if(d->has&&(d->found.low!=actual.low||d->found.high!=actual.high))return;
     d->found=actual;d->has=1;
 }
 int elden_motion_discovery_report(const uint8_t *p,size_t n,uint64_t client,uint32_t kind,EldenMotionSuid *out){

@@ -1,13 +1,13 @@
 # WSL `Ubuntu-22.04` 增量编译现状与操作手册
 
-> **适用范围**：本说明仅记录当前 UniXNU 内核/驱动构建环境与增量重建规程，供主线任务与独立 GPU 分支（`codex/elden-gpu-offline`）参考。
-> **重要门禁**：**GPU 分支仍须等待 Stage 6 基础功能综合验收全部通过后，再按 `docs/GPU-MERGE.md` 合入主线；严禁提前合入，也严禁在主线任务中修改 `elden-gpu-offline` worktree。**
+> **适用范围**：本说明记录当前 UniXNU 内核/驱动构建环境与 WSL 增量重建规程，供主线任务与独立 GPU 集成支线（`codex/elden-gpu-mainline-integration` / `codex/elden-gpu-offline`）参考。
+> **重要门禁**：Stage 6 基础功能综合验收（`8108703`）已 2/2 严格通过；Stage 7 GPU Phase 1 正在独立集成分支 `codex/elden-gpu-mainline-integration` 推进，合回 `main` 仍须等待真机验收闭环并由用户拍板。
 
 ## 1. 当前构建主机状态
 
-- **`CiscoMac`（`192.168.68.54`）当前离线**：目前全部 UniXNU 内核、运行时与驱动构建均在本机 Windows 下的 **WSL `Ubuntu-22.04`** 发行版中执行。
+- **`CiscoMac`（`ciscohe@ciscomac.local`，macOS `15.8.1`，`iPhoneOS26.2.sdk`）已于 2026-11-30 恢复在线**：GPU 离线全量构建（20 阶段 `build_gpu_complete.py` + 原生 Apple 4K `codesign` + `package_gpu_complete.py` + 31 阶段 `verify_gpu_offline_suite.py`）已切回 `CiscoMac` 闭环执行；本机 Windows 下的 **WSL `Ubuntu-22.04`** 继续作为已验证的 2 分钟增量重建与离线回退构建主机。
 - **严禁使用默认 `Ubuntu` 发行版**：交叉工具链、LLVM 与基线缓存仅部署在 `Ubuntu-22.04` 的 `root` 环境中。
-- **后续切回规则**：待 `CiscoMac` 恢复在线后，可视需要切回 macOS 主机；切回后仍须严格遵守**一次一任务**与显式 **`--jobs 1`**，禁止并发构建。
+- **`CiscoMac` 串行规则**：在 `CiscoMac` 上执行构建/打包/验证时，严格遵守**一次一任务**与显式 **`--jobs 1`**，禁止并发构建。
 
 ## 2. 标准调用方式与关键环境变量
 
@@ -92,4 +92,4 @@ python3 "$REPO/tools/audit_v91_boot.py" --wifi-bluetooth ...
 5. **复用 `--pmic-archive` / `--ubc-subr-object` 时的 `source_inputs` 与符号检查**：
    - 增量替换 `libEldenPmicClient.a` 或 `ubc_subr.o` 时，链接后 `native.macho` 的导出符号集为父基线的超集（`expected <= defs(out/'native.macho')`），且 `source_inputs` 需对 Stage 2 更新的 `BatteryAdmissionSource.py` / `tools/build_charge_verification.py` 做显式放行。
 6. **GPU 分支协作提醒**：
-   - GPU 分支（`codex/elden-gpu-offline`）同样可在 WSL `Ubuntu-22.04` 中使用上述工具链与 `PATH` 前置进行离线编译与验证；但任何情况下均须等 **Stage 6 基础功能综合验收全部通过** 后，再严格按 `docs/GPU-MERGE.md` 合入主线。
+   - GPU 分支（`codex/elden-gpu-mainline-integration` / `codex/elden-gpu-offline`）同样可在 WSL `Ubuntu-22.04` 中使用上述工具链与 `PATH` 前置进行增量编译与验证；合回主线 `main` 须等真机验收闭环并获用户拍板。

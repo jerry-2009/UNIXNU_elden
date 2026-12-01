@@ -30,3 +30,134 @@ OS可用量应扣除真实保留区，目标不是强行显示一个16GB数字�
 RAM Data扩容也单独记录：调整实际APFS容器和RAM块设备大小、容量上限及原始inode/UUID
 校验，再确认正常设置和日志写入。v105的ENOSPC发生在重复崩溃之后；v106本轮未再出现，
 不能将其直接归因6GiB内存不足，也不必继续制造崩溃填满原盘。
+
+---
+
+## 2026-11-30 实测：TB322FC 16 GB 完整物理内存布局与全部硬件保留区
+
+> 数据来源：实机 `HA2A1PT2` Stock Android `/proc/meminfo`（`MemTotal: 15517668 kB` ≈ `14.80 GiB`）、实机抓包 FDT（`edl_work/rescue-compressed-20261106/elden-fdt-normalized-test.dtb` / `edl_work/prerequisites-20261106/memory-plan.json`）、实机 `/proc/iomem`（`edl_work/root-install-20261107/android-iomem.txt`）及 UEFI `EfiConventionalMemory` 实拍快照（`0x8c0000000 + 0x340000000 = 13 GiB`）。注意仓库中 `dts/elden-firmware-memory.dts` 是 12 GiB 设备的脱敏 FDT（高位截断至 `0xb00000000`），而 `HA2A1PT2` 为 16 GB 机型（高位延伸至 `0xc00000000`）。
+
+### 1. `/memory` 全部 14 段物理 DRAM（总计 15,520.934 MiB ≈ 15.157 GiB）
+
+| 区域 | 起始地址 | 结束地址 (exclusive) | 大小 (Hex) | 大小 (MiB / GiB) | 备注 |
+|---|---|---|---:|---:|---|
+| 低 4 GiB #1 | `0x0081960000` | `0x0081a00000` | `0x0000a0000` | 0.625 MiB | 碎片 |
+| 低 4 GiB #2 | `0x0081a40000` | `0x0081c00000` | `0x0001c0000` | 1.750 MiB | 碎片 |
+| 低 4 GiB #3 | `0x0081cf4000` | `0x0081d00000` | `0x00000c000` | 0.047 MiB | 碎片 |
+| 低 4 GiB #4 | `0x0082460000` | `0x00824a0000` | `0x000040000` | 0.250 MiB | 碎片 |
+| 低 4 GiB #5 | `0x0082800000` | `0x0084a00000` | `0x002200000` | 34.000 MiB | 含 `qdss_apps` 32 MiB |
+| 低 4 GiB #6 | `0x0089d80000` | `0x008ba00000` | `0x001c80000` | 28.500 MiB | 碎片 |
+| 低 4 GiB #7 | `0x00a2880000` | `0x00b8000000` | `0x015780000` | 343.500 MiB | Android 内核/initrd；UEFI DXE 堆 |
+| 低 4 GiB #8 | `0x00b81c0000` | `0x00d4e23000` | `0x01cc63000` | 460.387 MiB | 含 `ramoops@0xc2000000` 4 MiB 及 Linux CMA |
+| 低 4 GiB #9 | `0x00d5100000` | `0x00d8000000` | `0x002f00000` | 47.000 MiB | 碎片 |
+| 低 4 GiB #10 | `0x00e3720000` | `0x00ff800000` | `0x01c0e0000` | 448.875 MiB | 含 `trust_ui_vm` / `oem_vm` / `splash` / `uefi-fd` |
+| **高 4 GiB #1** | **`0x0880000000`** | **`0x08af700000`** | **`0x02f700000`** | **759.000 MiB** | **非连续高位候选段 #1**（Android 动态 `dump_mem_region` 占 90 MiB，无硬件保留） |
+| **高 4 GiB #2** | **`0x08b0000000`** | **`0x08b5500000`** | **`0x005500000`** | **85.000 MiB** | **非连续高位候选段 #2**（无硬件保留） |
+| **高 4 GiB #3** | **`0x08c0000000`** | **`0x0a00000000`** | **`0x140000000`** | **5.000 GiB** | **与 #4 物理连续** |
+| **高 4 GiB #4** | **`0x0a00000000`** | **`0x0c00000000`** | **`0x200000000`** | **8.000 GiB** | **与 #3 合计 13.000 GiB 连续大窗**（仅顶端 4 KiB 为 Linux `debug_kinfo`） |
+
+- **低 4 GiB 合计**：1,364.934 MiB（约 1.333 GiB），高度碎片化且混杂安全区/UEFI/GOP/initrd；`darwinboot_preflight.py` 设置了低 4 GiB 红线（`< 0x100000000` 禁止纳入 `outside-memory`）。
+- **高 4 GiB 合计**：14,156 MiB（**13.824 GiB**），**无任何静态硬件/固件保留区**，仅存在两处 DRAM 空洞：`0x8af700000..0x8b0000000`（9 MiB）与 `0x8b5500000..0x8c0000000`（171 MiB）。
+- **最大连续物理窗口**：`0x8c0000000 .. 0xc00000000` = **13.000 GiB**（`0x340000000` B）；考虑 `kernel.Base` 低位对齐偏移（`+0x7c000`）与 `2 MiB` 块对齐，实际最大可分配连续窗口为 **12.998 GiB（规整值 12 GiB = `0x300000000`）**。
+
+### 2. 全部硬件/固件静态保留区（44 个 FDT `reserved-memory` + 2 个固定固件区，均位于 `< 4 GiB`）
+
+| 物理地址范围 | 大小 | 节点 / 归属 | 性质 |
+|---|---:|---|---|
+| `0x80000000..0x81200000` | 18.000 MiB | `gunyah_hyp_region@80000000` (Gunyah Hypervisor) | `no-map` |
+| `0x81200000..0x81400000` | 2.000 MiB | `cpucp_pdp_region@81200000` (CPUCP/PDP) | `no-map` |
+| `0x81a00000..0x81a40000` | 0.250 MiB | `xbl_dtlog_region@81a00000` (XBL DT Log) | `no-map` |
+| `0x81c00000..0x81c60000` | 0.375 MiB | `aop_image_region@81c00000` (AOP 固件) | `no-map` |
+| `0x81c60000..0x81c80000` | 0.125 MiB | `aop_cmd_db_region@81c60000` (`qcom,cmd-db`) | `no-map` |
+| `0x81c80000..0x81cf4000` | 0.453 MiB | `aop_tme_uefi_merged_region@81c80000` (AOP/TME/UEFI) | `no-map` |
+| `0x81d00000..0x81f00000` | 2.000 MiB | `smem_region@81d00000` (`qcom,smem`) | `no-map` |
+| `0x81f00000..0x82000000` | 1.000 MiB | `pdp_ns_shared_region@81f00000` (PDP NS 共享) | `no-map` |
+| `0x82000000..0x82380000` | 3.500 MiB | `cpucp_scandump_region@82000000` (CPUCP Scandump) | `no-map` |
+| `0x82380000..0x823a0000` | 0.125 MiB | `adsp_mhi_region@82380000` (ADSP MHI) | `no-map` |
+| `0x823a0000..0x823e0000` | 0.250 MiB | `soccp_sdi_region@823a0000` (SOCCP SDI) | `no-map` |
+| `0x823e0000..0x82460000` | 0.500 MiB | `pmic_minii_dump_region@823e0000` (PMIC MiniDump) | `no-map` |
+| `0x824a0000..0x825a0000` | 1.000 MiB | `pvm_fw_region@824a0000` (pVM 固件) | `no-map` |
+| `0x82600000..0x82700000` | 1.000 MiB | `global_sync_region@82600000` (全局同步区) | `no-map` |
+| `0x82700000..0x82800000` | 1.000 MiB | `tz_stat_region@82700000` (TZ/QTEE 统计) | `no-map` |
+| `0x82800000..0x84800000` | 32.000 MiB | `qdss_apps_region@82800000` (QDSS 追踪缓冲) | `no-map` |
+| `0x84a00000..0x89300000` | 73.000 MiB | `dsm_partition_1_region@84a00000` (DSM 安全分区 1) | `no-map` |
+| `0x89300000..0x89d80000` | 10.500 MiB | `dsm_partition_2_region@89300000` (DSM 安全分区 2) | `no-map` |
+| `0x8ba00000..0x9b000000` | 246.000 MiB | `mpss_region@8ba00000` (Modem/MPSS PIL) | `no-map` |
+| `0x9b000000..0x9b080000` | 0.500 MiB | `q6_mpss_dtb_region@9b000000` (MPSS DTB) | `no-map` |
+| `0x9b080000..0x9b090000` | 0.063 MiB | `ipa_fw_region@9b080000` (IPA 固件) | `no-map` |
+| `0x9b090000..0x9b09a000` | 0.039 MiB | `ipa_gsi_region@9b090000` (IPA GSI) | `no-map` |
+| `0x9b09a000..0x9b09c000` | 0.008 MiB | `gpu_microcode_region@9b09a000` (GPU ZAP Shader) | `no-map` |
+| `0x9b09c000..0x9b0a0000` | 0.016 MiB | `lost_reg_mem` (保留寄存器区 1) | `no-map` |
+| `0x9b0a0000..0x9b280000` | 1.875 MiB | `spss_region_region@9b0a0000` (SPSS 安全子系统) | `no-map` |
+| `0x9b280000..0x9b2c0000` | 0.250 MiB | `spu_secure_shared_memory_region@9b280000` (SPU-TZ) | `no-map` |
+| `0x9b2c0000..0x9b300000` | 0.250 MiB | `spu_secure_shared_memory_region@9b2c0000` (SPU-Modem) | `no-map` |
+| `0x9b300000..0x9bb00000` | 8.000 MiB | `camera_region@9b300000` (Camera PIL 1) | `no-map` |
+| `0x9bb00000..0x9c300000` | 8.000 MiB | `camera_2_region@9bb00000` (Camera PIL 2) | `no-map` |
+| `0x9c300000..0x9cb00000` | 8.000 MiB | `video_region@9c300000` (Video/Venus PIL) | `no-map` |
+| `0x9cb00000..0x9d200000` | 7.000 MiB | `cvp_region@9cb00000` (CVP PIL) | `no-map` |
+| `0x9d200000..0x9eb00000` | 25.000 MiB | `cdsp_region@9d200000` (CDSP PIL) | `no-map` |
+| `0x9eb00000..0x9eb80000` | 0.500 MiB | `q6_cdsp_dtb_region@9eb00000` (CDSP DTB) | `no-map` |
+| `0x9eb80000..0x9ec00000` | 0.500 MiB | `lost_reg_mem2` (保留寄存器区 2) | `no-map` |
+| `0x9ec00000..0x9ed80000` | 1.500 MiB | `soccp_region@9ec00000` (SOCCP PIL) | `no-map` |
+| `0x9ed80000..0x9ee00000` | 0.500 MiB | `q6_adsp_dtb_region@9ed80000` (ADSP DTB) | `no-map` |
+| `0x9ee00000..0xa2880000` | 58.500 MiB | `adspslpi_region@9ee00000` (ADSP/SLPI PIL) | `no-map` |
+| `0xb74ac000..0xb7ffee30` | 11.324 MiB | `android-initrd` (固定启动 initrd) | 固件/启动 |
+| `0xb8000000..0xb81c0000` | 1.750 MiB | `xbl_ramdump_region@b8000000` (XBL Ramdump) | `no-map` |
+| `0xc2000000..0xc2400000` | 4.000 MiB | `ramoops-region@0xc2000000` (pstore/ramoops) | `no-map` |
+| `0xd4e23000..0xd5100000` | 2.863 MiB | `hwfence-shmem` (HW Fence 共享内存) | 静态保留 |
+| `0xd8000000..0xd8600000` | 6.000 MiB | `tz_merged_region@d8000000` (TZ/QTEE 合并区) | `no-map` |
+| `0xf3800000..0xf7c00000` | 68.000 MiB | `trust_ui_vm_region@f3800000` (TrustUI VM) | `no-map` |
+| `0xf7c00000..0xfc800000` | 76.000 MiB | `oem_vm_region@f7c00000` (OEM VM) | `no-map` |
+| `0xfc800000..0xff300000` | 43.000 MiB | `splash_region` (UEFI/GOP Framebuffer `1904×3040`) | `no-map` |
+| `0xff300000..0xff700000` | 4.000 MiB | `uefi-fd` (UEFI FD 驻留区) | 固件常驻 |
+| `0xff800000..0x100000000` | 8.000 MiB | `llcc_lpi_region@ff800000` (LLCC LPI) | `no-map` |
+
+- **动态 Linux 保留区**（15 个，非固件硬保留）：`dump_mem_region`（90 MiB，Android 分配在 `0x880000000..0x885a00000`）、`debug_kinfo_region`（4 KiB，Android 分配在 `0xbfffff000..0xc00000000`）、`ramoops`（4 MiB，已列入上表）、以及 12 个 `< 4 GiB` `reusable` `shared-dma-pool`（`non_secure_display` 200M、`secure_cdsp` 72M、`linux,cma` 36M、`cnss_wlan` 32M、`qseecom` 20M、`qseecom_ta` 20M、`qmc_dma` 16M、`sp_region` 16M、`va_md_mem` 16M、`adsp_heap` 12M、`vm_comm_mem` 8M、`cdsp_eva` 4M）。
+
+### 3. Stage 6 r2 全外设 8 GiB 窗口真机验证通过（2026-11-30）
+
+- **构建方式**：在不改动 `main` 源码与 `p2-r1` 预制镜像的前提下，仅使用 `tools/memory_window_patch.py` 重编 Stage 6 r2（`8108703`）的 3 个 XNU 核心对象（`pmap.o`、`arm_vm_init.o`、`start.o`：`BOOTSTRAP_TABLE_SIZE` `16 -> 24` 页 = `98,304 B`，`start.o` 精确 3 条 `#0x10 -> #0x18` 指令变更，保持 `TCR_EL1` 比特一致），将 ADT `darwinboot-memory-size` 由 `0x180000000`（6 GiB）扩至 `0x200000000`（8 GiB），保留 `--keep-packed-data`、`30/30` 原版 Apple 区域、Stock AVB `1738713600/0/3`、`max_gain=[0,0]`、零音频。
+- **构建与审计产物**：
+  - 镜像：`edl_work/stage6-mem8g-20261130/boot-signed-stage6-mem8g.img`（SHA256 `a3aa00ebb597ebb54f6ade44fef63859cbd35020f5c36484919c6bcd5c8c2bb4`，session `ce71f06c603107de`，`boot_args=1020 B <= 1023 B`，`accepted_static=true`，`darwinboot_preflight=OK`）。
+- **真机实测结果**（`edl_work/stage6-mem8g-20261130/live-console/20261130-113437.bin`，`157,680 B`，SHA256 `c3696a829352c5d33b15e734491f79d678bea035fa46666c4ddfbe96f138317d`）：
+  - `ELDEN_FBWC policy=1 console=1 physbase=8c007c000 physsize=200000000`（实际分配 **8.000 GiB**）；
+  - `vm_page_bootstrap: 2046986 free pages, 50166 wired pages`（合计 **2,097,152 页 = 8,589,934,592 B = 8.000 GiB**）；
+  - `ELDEN_SMP action=0 phase=2 expected=ff online=ff work=ff timers=ff ipis=ff error=0 vdog=1`（**8/8 核全程在线**）；
+  - 全外设零回归：`ELDEN_SMMU` (`ready=1 fault=0`)、W1 `ELDEN_PEN`、W2 `ELDEN_MOTION` (`groups=7 routes=6 fault=0/0`)、W3 `ELDEN_CAMERA`/`ELDEN_WAKE` (`fault=0/0`)、W4 Phase 0 `ELDEN_HAPTICS` (`id=0x9370/0x9370 max_gain=0/0 starts=0/0`)、持久 Data `ELDEN_DATA REBOOT_FENCE durable=1 closed=1`；
+  - **`PANIC_COUNT = 0`**，自动重启回 fastboot 并已刷回官方 Stock `boot_signed.img`（`8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890`）。
+
+### 4. 迈向 12 GiB 连续窗口与满血 ~13.8–14.8 GiB 的精确代码改动点
+
+### 4. 2026-12-01 实测：`stage6-mem12g` 12 GiB 窗口早期停机与 47.93 GiB KVA 硬上限根因
+
+- **构建与刷机记录（`stage6-mem12g`）**：
+  - 镜像：`edl_work/stage6-mem12g-20261130/boot-signed-stage6-mem12g.img`（SHA256 `4bc09c7e98317983e5226020cf70735123c3f162231173fd9602d14fd2a543db`，session `9b2162d2b19b491d`，`boot_args=1020 B <= 1023 B`，`accepted_static=true`，零音频、`max_gain=[0,0]`）；
+  - 关键改动：`BOOTSTRAP_TABLE_SIZE` 由 `16 -> 36` 页（`147,456 B`，`start.o` 精确 3 处 `#0x10 -> #0x24`），UEFI `QcomPkg.fd` `DarwinWindowSizeValid` 窗口上限由 `8 GiB` 扩至 `16 GiB`（`0x400000000`），ADT `darwinboot-memory-size` 设为 `0x300000000`（**12.000 GiB**）；
+  - 刷机验证：刷前 `battery_mv=4227 mV`、`battery_soc_ok=yes`，`flash_verified_boot.py --write` 写入 `boot_a` 全量回读 SHA256 一致。
+- **实测现象**：Boot #1 在 USB CDC 串口枚举前即发生早期停机（无串口输出，未自动落回 fastboot；需物理长按“电源键 + 音量减 10 秒”进 fastboot 恢复 Stock `boot_signed.img`）。
+- **47.93 GiB KVA 硬上限根因（由 8.000 GiB 实测日志 `20261130-113437.bin` 精确证实）**：
+  - 当前 `DEVELOPMENT_ARM64_BCM2837` 配置下，有效内核虚拟地址空间（`gVirtBase ≈ 0xfffffff00427c000` 至 `VM_MAX_KERNEL_ADDRESS = 0xfffffffbffffffff`）总跨度仅 **47.93 GiB**；
+  - 在已验收的 **8.000 GiB** 实测日志中，KVA 分配已逼近天花板：
+    - `physmap`：8 GiB；
+    - `compressor`：`0xfffffff252000000 - 0xfffffff47a023000`（8 GiB）；
+    - `zone_init` 各子映射：`VM` / `GEN0`–`GEN3` 各 `3684 MiB`、`RO` `1228 MiB`、`DATA` `4912 MiB`、外加 `metadata` `96 MiB` / `metabits` `23 MiB` / `pgzalloc` `15 MiB`（合计约 **24.1 GiB**）；
+    - `kmem_large_ranges` 与尾段分配实测顶至 **`0xfffffffbffdfc000`**，距离 `VM_MAX_KERNEL_ADDRESS`（`0xfffffffbffffffff`）**仅剩 2.01 MiB**！
+  - 当物理窗口扩至 **12.000 GiB**（+4 GiB 物理内存）时，XNU 10063 按物理内存线性扩张 KVA 子映射：
+    - `physmap` **+4 GiB**、`compressor` **+4 GiB**、`zones` **+12 GiB**（合计新增 ~20 GiB KVA）；
+    - 总 KVA 需求飙升至 **~68 GiB**，远超 **47.93 GiB** 硬上限，直接在 `kmem_init` / `zone_init` 阶段耗尽虚拟地址空间并早期停机（在 USB CDC 驱动初始化之前）。
+  - *勘误说明*：先前仅按 `(VM_MAX - VM_MIN)/2 = 56 GiB` 静态估算忽略了 `gVirtBase` 起点偏移与 `zones`/`compressor` 多倍放大系数；47.93 GiB 实测硬上限已彻底闭环解释 8 GiB 刚好擦边（余 2.01 MiB）而 12 GiB 必撞墙的物理根因。
+
+### 5. 解锁 12 GiB / 16 GiB 与收编高位非连续段的精准技术路径
+
+1. **第一步：突破 47.93 GiB KVA 硬上限（解锁 12 GiB / 16 GiB 连续窗口的必经前提）**：
+   - **路径 A（推荐，标准架构方案）**：在 XNU 10063 配置中启用 **`ARM_LARGE_MEMORY`**（切换大内存虚拟地址布局，大幅扩展内核 VA 跨度，从根源消除 47.93 GiB 天花板），同步核验 `TCR_EL1.T1SZ`、页表级数与 `pmap` / `arm_vm_init` 边界；
+   - **路径 B（增量低改动方案）**：保持当前页表级数的前提下，**下移 `gVirtBase`**（拉大 `gVirtBase .. VM_MAX_KERNEL_ADDRESS` 可用净跨度）并**收紧 `zones` / `compressor` 子映射比例**（限制 `zone_init` 各 submap 乘数与 `compressor` KVA 预留上限），确保 12 GiB / 16 GiB 下 `physmap + compressor + zones + kmem_large_ranges` 总和严格低于可用 KVA 并保留充足安全余量；
+   - **配套已就绪改动**：`DarwinBootPkg/Driver/WindowSize.h`（窗口上限 16 GiB，`QcomPkg.fd` 已验证）与 `BOOTSTRAP_TABLE_SIZE`（12 GiB 36 页 / 16 GiB 48 页）继续沿用。
+2. **第二步：收编剩余非连续高位段（`0x880000000..0x8af700000` 759 MiB + `0x8b0000000..0x8b5500000` 85 MiB + `0xbc007c000..0xc00000000` ~1 GiB ≈ 额外 +1.8 GiB，合计 ~13.8 GiB；若连同低 4G 安全可探段可达 ~14.8 GiB）**：
+   - 将上游 XNU 12377 的 `window-outside-memory-adoption.patch`（621 行）逐项回移至 XNU 10063：
+     - `osfmk/arm/pmap/pmap_data.h`：新增 `vm_outside_first_phys`/`vm_outside_last_phys`/`vm_outside_first_index`/`vm_outside_valid` 位图，扩展 `pa_valid()`、`pa_index()` 与 `pai_to_pa()`；
+     - `osfmk/arm/pmap/pmap_data.c`：扩展 `npages` 与 `pp_attr_table`/`pv_head_table` 及 `pmap_object` 偏移；
+     - `osfmk/arm/pmap/pmap.c`：新增 `pmap_adopt_outside_page()`（按页映射 aperture + 探测可读性 + 置位管理位图）、`pmap_has_managed_page()` 与 aperture 移除保护；
+     - `osfmk/arm64/arm_vm_init.c`：新增 `arm_vm_outside_init()` 解析 `/chosen/darwinboot-memory-outside` 与 `darwinboot-memory-outside-kept`、在 `gVirtBase` 下方分配 `arm_vm_outside_va` 并写入 `temp_ptov_table`；
+     - `osfmk/arm64/machine_routines.c` + `osfmk/arm64/sleh.c`：实现 `ml_memory_probe()`（同步外部中止跳过而不 panic）与 `STARTUP(EARLY_BOOT, ml_adopt_outside_memory)`（按页 `vm_page_create_canonical()` 入池并更新 `max_mem`/`sane_size`）；
+     - `dts/elden-firmware-memory.dts`：补充 16 GB TB322FC 高位段至 `0xc00000000`（区分 12 GB / 16 GB 机型），配套 `darwinboot_preflight.py` 校验 `darwinboot-memory-outside`。

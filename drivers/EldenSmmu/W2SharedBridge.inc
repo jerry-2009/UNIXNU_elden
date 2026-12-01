@@ -65,6 +65,19 @@ static int w2_admit(void *v, uint64_t owner, uint64_t epoch, int cleanup) {
     return 0;
 }
 
+extern "C" int elden_smmu_w2_sensor_owner_info(EldenSensorNativeMemory **mem_out, EldenSmmuNativeStatus *status_out, uint64_t *owner_out, uint64_t *epoch_out) {
+    W2SharedState *w = __atomic_load_n(&gW2Shared, __ATOMIC_ACQUIRE);
+    if (!w || !__atomic_load_n(&w->committed, __ATOMIC_ACQUIRE) || !w->native || !w->sensor_mem) return -19;
+    if (mem_out) *mem_out = w->sensor_mem;
+    if (owner_out) *owner_out = (uint64_t)(uintptr_t)w->ctx;
+    if (epoch_out) *epoch_out = kW2Epoch;
+    if (status_out) {
+        int rc = elden_smmu_native_status(w->native, status_out);
+        if (rc) return rc;
+    }
+    return 0;
+}
+
 #ifdef ELDEN_SMMU_WITH_CAMERA
 extern "C" int elden_smmu_w3_camera_info(EldenCameraNativeDma **dma_out, EldenSmmuNativeStatus *status_out, uint64_t *owner_out, uint64_t *epoch_out) {
     W2SharedState *w = __atomic_load_n(&gW2Shared, __ATOMIC_ACQUIRE);

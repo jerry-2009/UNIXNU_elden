@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause-Patent */
 /* Actual native worker methods; host test supplies explicit OS/router/HID peers. */
+extern "C" void elden_motion_emo2_log_pkt(const char *tag, int rc, unsigned conn, const uint8_t *data, uint32_t size);
 namespace {
-enum {NativeSlots=16,NativeOpening=1,NativeDiscovering=2,NativePublished=3,
+enum {NativeSlots=64,NativeOpening=1,NativeDiscovering=2,NativePublished=3,
       NativeStopping=4,NativeStopped=5,NativeRetained=6};
 struct MotionContext;
 struct MotionCallback {MotionContext *context;unsigned connection;};
@@ -12,7 +13,7 @@ struct MotionContext {
     MotionIncoming inbox[NativeSlots];unsigned head,used;
     EldenSscServer published_server;EldenSscAttrs attrs[2];EldenMotionSpec specs[2];
     uint32_t pending,stop_requested,fault,phase_ready,wanted[2],dirty,terminal;
-    uint32_t hid_started,hid_bound,packets,dropped,stale;int terminal_error;
+    uint32_t hid_started,hid_bound,packets,dropped,stale,requery_pending;int terminal_error;
     EldenMotionNativeStatus status;
 };
 static MotionContext *motion_context;static uint32_t motion_attempted;
@@ -173,6 +174,8 @@ static void run_motion(void *argument,wait_result_t){
         MotionIncoming message;
         for(unsigned processed=0;processed<NativeSlots&&take(c,&message);processed++){
             bump(&c->packets);rc=elden_ssc_receive(&c->manager,c->transport.owner,c->transport.epoch,&message.server,message.connection,message.data,message.size,mach_absolute_time());
+            if(c->packets<=16u||(rc<0&&rc!=EldenSscAgain))elden_motion_emo2_log_pkt("ssc-rx",rc,message.connection,message.data,message.size);
+            if(rc==EldenMotionMalformed){bump(&c->dropped);continue;}
             if(rc<0&&rc!=EldenSscAgain&&rc!=EldenMotionStale){fault(c,rc);break;}
             if(rc==EldenMotionStale)bump(&c->stale);
         }
@@ -188,6 +191,9 @@ static void run_motion(void *argument,wait_result_t){
         for(unsigned i=0;i<2;i++)if(dirty&(1u<<i)){
             rc=elden_ssc_demand(&c->manager,c->transport.owner,c->transport.epoch,i+1,__atomic_load_n(&c->wanted[i],__ATOMIC_ACQUIRE));
             if(rc){fault(c,rc);break;}
+        }
+        if(__atomic_exchange_n(&c->requery_pending,0u,__ATOMIC_ACQ_REL)){
+            (void)elden_ssc_requery(&c->manager,c->transport.owner,c->transport.epoch);
         }
         rc=elden_ssc_step(&c->manager,mach_absolute_time());if(rc<0&&rc!=EldenSscAgain){fault(c,rc);continue;}
         snapshot(c,c->hid_started?NativePublished:NativeDiscovering,0);
@@ -243,6 +249,12 @@ extern "C" int elden_motion_native_ssc_stop(uint64_t owner,uint64_t epoch){
 extern "C" int elden_motion_native_ssc_status(EldenMotionNativeStatus *out){
     if(!out)return EldenMotionArgument;auto *c=__atomic_load_n(&motion_context,__ATOMIC_ACQUIRE);if(!c)return EldenSscAbsent;
     IOSimpleLockLock(c->lock);*out=c->status;IOSimpleLockUnlock(c->lock);return 0;
+}
+extern "C" int elden_motion_native_ssc_requery(uint64_t owner,uint64_t epoch){
+    auto *c=__atomic_load_n(&motion_context,__ATOMIC_ACQUIRE);if(!c)return EldenSscAbsent;
+    if(!identity(c,owner,epoch))return EldenMotionStale;
+    if(__atomic_load_n(&c->terminal,__ATOMIC_ACQUIRE)||__atomic_load_n(&c->stop_requested,__ATOMIC_ACQUIRE))return EldenSscClosed;
+    __atomic_store_n(&c->requery_pending,1u,__ATOMIC_RELEASE);signal(c,32);return 0;
 }
 extern "C" int elden_motion_native_ssc_recovery_stop(void){
     auto *c=__atomic_load_n(&motion_context,__ATOMIC_ACQUIRE);return !c||elden_motion_native_ssc_stop(c->transport.owner,c->transport.epoch)==0;

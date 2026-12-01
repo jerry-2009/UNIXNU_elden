@@ -24,8 +24,15 @@ static int failed(struct shared *s,int rc){rc=rc<0?rc:-13;if(!s->status.error)s-
     __atomic_store_n(&s->normal_groups,0u,__ATOMIC_RELEASE);
     __atomic_store_n(&s->admission_error,s->status.error,__ATOMIC_RELEASE);
     if(s->status.route_reserved&&!s->status.route_committed)(void)elden_smmu_boot_routes_poison(s->ops.context,s->config.epoch);return rc;}
-static int enter(EldenSmmuShared *s){if(!s||__atomic_load_n(&core(s)->magic,__ATOMIC_ACQUIRE)!=0x534d5348)return -22;uint32_t zero=0;
-    return __atomic_compare_exchange_n(&core(s)->busy,&zero,1u,0,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED)?0:-16;}
+static int enter(EldenSmmuShared *s){
+    if(!s||__atomic_load_n(&core(s)->magic,__ATOMIC_ACQUIRE)!=0x534d5348)return -22;
+    for(unsigned tries=0;tries<50000000u;tries++){
+        uint32_t zero=0;
+        if(__atomic_compare_exchange_n(&core(s)->busy,&zero,1u,0,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED))return 0;
+        __asm__ volatile("yield" ::: "memory");
+    }
+    return -16;
+}
 static int leave(struct shared *s,int rc){__atomic_store_n(&s->busy,0u,__ATOMIC_RELEASE);return rc;}
 static int rd(struct shared *s,uint32_t off,uint32_t *out){if(!out||off&3||off>=0x100000)return -22;int rc=admit(s,1);if(rc)return rc;
     *out=UINT32_MAX;s->status.reads++;s->status.last_offset=off;rc=result(s->ops.io.read32(s->ops.io.cookie,off,out));s->status.last_value=*out;

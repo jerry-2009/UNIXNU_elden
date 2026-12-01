@@ -113,10 +113,21 @@ int elden_glink_close_status(const QcomGlink *,const QcomGlinkChannel *,uint32_t
     deltas.append({'file':'AdspProbe.cpp','reason':'legacy entrypoints use same common registry; new owned epoch/status/close APIs'})
     patch('AdspProbe.cpp','void pumpSends();\nvoid serviceGlink()',
           'void pumpSends();\nvoid serviceOwnedChannels();\nvoid serviceGlink()','original DSP worker services owned close requests')
+    patch('AdspProbe.cpp','    if (n) note("crash: ", text);',
+          '    if (n) { note("crash: ", text); IOLog("\\nELDEN_ADSP SMEM423 crash: %s\\n", text); }',
+          'log exact SMEM 423 crash string via IOLog when present')
     patch('AdspProbe.cpp','    qcom_glink_poll(&gGlink);\n    pumpSends();',
-          '    serviceOwnedChannels();\n    if(qcom_glink_poll(&gGlink)<0)qcom_glink_stop(&gGlink);\n    serviceOwnedChannels();\n    pumpSends();','close/drop sends observed before and after actual poll; corrupt link withdraws callbacks')
+          '''    serviceOwnedChannels();
+    int poll_rc = qcom_glink_poll(&gGlink);
+    if (poll_rc < 0) {
+        readCrashReason();
+        IOLog("\\nELDEN_ADSP GLINK_CORRUPT poll_rc=%d rx=%u tx=%u text=%s\\n", poll_rc, gGlink.rx_messages, gGlink.tx_messages, native_adsp_text);
+        qcom_glink_stop(&gGlink);
+    }
+    serviceOwnedChannels();
+    pumpSends();''','close/drop sends observed before and after actual poll; log GLINK_CORRUPT with SMEM 423 text')
     patch('AdspProbe.cpp','    if ((changed & value & kFatal)) readCrashReason();',
-          '    if ((changed & value & kFatal)) readCrashReason();\n    if((value&kFatal)&&gGlinkStarted)qcom_glink_stop(&gGlink);','real fatal state withdraws shared GLINK callbacks; never a DMA stop proof')
+          '    if ((changed & value & kFatal)) { readCrashReason(); IOLog("\\nELDEN_ADSP FATAL smp2p=0x%x changed=0x%x text=%s\\n", value, changed, native_adsp_text); }\n    if((value&kFatal)&&gGlinkStarted)qcom_glink_stop(&gGlink);','real fatal state logs exact SMEM 423 text and withdraws shared GLINK callbacks')
     patch('AdspProbe.cpp','for (unsigned i = 0; i < gClientCount; ++i) pending |= gClients[i].count != 0;',
           'for (unsigned i = 0; i < gClientCount; ++i) {IOLockLock(gClientLock);pending |= gClients[i].count != 0 || (gClients[i].owned_status.closing&&!gClients[i].owned_status.fenced);IOLockUnlock(gClientLock);}',
           'actual pending close gets event/backpressure progress; no unchecked queue race')

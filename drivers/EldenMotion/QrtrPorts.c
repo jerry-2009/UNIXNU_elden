@@ -103,17 +103,22 @@ void elden_qrtr_ports_snapshot(uint32_t epoch,int hello,uint32_t remote_node,con
     if(registry.error||!registry.link_up||epoch!=registry.channel_epoch){unlock();return;}
     if(hello&&(!remote_node||remote_node==1||remote_node==QCOM_QRTR_NODE_BROADCAST)){unlock();elden_qrtr_ports_fault(-84);return;}
     uint32_t used=hello?count:0;
+    uint32_t kept=0;
     for(uint32_t i=0;i<used;i++){
-        next[i]=servers[i];next[i].generation=0;
-        if(!next[i].service||!next[i].node||next[i].node==1||next[i].node==QCOM_QRTR_NODE_BROADCAST||
-           !next[i].port||next[i].port==QCOM_QRTR_PORT_CTRL){unlock();elden_qrtr_ports_fault(-84);return;}
-        for(uint32_t j=0;j<i;j++)if(next[j].node==next[i].node&&next[j].port==next[i].port){unlock();elden_qrtr_ports_fault(-84);return;}
-        for(uint32_t j=0;j<registry.remote_count;j++)if(address(&next[i],&registry.remote[j]))next[i].generation=registry.remote[j].generation;
-        if(!next[i].generation){
+        EldenQrtrServer cand=servers[i];cand.generation=0;
+        if(!cand.service||!cand.node||cand.node==1||cand.node==QCOM_QRTR_NODE_BROADCAST||
+           !cand.port||cand.port==QCOM_QRTR_PORT_CTRL){unlock();elden_qrtr_ports_fault(-84);return;}
+        int dup=0;
+        for(uint32_t j=0;j<kept;j++)if(address(&next[j],&cand)){dup=1;break;}
+        if(dup)continue;
+        for(uint32_t j=0;j<registry.remote_count;j++)if(address(&cand,&registry.remote[j]))cand.generation=registry.remote[j].generation;
+        if(!cand.generation){
             if(registry.next_generation==UINT64_MAX){unlock();elden_qrtr_ports_fault(-75);return;}
-            next[i].generation=registry.next_generation++;
+            cand.generation=registry.next_generation++;
         }
+        next[kept++]=cand;
     }
+    used=kept;
     for(uint32_t i=0;i<used;i++)registry.remote[i]=next[i];registry.remote_count=used;registry.remote_node=hello?remote_node:0;registry.hello=hello!=0;
     for(unsigned i=0;i<EldenQrtrPorts;i++){
         EldenQrtrPort *p=&registry.ports[i];if(!p->used||p->closing||p->terminal)continue;int selected=-1;

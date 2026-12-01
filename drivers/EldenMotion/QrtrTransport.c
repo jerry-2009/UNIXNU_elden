@@ -2,15 +2,50 @@
 /* The existing motion worker consumes the single original QRTR provider. */
 #include "NativeSsc.h"
 #include "QrtrPorts.h"
-typedef struct {uint32_t used;EldenMotionTransportClient client;void *context;EldenQrtrPort *port;} Connection;
+typedef struct {uint32_t used,zero_client;EldenMotionTransportClient client;void *context;EldenQrtrPort *port;} Connection;
 static Connection connections[3];static uint32_t transport_tag;
 static EldenSscServer ssc_server(const EldenQrtrServer *s){return (EldenSscServer){s->service,s->instance,s->node,s->port,s->generation};}
 static EldenQrtrServer qrtr_server(const EldenSscServer *s){return (EldenQrtrServer){s->service,s->instance,s->node,s->port,s->generation};}
+static uint16_t qt_rd16(const uint8_t *p){return (uint16_t)p[0]|((uint16_t)p[1]<<8);}
+static uint64_t qt_rd64(const uint8_t *p){uint64_t v=0;for(unsigned i=0;i<8;i++)v|=(uint64_t)p[i]<<(8*i);return v;}
+static int qt_patch_zero_client(Connection *c,const uint8_t *src,uint32_t n,uint8_t *dst,uint32_t cap){
+    if(!src||!dst||n<7u||n>cap)return 0;
+    uint16_t msg=qt_rd16(src+3),tlen=qt_rd16(src+5);
+    if((uint32_t)tlen+7u>n)return 0;
+    if(src[0]==0x02u&&msg==0x0020u){
+        for(uint32_t at=7u;at+3u<=n;){
+            uint8_t tag=src[at];uint16_t l=qt_rd16(src+at+1);
+            if(at+3u+l>n)return 0;
+            if(tag==0x10u&&l==8u&&qt_rd64(src+at+3)==0ULL){
+                for(uint32_t i=0;i<n;i++)dst[i]=src[i];
+                dst[at+3]=1u;c->zero_client=1u;return 1;
+            }
+            at+=3u+l;
+        }
+    }else if(c->zero_client&&src[0]==0x04u&&(msg==0x0021u||msg==0x0022u)){
+        for(uint32_t at=7u;at+3u<=n;){
+            uint8_t tag=src[at];uint16_t l=qt_rd16(src+at+1);
+            if(at+3u+l>n)return 0;
+            if(tag==0x01u&&l==8u&&qt_rd64(src+at+3)==0ULL){
+                for(uint32_t i=0;i<n;i++)dst[i]=src[i];
+                dst[at+3]=1u;return 1;
+            }
+            at+=3u+l;
+        }
+    }
+    return 0;
+}
 static void server(void *context,uint64_t owner,uint64_t epoch,const EldenQrtrServer *s,int up){
     Connection *c=(Connection *)context;EldenSscServer value=ssc_server(s);c->client.server(c->context,owner,epoch,&value,up);
 }
 static void receive(void *context,uint64_t owner,uint64_t epoch,const EldenQrtrServer *s,const uint8_t *data,uint32_t size){
-    Connection *c=(Connection *)context;EldenSscServer value=ssc_server(s);c->client.receive(c->context,owner,epoch,&value,data,size);
+    Connection *c=(Connection *)context;EldenSscServer value=ssc_server(s);
+    uint8_t patched[EldenSscMaxPacket];
+    if(qt_patch_zero_client(c,data,size,patched,sizeof(patched))){
+        c->client.receive(c->context,owner,epoch,&value,patched,size);
+        return;
+    }
+    c->client.receive(c->context,owner,epoch,&value,data,size);
 }
 static int admit(void *context,uint64_t owner,uint64_t epoch,int cleanup){
     return context==&transport_tag?elden_qrtr_ports_admit(owner,epoch,cleanup):-116;

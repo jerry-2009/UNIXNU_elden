@@ -4,7 +4,7 @@ import tomllib
 from battery_boot import arguments
 
 
-def with_bluetooth(template, qualification, *, pd_charge=False, persist_mode='none', w1_rtc_pen=False, w2_motion=False, w3_camera_wake=False, w4_haptics=False):
+def with_bluetooth(template, qualification, *, pd_charge=False, persist_mode='none', w1_rtc_pen=False, w2_motion=False, w2_motion_cal=False, w3_camera_wake=False, w4_haptics=False):
     if not qualification or not all(qualification.get(key) is True for key in (
         'station_trial', 'wifi_battery_runtime_trial', 'sideband_pins_trial',
     )):
@@ -48,7 +48,10 @@ def with_bluetooth(template, qualification, *, pd_charge=False, persist_mode='no
     if w1_rtc_pen:
         extra_tokens += ['ert=1', 'epn=1']
         expected.update({'ert': '1', 'epn': '1'})
-    if w2_motion:
+    if w2_motion_cal:
+        extra_tokens += ['emo=2']
+        expected.update({'emo': '2'})
+    elif w2_motion:
         extra_tokens += ['emo=1']
         expected.update({'emo': '1'})
     if w3_camera_wake:
