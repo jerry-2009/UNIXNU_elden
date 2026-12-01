@@ -1,0 +1,124 @@
+{
+  "milestone": "Afternoon Wave 3: Full 8-Core SM8750 SCMI Load-Aware DVFS Governor (ecp=4: NCC0 Silver 960-2745.6 MHz, NCC1 Prime 1017.6-3072.0 MHz, 40C thermal guard, clean RPC shutdown restore) on 8.000 GiB RAM + 120 Hz + 1050 MHz GMEM Base (2/2 Cold Reboot Hardware Pass)",
+  "date_utc": "2026-12-01",
+  "date_local": "2026-12-01+08:00",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "Lenovo Y700 (TB322FC)",
+    "soc": "SM8750 (6x Oryon Silver NCC0 + 2x Oryon Prime NCC1, Adreno 830)"
+  },
+  "branch": "codex/cpu-full-8core-opt",
+  "base_commit": "9fcd7264224f117383351d68241e6a3040d089b5",
+  "audit_findings": {
+    "xnu_smp_scheduler_already_present": {
+      "single_clutch_pset": true,
+      "multiple_psets_enabled": false,
+      "no_cpu_ovrd": 1,
+      "prime_core_affinity_aff1_aff2_0xffffff": true,
+      "boot_args_cpus": 8,
+      "matched_references": [
+        "UniXNU-Pagani_SM8750@0922d28",
+        "UniXNU-sm8750-common-pagani@37ccfbe",
+        "UniXNU-sm8750-common-pagani@76fb502",
+        "UniXNU-sm8750-common-pagani@6a718a7"
+      ]
+    },
+    "frequency_bottleneck_identified": {
+      "dvfs_interface": "SCMI Performance Protocol 0x13 over CPUCP mailbox (tx=0x17830000, doorbell=+0x104, shmem=0x17b4e000); SM8750 has no legacy EPSS/OSM",
+      "before_ncc0_silver_khz": 1996800,
+      "before_ncc1_prime_khz": 1017600,
+      "after_ncc0_silver_range_khz": [960000, 2745600],
+      "after_ncc1_prime_range_khz": [1017600, 3072000],
+      "reference_caps_source": "UniXNU-xiaomipad8pro-lenzhang/package/PianoThermal/Perf.h (kCluster0[0]=2745600, kCluster1[0]=3072000)"
+    }
+  },
+  "image": {
+    "path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-cpu-full8core-ram8g-20261201\\boot-signed-cpu-full8core-ram8g.img",
+    "sha256": "b21e85b2ba885ba2a3de2a66e2388dadaa087bd8f9bd02ee7283ef2d29fef836",
+    "session": "b003de03710a7031",
+    "boot_args_bytes": 1008,
+    "ecp_mode": 4,
+    "cpu_perf_obj_sha256": "37f7af95180c0bf07210421859ba94f0ab35ee28a13c4a26ed347ea14c18eaff",
+    "shengufs_obj_sha256": "38de4044793967ddce7c359af01a32d9a29ab648c3170770c5e2e20f8cf55231",
+    "native_macho_sha256": "6eefabcd2b13e8b78209f805a9783666637d3c2891bfefa487e49c1345f7b253",
+    "memory_window_bytes": 8589934592,
+    "sheng_vsync": 120,
+    "elden_gpu_hz": 1050000000,
+    "tu_debug": "",
+    "rollback_index": 1738713600,
+    "footer_location": 0,
+    "original_regions_preserved": 30,
+    "fp_simd_diffs": 0,
+    "zero_audio": true,
+    "elden_haptics_has_limits": 0,
+    "max_gain": [0, 0]
+  },
+  "cold_reboot_gate": {
+    "required": "2/2",
+    "passed": "2/2",
+    "runs": [
+      {
+        "run": 1,
+        "boot_nonce": "82230154c7d6bb91",
+        "log_file": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-cpu-full8core-ram8g-20261201\\boot1\\20261201-040538.bin",
+        "log_bytes": 186572,
+        "log_sha256": "4cbcdb5cee9ea4f47e27677c58751f56029717e4bb8f4a7c906bab32c590cca5",
+        "elapsed_seconds": 101.64,
+        "smp_online_mask": "0xff",
+        "cpu_gov_windows": 2761,
+        "cpu_gov_confirmed_sets": 335,
+        "cpu_gov_restore": "2/2",
+        "cpu_gov_transfers": 713,
+        "cpu_gov_release_clean": 1,
+        "cpu_gov_rpc_stop": 1,
+        "cpu_peak_khz": [2745600, 3072000],
+        "cpu_min_khz": [960000, 1017600],
+        "thermal_max_c": 30.1,
+        "panics": 0,
+        "smmu_faults": 0,
+        "gpu_faults": 0,
+        "gpu_uc_submits_ok": 8,
+        "gpu_quiesce_rc": 0,
+        "bt_discovery_ext": 108,
+        "reboot_fence_durable": 1,
+        "reboot_fence_closed": 1
+      },
+      {
+        "run": 2,
+        "boot_nonce": "e9c60200d68e2c5e",
+        "log_file": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-cpu-full8core-ram8g-20261201\\boot2\\20261201-040840.bin",
+        "log_bytes": 196339,
+        "log_sha256": "cfb48de62034c153cafe3e989c163443f924484d5e34a83ea8dfb15e12f52819",
+        "elapsed_seconds": 99.516,
+        "smp_online_mask": "0xff",
+        "cpu_gov_windows": 2714,
+        "cpu_gov_confirmed_sets": 372,
+        "cpu_gov_restore": "2/2",
+        "cpu_gov_transfers": 787,
+        "cpu_gov_release_clean": 1,
+        "cpu_gov_rpc_stop": 1,
+        "cpu_peak_khz": [2745600, 3072000],
+        "cpu_min_khz": [960000, 1017600],
+        "thermal_max_c": 31.3,
+        "panics": 0,
+        "smmu_faults": 0,
+        "gpu_faults": 0,
+        "gpu_uc_submits_ok": 8,
+        "bt_discovery_ext": 119,
+        "gpu_quiesce_rc": 0,
+        "reboot_fence_durable": 1,
+        "reboot_fence_closed": 1
+      }
+    ]
+  },
+  "stock_android_restore": {
+    "image": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\signing\\phase5_resign\\boot_signed.img",
+    "full_readback_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_level_pct": 98,
+    "battery_voltage_mv": 4346,
+    "battery_temp_c": 31.5,
+    "screen_off_keyevent_223": true
+  }
+}
