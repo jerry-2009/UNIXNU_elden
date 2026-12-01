@@ -1,0 +1,144 @@
+{
+  "date": "2026-12-01",
+  "wave": "Stage 7 Wave 8 (Afternoon Autonomous Queue)",
+  "branch": "codex/fullstack-m2v-new-gop-pll-8g",
+  "base_commit": "ca1aeb6e21ce879347c7791b858ec8062bbc8857",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "Lenovo Y700 Elden (TB322FC / SM8750 / Adreno 830 / WCN7750)",
+    "memory_window_bytes": 8589934592,
+    "memory_window_gib": 8.0
+  },
+  "upstream_gop_reference": {
+    "repo": "research/GopFramebuffer-official",
+    "commits": ["c01b760", "14894a4", "558108c", "fd3079e", "2b9c953"],
+    "features_ported": {
+      "gop-vsync-pll": "default=1 (boot-arg gop-vsync-pll=0 fallback)",
+      "gop-latch-2stage": "default=1 (boot-arg gop-latch-2stage=0 fallback)",
+      "gop-surface-fence": "default=1 (boot-arg gop-surface-fence=0 fallback)",
+      "gop-fence-irq": "default=1 (boot-arg gop-fence-irq=0 fallback, bound to libEldenGpu.a native_adreno_register_display_wake / arm / disarm)"
+    }
+  },
+  "host_unit_tests": {
+    "test_latch_2stage_cpp": {
+      "status": "PASS",
+      "compiler": "g++ -std=c++20 -O2 -Wall -Wextra (WSL Ubuntu-22.04)",
+      "summary": "Stage 1 bounds (60/120/240Hz, 24MHz/1GHz, overflow-safe), Stage 2 handoff (<=450us, stale >16f, initial=false, pollAbs=0), 100-frame steady-state + 1-frame coarse overshoot self-heal, 50ms late guard, kill-switches (>=8x IRQ drop), clean resets"
+    }
+  },
+  "static_audit": {
+    "preview_image": {
+      "accepted_static": true,
+      "path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-m2v-new-gop-pll-8g-20261201\\boot-signed-fullstack-m2v-new-gop-pll-8g.img",
+      "sha256": "45df429e6c1d4263f3840d0c92e45f80c23f4700affa8d8525cd64ec58411f4d",
+      "session": "ea0612d56e250835",
+      "boot_args_bytes": 1005,
+      "avb": "1738713600/0/3",
+      "original_regions_preserved": 30,
+      "fp_simd_diffs": 0,
+      "mod_init_func_bytes": 824,
+      "native_legacy_display_late_o_sha256": "00f4c501a02c83949fed0a8eb540e11f7d54f64af469888fd1db1d5e8b8de0ae",
+      "native_macho_sha256": "ad6b926627314896dd5a134201314dcf7d6f8531369e6c53b391ecb242428bcf",
+      "tu_debug": "",
+      "zero_audio": true,
+      "elden_haptics_has_limits": 0,
+      "max_gain": [0, 0]
+    },
+    "clean_daily_image": {
+      "accepted_static": true,
+      "path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-m2v-new-gop-pll-8g-20261201\\boot-signed-fullstack-m2v-new-gop-pll-8g-clean.img",
+      "sha256": "c7c76f0eafc9a4003950fe81db30f70009d301b5753c537243760806dc52201a",
+      "session": "5a46d898b427d301",
+      "boot_args_bytes": 1010,
+      "avb": "1738713600/0/3",
+      "frame_preview_enabled": false
+    }
+  },
+  "hardware_validation_2_of_2": {
+    "pre_flash": {
+      "verifiedbootstate": "green",
+      "battery_pct": 100,
+      "battery_mv_adb": 4464,
+      "temp_c": 28.7,
+      "fastboot_battery_mv": 4435,
+      "fastboot_battery_soc_ok": "yes",
+      "flash_readback_sha256_match": true
+    },
+    "boot1": {
+      "log_file": "20261201-072107.bin",
+      "log_bytes": 1146838,
+      "log_sha256": "7f48a432dbcd57b4d3896424de2b8e9bb43277ff466d78dd938c7fb874339763",
+      "gop_pll_init": "pll=1 latch2=1 surf_fence=1 fence_irq=1 wake_sym=1 surf_sym=1 hz=120 interval_us=8333",
+      "gop_pll_telemetry": "ticks=0 late=0 slew=0 anchor=1 period_us=0..0 jitter_max_us=0 coarse=0 fine=0 overshoot=0 direct=3",
+      "gop_fence_telemetry": "queries=4 r0=0 r1=0 none=4 fb=0 early=0 waits=0 irq=0 timer=0 wait_total_us=0 wait_max_us=0 slow=0 forced=0",
+      "gpu": "Elden GPU startup rc=0 requested=1050000000 retained=1; ELDEN_GPU_ADDON files=10 written=2 same=8 failed=0 err=0",
+      "thermal_max_c": 32.585,
+      "panic_count": 0,
+      "real_smmu_fault_count": 0,
+      "gpu_fault_or_hang_count": 0,
+      "png_frames": [
+        {"id": 1, "source": 5, "crc32": "82ad1d95", "crc_ok": true},
+        {"id": 2, "source": 6, "crc32": "07ad899f", "crc_ok": true, "visual_check": "PASS - sharp iPadOS lock screen 4:15, zero corruption, zero color shift, zero tearing"}
+      ]
+    },
+    "boot2": {
+      "log_file": "20261201-072422.bin",
+      "log_bytes": 1147461,
+      "gop_pll_init": "pll=1 latch2=1 surf_fence=1 fence_irq=1 wake_sym=1 surf_sym=1 hz=120 interval_us=8333",
+      "gop_pll_telemetry": "ticks=0 late=0 slew=0 anchor=1 period_us=0..0 jitter_max_us=0 coarse=0 fine=0 overshoot=0 direct=3",
+      "gop_fence_telemetry": "queries=4 r0=0 r1=0 none=4 fb=0 early=0 waits=0 irq=0 timer=0 wait_total_us=0 wait_max_us=0 slow=0 forced=0",
+      "gpu": "Elden GPU startup rc=0 requested=1050000000 retained=1; ELDEN_GPU_ADDON files=10 written=2 same=8 failed=0 err=0",
+      "cpu_gov": "ELDEN_CPU_GOV mode=4 release clean=1 held=0 transfers=845; RPC stop=1",
+      "motion": "icm4x6xa accel+gyro avail=1 phys=1, pkts=690 samp=410",
+      "thermal_max_c": 33.878,
+      "panic_count": 0,
+      "real_smmu_fault_count": 0,
+      "gpu_fault_or_hang_count": 0,
+      "shutdown_fence": "ELDEN_DATA REBOOT_FENCE durable=1 closed=1 -> ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7",
+      "png_frames": [
+        {"id": 1, "source": 6, "crc32": "82ad1d95", "crc_ok": true},
+        {"id": 2, "source": 7, "crc32": "3cb983ca", "crc_ok": true, "visual_check": "PASS - sharp iPadOS lock screen 4:16, zero corruption, zero color shift, zero tearing"}
+      ]
+    }
+  },
+  "stock_android_restore": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_pct": 97,
+    "battery_mv": 4416,
+    "temp_c": 32.7,
+    "screen_off_keyevent_223": true
+  },
+  "darwin_outside_ranges_offline_sim": {
+    "upstream_600_random_maps_pass": true,
+    "static_reserved_conflicts_above_4g": 0,
+    "target_non_contiguous_high_ranges": [
+      {"start": "0x880000000", "end": "0x8af700000", "bytes": 795869184, "mib": 759.0},
+      {"start": "0x8b0000000", "end": "0x8b5500000", "bytes": 89128960, "mib": 85.0}
+    ],
+    "target_pair_total_bytes": 884998144,
+    "target_pair_total_mib": 844.0,
+    "scenarios": {
+      "ram_8g": {
+        "window": "0x8c007c000 + 0x200000000 (8.000 GiB)",
+        "outside_count": 3,
+        "outside_total_bytes": 6253182976,
+        "outside_total_mib": 5963.5
+      },
+      "ram_12g": {
+        "window": "0x8c007c000 + 0x300000000 (12.000 GiB)",
+        "outside_count": 3,
+        "outside_total_bytes": 1958215680,
+        "outside_total_mib": 1867.5
+      },
+      "ram_12_998g_max_contig": {
+        "window": "0x8c007c000 + 0x33ff00000 (12.998 GiB)",
+        "outside_count": 2,
+        "outside_total_bytes": 884998144,
+        "outside_total_mib": 844.0
+      }
+    }
+  }
+}
