@@ -1,0 +1,149 @@
+{
+  "date": "2026-12-01",
+  "wave": "Stage 7 Wave 12 (Afternoon Autonomous Queue)",
+  "branch": "codex/fullstack-nvram-unshadow-8g",
+  "base_commit": "d0a24c0",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "Lenovo Y700 Elden (TB322FC / SM8750 / Adreno 830 / WCN7750)",
+    "memory_window_bytes": 8589934592,
+    "memory_window_gib": 8.0
+  },
+  "fix_summary": {
+    "root_cause": "ArmDTPlatform::excludeList() returned \"()\", causing IODTPlatformExpert::processTopLevel() to instantiate a placeholder IOPlatformDevice nub at IODeviceTree:/options that shadowed the canonical IODTNVRAM service published by publishNVRAM().",
+    "change": "ArmDTPlatform::excludeList() -> \"('options')\" in drivers/EldenRtc/upstream/ArmDTPlatform.cpp and drivers/EldenRtc/Source.py (matching UniXNU-xiaomipad8pro-lenzhang power-bh2-powerd-analysis.md).",
+    "armdt_platform_cpp_sha256": "3d14a047468c051b5deb9ec9c21291068e03cc946c3e4e439fb28aeeae592d68",
+    "armdt_platform_obj_sha256": "004d53b916f7c2e44e3a55c9e19a1077794188f7b2406708ed0ffd6f3b572593"
+  },
+  "static_audit": {
+    "clean_daily_image": {
+      "accepted_static": true,
+      "path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-nvram-unshadow-8g-20261201\\boot-signed-fullstack-nvram-unshadow-8g-clean.img",
+      "sha256": "2861c1a959919dfea923122d693d7f2c12cc42385bca3023c638da675192d96a",
+      "session": "392a323c27786c67",
+      "boot_args_bytes": 1010,
+      "avb": "1738713600/0/3",
+      "original_regions_preserved": 30,
+      "fp_simd_diffs": 0,
+      "mod_init_func_bytes": 824,
+      "native_macho_sha256": "0785f490ca985ce5fad8089118459f98ae65b1317e98f9aade562f08e793482e",
+      "kernel_prelinked_sha256": "f39572cbae3b1d34c0268977de5da5f7f6c41e907e4fe7128312cac958cbcd8e",
+      "kernel_entry_sha256": "e15ff37c85e319c2a87a0d0d571d0212fa23d166da4db84ece662edd0563cbae",
+      "frame_preview_enabled": false,
+      "tu_debug": "",
+      "zero_audio": true,
+      "elden_haptics_has_limits": 0,
+      "max_gain": [0, 0]
+    }
+  },
+  "hardware_validation_2_of_2": {
+    "pre_flash": {
+      "verifiedbootstate": "green",
+      "battery_pct": 100,
+      "battery_mv_adb": 4459,
+      "temp_c": 27.5,
+      "fastboot_battery_mv": 4428,
+      "fastboot_battery_soc_ok": "yes",
+      "flash_write_power_mv": 4418,
+      "flash_readback_sha256_match": true
+    },
+    "nvram_unshadow_ab_comparison": {
+      "w8_before_userspace_nvram_writes": 0,
+      "w12_boot1_userspace_nvram_writes": 6,
+      "w12_boot2_userspace_nvram_writes": 6,
+      "observed_keys": [
+        "fm-spstatus (0x3)",
+        "fm-account-masked (0)",
+        "fm-activation-locked (0x2)",
+        "fm-spstatus (0x2)",
+        "fm-spkeys (0)",
+        "StartupMute (0x1)"
+      ]
+    },
+    "boot1": {
+      "log_file": "20261201-091347.bin",
+      "log_bytes": 214367,
+      "log_sha256": "3f94ed8f3ec2afda192261043a48d2f92edb8574cf2fbb2571ec13868b5707e0",
+      "nvram_write_count": 6,
+      "gop_fence_telemetry": "ELDEN_GOP_FENCE frame queries=8 r0=0 r1=0 none=8 fb=0 early=0 waits=0 irq=0 timer=0 wait_total_us=0 wait_max_us=0 slow=0 forced=0",
+      "gpu": "Elden GPU startup rc=0 requested=1050000000 retained=1; ELDEN_GPU_ADDON files=10 written=2 same=8 failed=0 err=0",
+      "cpu_gov": "ELDEN_CPU_GOV mode=4 peak-khz=2745600,3072000 release clean=1 held=0 transfers=735; RPC stop=1",
+      "motion": "icm4x6xa pkts=726 samp=435 (accel=217 gyro=218)",
+      "thermal_max_c": 30.821,
+      "panic_count": 0,
+      "real_smmu_fault_count": 0,
+      "shutdown_fence": "ELDEN_DATA REBOOT_FENCE durable=1 closed=1 -> ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7"
+    },
+    "boot2": {
+      "log_file": "20261201-091807.bin",
+      "log_bytes": 210893,
+      "log_sha256": "65fa7dc2cdd8a52fb267aacda3d11d56922dcbb8f2b53320715b085bd11179b1",
+      "nvram_write_count": 6,
+      "gop_fence_telemetry": "ELDEN_GOP_FENCE frame queries=4 r0=0 r1=0 none=4 fb=0 early=0 waits=0 irq=0 timer=0 wait_total_us=0 wait_max_us=0 slow=0 forced=0",
+      "gpu": "Elden GPU startup rc=0 requested=1050000000 retained=1; ELDEN_GPU_ADDON files=10 written=2 same=8 failed=0 err=0",
+      "cpu_gov": "ELDEN_CPU_GOV mode=4 peak-khz=2745600,3072000 release clean=1 held=0 transfers=771; RPC stop=1",
+      "motion": "icm4x6xa pkts=665 samp=366 (accel=183 gyro=183)",
+      "thermal_max_c": 32.435,
+      "panic_count": 0,
+      "real_smmu_fault_count": 0,
+      "shutdown_fence": "ELDEN_DATA REBOOT_FENCE durable=1 closed=1 -> ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7"
+    }
+  },
+  "stock_android_restore": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "fastboot_restore_mv": 4394,
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_pct": 97,
+    "battery_mv": 4429,
+    "temp_c": 31.5,
+    "screen_off_keyevent_223": true
+  },
+  "iris_vpu35_phase0_offline_survey": {
+    "firmware_local_status": "NOT_YET_EXTRACTED_LOCALLY",
+    "checked_locations": [
+      "D:\\Desktop\\Git\\Patch\\Y700-Elden (incl. vendor-pack, Backup, edl_work)",
+      "Backup/B_edl_stock/lun4/modem_a.bin (0 hits)",
+      "D:\\Desktop\\Git\\UniXNU_elden",
+      "WSL /root"
+    ],
+    "expected_android_partition": "vendor_a / odm_a inside dynamic super partition (/vendor/firmware/qcom/sm8750/vpu35_*.mbn or /odm/firmware/vpu35_*.mbn; SM8750 vendor-signed ELF32)",
+    "tb322fc_dts_parameters": {
+      "compatible_upstream": "qcom,sm8750-iris",
+      "compatible_vendor": "qcom,sm8750-vidc-v2",
+      "carveout_node": "/reserved-memory/video_region@9c300000 (video_mem)",
+      "carveout_base": "0x9c300000",
+      "carveout_size": "0x800000 (8 MiB, no-map, outside XNU DRAM window)",
+      "iris_mmio_base": "0x0aa00000",
+      "iris_mmio_size": "0xf0000",
+      "videocc_mmio_base": "0x0aaf0000",
+      "videocc_mmio_size": "0x10000",
+      "gcc_mmio_base": "0x00100000",
+      "apps_smmu_base": "0x15000000",
+      "smmu_sids_non_secure": ["0x1940 (cb-ns)", "0x1947 (cb-ns-pxl)"],
+      "smmu_sids_secure_vendor_dts": ["0x1941/mask 0x04 (cb-sec-bitstream)", "0x1943 (cb-sec-pxl)", "0x1944 (cb-sec-non-pxl)"],
+      "pas_id": 9,
+      "scm_mp_video_var": "0x42000c08",
+      "gdsc_domains": ["VIDEO_CC_MVS0C_GDSC (+0x8034, controller/venus)", "VIDEO_CC_MVS0_GDSC (+0x8068, codec/vcodec0)"],
+      "power_rails": ["RPMHPD_MXC", "RPMHPD_MMCX"],
+      "clocks": [
+        "GCC_VIDEO_AHB_CLK (0x132004)",
+        "GCC_VIDEO_XO_CLK (0x132038)",
+        "GCC_VIDEO_AXI0_CLK (0x132018)",
+        "GCC_VIDEO_AXI1_CLK (0x132028)",
+        "VIDEO_CC_MVS0C_CLK (+0x804c)",
+        "VIDEO_CC_MVS0C_FREERUN_CLK (+0x805c)",
+        "VIDEO_CC_MVS0_CLK (+0x807c)",
+        "VIDEO_CC_MVS0_FREERUN_CLK (+0x808c)"
+      ],
+      "interrupt": "GIC_SPI 174 (0xae) IRQ_TYPE_LEVEL_HIGH (GIC INTID 206)"
+    },
+    "v1_readonly_probe_minimal_files": [
+      "drivers/EldenVideo/VideoHw.h",
+      "drivers/EldenVideo/VideoSurvey.h",
+      "drivers/EldenVideo/EldenVideoSurvey.cpp",
+      "drivers/EldenVideo/tests/video_survey_host.cpp"
+    ]
+  }
+}
