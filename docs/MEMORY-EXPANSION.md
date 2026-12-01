@@ -215,3 +215,27 @@ RAM Data扩容也单独记录：调整实际APFS容器和RAM块设备大小、�
        - 窗口：`0x33fe00000`（`13,310 MiB` = `12.998 GiB`），路线 B KVA 净富余 **`+10.625 GiB`**（按 13 GiB 保守上界核算；16 GiB 理论富余 `+7.613 GiB`）；
        - SHA256：`b370bfa5f39401079ac268a00f8f0e128186413c3051e46a7673e27d97f15b12`（`100,663,296 B`，`gzip_bytes=30,533,191`，唯一 session `fe9c74ec6190c695`）；
   - **统一静态审计结论**：两枚镜像均 `accepted_static=true`、`flashed_to_device=false`、搭配 `UEFI-mem16g-bound.fd`（`5d26734c...`）、AVB `1738713600/0/3`、`boot_args_bytes=1010 <= 1023`、`30/30` Apple regions、`fp_simd_diffs=0`、`mod_init_func_added=0`（`824 B`）、`_bootstrap_pagetables=36` 页（`147,456 B`）、零音频、`ELDEN_HAPTICS_HAS_LIMITS=0` / `max_gain=[0, 0]`；仅纯脚本与审计 JSON 提交至 `origin/codex/fullstack-ram12g-16g-offline` @ `eb7df05`。
+
+### 9. 2026-12-01 下午 W10：`window-outside-memory-adoption` 13.822 GiB 纯离线完整构建与静态审计（`origin/codex/fullstack-ram13p8g-outside-offline` @ `fccd2f2`）
+
+- **XNU 23.6.0 7 文件隔离回移与 5 处冲突解决（`tools/mem13p8g_outside_patch.py`，绝不污染 `/root/xnu-tree` 或 `BASE_XNU`）**：
+  - 完整保留路线 B KVA（`ZONE_MAP_VA_SIZE=16 GiB`、`compressor_pool_max_size <= 6 GiB`、`BOOTSTRAP_TABLE_SIZE=36` 页 = `147,456 B`）与上游 `memory-outside=0` 一键关闭开关、`sleh.c` 受控同步外部中止 probe-read 跳过保护（`PLAT_ERR_SRC_SYNC` -> `add_saved_state_pc(state, 4)`）；
+  - **5 处 XNU 23.6.0 适配点**：① `pmap.c` `_vm_object_allocate()` 为 2 参数签名（无 `VM_MAP_SERIAL_SPECIAL`）；② `pmap_data.c` 保留 `const unsigned int npages` 并叠加 `outside_pages` + `vm_outside_valid` 位图；③ `pmap_data.c` `pmap_flush_noncoherent_page(pai_to_pa(pai))` 对齐；④ `arm_vm_init.c` 本地定义 `arm_vm_outside_range_t`（XNU 23.6.0 无 `arm_vm_excluded_range_t`）并与路线 B `BOOTSTRAP_TABLE_SIZE` 页数修正协同；⑤ `sleh.c` 将 `arm_vm_outside_va` 异常保护插在 `static_memory_end` 检查前（并在 `machine_routines.c` 使用 XNU 23.6.0 等效的 `vm_page_create(pn, pn + 1)`）。
+- **KVA 富余核算（12.998 GiB 连续 + 844.000 MiB 窗外 = 13.822 GiB）**：
+  - `arm_vm_outside_va` 位于 `gVirtBase` 下方 `0xffffffeec0000000..0xffffffeef5600000`（远高于 `VM_MIN_KERNEL_AND_KEXT_ADDRESS + 4 GiB = 0xffffffe100000000`），不占用 `virtual_space_start..vregion1_start` 动态 KVA 池，**实际动态 KVA 净富余保持 `+10.625 GiB`**；
+  - 按线性孔径保守上界模型（全量 14,154 MiB 计入线性空间）核算，KVA 净富余仍达 **`+9.799 GiB`**（远超 `>= 4 GiB` 安全门禁）。
+- **UEFI `DarwinOutsideRanges` 核验与精确缺口**：
+  - 现用 `UEFI-mem16g-bound.fd`（SHA256 `5d26734c25e1918a487ca2505f3a5fef6d3ac3b822c5c8083a93d73c226ace1d`）内的 `darwinboot_new.efi` 仅含 `darwinboot-memory-size`，尚未包含上游 `DarwinBoot` @ `98f528d`（commit `5243c68` + `869e2af`）的 `DarwinOutsideRanges`；
+  - 当前 Windows/WSL 宿主机缺失 EDK2 / Project Mu 构建树（`third_party/mu_wide_platforms`、`Mu_Basecore`、`GenFw`、`CryptoDriver.inc.dsc` 位于 CiscoMac），严守红线不强行拼凑未验证 FD，`UEFI-mem16g-bound.fd` 保持原样未篡改；
+  - 打包脚本已在 ADT 预置 256 B（16 槽位全零）`/chosen/darwinboot-memory-outside` 属性：在 `UEFI-mem16g-bound.fd` 下 XNU 安全跳过空表按 12.998 GiB 连续窗口启动，待 CiscoMac 重编 `UEFI-mem16g-outside.fd` 替换后即自动收编高位 759 MiB + 85 MiB = **844.000 MiB**（总计 **13.822 GiB**）。
+- **13.822 GiB 终极日用干净版镜像与全套静态审计（`flashed_to_device=false`）**：
+  - 路径：`D:\Desktop\Git\Patch\Y700-Elden\edl_work\stage7-fullstack-m2v-new-gop-pll-ram13p8g-outside-20261201\boot-signed-fullstack-m2v-new-gop-pll-13p8g-outside-clean.img`
+  - SHA256：`af3cbb2f430ae573160493268faeef9b4908475024243008867a097c9ea2a4c6`（`100,663,296 B`，唯一 session `be09edacde76990c`）；
+  - 全套静态门禁全绿：`accepted_static=true`、AVB `1738713600/0/3`、`boot_args_bytes=1010 <= 1023`、`30/30` Apple regions、`fp_simd_diffs=0`（5 个窗外补丁 `.o` 均强制 `-target-feature -neon -fp-armv8` 零 FP/SIMD）、`mod_init_func_added=0`（`824 B`）、`_bootstrap_pagetables=36` 页（`147,456 B`）、`tu_debug=""`、零音频、`ELDEN_HAPTICS_HAS_LIMITS=0`/`max_gain=[0,0]`、无 `elden-frame-preview`。
+
+### 10. 今晚下班目视验机四档梯队（W8 + W9 + W10 统一清单）
+
+1. **保底档（8.000 GiB，W8 2/2 真机已过）**：`stage7-fullstack-m2v-new-gop-pll-8g-20261201\boot-signed-fullstack-m2v-new-gop-pll-8g-clean.img`（`c7c76f0e...`，session `5a46d898b427d301`）
+2. **首选档（12.000 GiB，W9 路线 B KVA `+11.629 GiB`）**：`stage7-fullstack-m2v-new-gop-pll-ram12g-16g-offline-20261201\boot-signed-fullstack-m2v-new-gop-pll-12g-clean.img`（`775be881...`，session `e85d9b2eb841a6b2`）
+3. **连续上限档（12.998 GiB，W9 路线 B KVA `+10.625 GiB`）**：`stage7-fullstack-m2v-new-gop-pll-ram12g-16g-offline-20261201\boot-signed-fullstack-m2v-new-gop-pll-maxram-clean.img`（`e48d0cc0...`，session `ee11768046b3e025`）
+4. **窗外收编实验档（13.822 GiB，W10 XNU+ADT 就绪，待 CiscoMac `UEFI-mem16g-outside.fd`）**：`stage7-fullstack-m2v-new-gop-pll-ram13p8g-outside-20261201\boot-signed-fullstack-m2v-new-gop-pll-13p8g-outside-clean.img`（`af3cbb2f...`，session `be09edacde76990c`）
