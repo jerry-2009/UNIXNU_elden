@@ -1,0 +1,269 @@
+{
+  "accepted_static": true,
+  "offline_only": true,
+  "flashed_to_device": false,
+  "wave": "Afternoon Wave 14 (Final 4-Tier Parity: UEFI-mem16g-outside.fd + window-outside-memory-adoption 13.822 GiB Active + W12 IODTNVRAM Unshadowing Offline Clean Build)",
+  "base_w9_commit": "acba3032c84d3c2ee48cf6dc18af5bd14c35e660",
+  "base_w10_commit": "fccd2f23db587724453ab9cf13ffaeb8136462df",
+  "base_w11_commit": "a586cc4",
+  "w12_nvram_unshadow_commit": "065ffac18ce18621c364bf644bb6d70319ed8979",
+  "armdt_exclude_list": "('options')",
+  "armdt_platform_cpp_sha256": "3d14a047468c051b5deb9ec9c21291068e03cc946c3e4e439fb28aeeae592d68",
+  "armdt_platform_obj_sha256": "91c8ae63fddaf8f6a8582da210374beda39d7552f7e9ff304a0d868488d08e88",
+  "profile": "stage7-fullstack-final-13p822g-active-clean",
+  "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-final-parity-20261201\\boot-signed-fullstack-final-13p822g-active-clean.img",
+  "image_sha256": "daff9d17ad7b93451d342b0539400e400f1ee78e11eef7875e6f5b0a032b8adb",
+  "image_bytes": 100663296,
+  "gzip_bytes": 24015638,
+  "session": "a096e0234f38a326",
+  "boot_args_bytes": 1010,
+  "boot_args": "-v elden-return-fastboot elden-panic-delay=180 elden-disable-watchdogd serial=3 debug=334 -no_slto_panic security-mode-change-enable amfi_get_out_of_my_way elden-gop-console native-ufs-root elden-usb-debug elden-usb-required elden-debug-session=a096e0234f38a326 offline-mobile-graphics-load offline-legacy-register offline-legacy-phase=4 offline-legacy-gop offline-legacy-pm offline-legacy-validate offline-legacy-transfer offline-legacy-cpu-present sheng-vsync=120 sheng-vsync-fixed elden-key-events elden-key-state=2 edus elden-hid elden-adsp=2 elden-pmic elden-ucsi-init=2 elden-usb-icl=2 elden-charge-control elden-touch=7 elden-touch-hid elden-touch-helper elden-touch-id-base elden-thermal=3 elden-autoreturn=900 elden-icon-cpu vdog=3 cpus=8 sheng-smp armcpu-self-ipi smp-hold=600 fbwc elden-battery elden-battery-current=-1 ebl=6 elden-pcie-root elden-wlan-power elden-pcie-full-on epe esm ewt elden-wcn-power=4 sdp=2 edw ert epn emo=2 eca etw eha elden-gpu elden-gpu-hz=1050000000 sheng-gpu-addon ecp=4",
+  "memory_configuration": {
+    "contiguous_window_hex": "0x33fe00000",
+    "contiguous_window_mib": 13310,
+    "contiguous_window_gib": 12.998047,
+    "outside_adoption_target_mib": 844,
+    "outside_adoption_runs_ha2a1pt2": [
+      {
+        "base": "0x880000000",
+        "end": "0x8af700000",
+        "mib": 759
+      },
+      {
+        "base": "0x8b0000000",
+        "end": "0x8b5500000",
+        "mib": 85
+      }
+    ],
+    "total_target_mib": 14154,
+    "total_target_gib": 13.822266,
+    "kill_switch": "memory-outside=0",
+    "adt_outside_property": "/chosen/darwinboot-memory-outside (256 B zero-initialized 16-slot placeholder)",
+    "physbase_expected": "0x8c007c000",
+    "physend_expected": "0xbffe7c000",
+    "phys_top_margin_bytes": 1589248
+  },
+  "kva_budget": {
+    "route": "Route B (ZONE_MAP_VA_SIZE=16 GiB, compressor_pool_max_size<=6 GiB, BOOTSTRAP_TABLE_SIZE=36 pages, T1SZ_BOOT=25 unchanged)",
+    "arm_vm_outside_va_range": "0xffffffeec0000000..0xffffffeef5600000 (below gVirtBase=0xfffffff00427c000, >= VM_MIN_KERNEL+4GiB)",
+    "actual_dynamic_kva_headroom_gib": 10.627,
+    "conservative_linear_equivalent_headroom_13p822g_gib": 9.799
+  },
+  "uefi_darwinboot_audit": {
+    "uefi_fd_used": "UEFI-mem16g-outside.fd",
+    "uefi_fd_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-m2v-new-gop-pll-ram13p8g-outside-20261201\\UEFI-mem16g-outside.fd",
+    "uefi_fd_sha256": "e351b02c3135b7816351acc5e806495fdbc5e5da412e2da0c63756e2c632c446",
+    "uefi_fd_bytes": 4194304,
+    "darwinboot_efi_sha256": "85fee238bed750281dcf32340b4b667a71b6d082e422166b21b2a6e9bde67ef6",
+    "darwinboot_efi_bytes": 36864,
+    "darwinboot_efi_contains_darwin_outside_ranges": true,
+    "darwinboot_efi_verified_strings": [
+      "darwinboot-memory-outside",
+      "darwinboot-memory-size",
+      "payload-disk-outside=0"
+    ],
+    "darwinboot_window_cap_hex": "0x400000000",
+    "upstream_darwinboot_repo": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\research\\DarwinBoot @ 98f528d (commits 5243c68 + 869e2af implement DarwinOutsideRanges)",
+    "build_provenance": "Built on ciscomac in isolated /tmp/elden-uefi-outside-build via EDK2 CLANGPDB (/Users/ciscohe/toolchains/llvm-20/bin) from DarwinBoot @ 98f528d + 16 GiB WindowSize.h cap (0x400000000ULL), packed via EDK2 GenSec+GenFfs+LzmaCompress into proven UEFI-mem16g-bound.fd (zero shift of other 222 FFS drivers) and verified end-to-end with EDK2 VolInfo (0 errors)."
+  },
+  "xnu_outside_patch_summary": {
+    "upstream_patch": "UniXNU-official/profiles/os/macos-27.3-26C5035r/patches/xnu-12377/window-outside-memory-adoption.patch",
+    "files_patched": 7,
+    "conflict_hunks_resolved": 5,
+    "derived_source_hashes": {
+      "pmap.h": {
+        "orig_sha256": "0e08e561df74ee4cf838cda9c95838e588d1d90f16cb5531b57aec08f0be4c7c",
+        "patched_sha256": "de6b2847e5066693958ebcba41c12cecfff3dd1905a22c3a966ea65df3cab9d3",
+        "overlay_entries": 1
+      },
+      "assym.s": {
+        "orig_sha256": "b965fb1086420d08591a2e40cfa099b2018d3046b15137bf8d063c9a2ede401d",
+        "patched_sha256": "59de8d3430a1dce0ff6648d666c621dbceb78f2524a1bea91636ee6a82485ce9",
+        "overlay_entries": 1
+      },
+      "zalloc.c": {
+        "orig_sha256": "608651df749dc5a1b8d8cddbb85598a4515829e8a043e86737d264415c361626",
+        "patched_sha256": "b18a7a633f8121380dd44fa4f692d0a46530135cbe53752f6b6b60b4e57a393b",
+        "overlay_entries": 1
+      },
+      "vm_compressor.c": {
+        "orig_sha256": "4a4ec03cd0af7989e74b6b93549245693e8707e9f5ba012aee415ee91cc9428a",
+        "patched_sha256": "bfbc0b0325daae4551303dd5d4d71579134b9dba7adbec7e87f4ce374e383df2",
+        "overlay_entries": 1
+      },
+      "vm_pmap.h": {
+        "orig_sha256": "55b335cc0887eedd378297777bd677719a7cba52df47b8e4fb15cb8a776e9455",
+        "patched_sha256": "6feced4404b9d8e045d64556402b93127e78bc38c4a77b0766c0cf5d2e1ca50a",
+        "overlay_entries": 2
+      },
+      "pmap_data.h": {
+        "orig_sha256": "50f8cdf2472f2ce8c74c922188cbe099201633df37fc5a13dd8b191e0f22b292",
+        "patched_sha256": "4386d8868e5adedfea967ebe02e1a03d80fbff92c53100cf371039c563bb4ba4",
+        "overlay_entries": 1
+      },
+      "pmap.c": {
+        "orig_sha256": "e9c9caaffb8df5dfa3f840ef113fc159a0497fdddef9150bdaf4b9df44986653",
+        "patched_sha256": "16dfd38994631a5f405ca4837baff8f3496b14b3c052d48dc70dab54de021545",
+        "overlay_entries": 1
+      },
+      "pmap_data.c": {
+        "orig_sha256": "d8f49737617307a9fc36b7cbe776eaa1f468fc2f6ecb23934d362f5432ebddbb",
+        "patched_sha256": "caaecd09beec817ba2bf5dc62c7732c9312598ade7953dd32b9328323bf9771f",
+        "overlay_entries": 1
+      },
+      "arm_vm_init.c": {
+        "orig_sha256": "372d0449a312dc4391aa1e6b5adee35dd2a87b4c7beb0000954a3d84808493e3",
+        "patched_sha256": "776cba2310fd9c681c55bf7cfabcd7f35ae7c143dbdcf4df63975d582f4478df",
+        "overlay_entries": 1
+      },
+      "machine_routines.c": {
+        "orig_sha256": "5d0fa1800ca6e65851006bcb276d858c79c07172b4da63570ab7e81a800e544a",
+        "patched_sha256": "af44ea1f0e530c8d4d61698878a1eaf0cca069cbc0588763e0139a6469c39bad",
+        "overlay_entries": 1
+      },
+      "sleh.c": {
+        "orig_sha256": "0f86b5dc14184bff2a136cc149db6fd6c2b85bc4b2e3d235272919ad5eae2499",
+        "patched_sha256": "dadb7af7fba68212534c824e9b28466ca29b6c6005d8748a531e90964fbdbf7e",
+        "overlay_entries": 1
+      }
+    },
+    "compiled_xnu_objects": {
+      "zalloc": {
+        "idx": 135,
+        "bytes": 1096288,
+        "sha256": "1692108e75420ec24af5ab14036712ee57310811c6621df31b5a444e3783c75d",
+        "fp_simd_diff": 0
+      },
+      "vm_compressor": {
+        "idx": 189,
+        "bytes": 337448,
+        "sha256": "9f66acdddd00193d428c6398b3d4ab52d8278a8402541b6dc178fc98e1fb6721",
+        "fp_simd_diff": 0
+      },
+      "pmap": {
+        "idx": 266,
+        "bytes": 755840,
+        "sha256": "1047ff02e3f02e38826cf94a8c285f478b337b143f93e049d428a511d11257d1",
+        "fp_simd_diff": 0
+      },
+      "pmap_data": {
+        "idx": 268,
+        "bytes": 183976,
+        "sha256": "eedacf5a9622d9573a887be1c6f38cf3e7ca21b882ef6982f9404c9c48b49771",
+        "fp_simd_diff": 0
+      },
+      "arm_vm_init": {
+        "idx": 293,
+        "bytes": 319232,
+        "sha256": "fd57b0dc92fc18371c0da72c4f5a62ee6d9c63b0f21499f244dea55c44dd27d4",
+        "fp_simd_diff": 0
+      },
+      "sleh": {
+        "idx": 303,
+        "bytes": 163688,
+        "sha256": "c56959b83c2079b93ff897d0e7841ddb17bf2bdc0a7beed6061eb0b54a831cea",
+        "fp_simd_diff": 0
+      },
+      "start": {
+        "idx": 304,
+        "bytes": 10696,
+        "sha256": "7362d2429cd5083573b5e99da05ae0e911c83fee9c0aec6e31b91dcdf6899b7a",
+        "fp_simd_diff": 0
+      },
+      "machine_routines": {
+        "idx": 309,
+        "bytes": 192800,
+        "sha256": "ba09fa8a1b6a2d3e0d24e79e21df9343a6b5525cfbd7194d1ad78df47c9819bb",
+        "fp_simd_diff": 0
+      }
+    },
+    "start_o_changes": [
+      {
+        "before": [
+          "d2800202",
+          "mov\tx2, #0x10               ; =16"
+        ],
+        "after": [
+          "d2800482",
+          "mov\tx2, #0x24               ; =36"
+        ]
+      },
+      {
+        "before": [
+          "9140432a",
+          "add\tx10, x25, #0x10, lsl #12 ; =0x10000"
+        ],
+        "after": [
+          "9140932a",
+          "add\tx10, x25, #0x24, lsl #12 ; =0x24000"
+        ]
+      },
+      {
+        "before": [
+          "9140432a",
+          "add\tx10, x25, #0x10, lsl #12 ; =0x10000"
+        ],
+        "after": [
+          "9140932a",
+          "add\tx10, x25, #0x24, lsl #12 ; =0x24000"
+        ]
+      }
+    ],
+    "verified_symbols": [
+      "_elden_cpu_governor_request_stop",
+      "_elden_smmu_w2_sensor_owner_info",
+      "_native_adreno_surface_fence",
+      "_native_adreno_register_display_wake",
+      "_native_adreno_arm_display_watch",
+      "_native_adreno_disarm_display_watch",
+      "_pmap_adopt_outside_page",
+      "_ml_memory_probe",
+      "_ml_memory_probe_fault",
+      "_ml_outside_memory_pages",
+      "_ml_outside_memory_refused",
+      "_arm_vm_outside_base",
+      "_arm_vm_outside_end",
+      "_arm_vm_outside_va",
+      "_arm_vm_outside_va_end",
+      "_arm_vm_outside_range",
+      "_vm_outside_first_phys",
+      "_vm_outside_last_phys",
+      "_vm_outside_first_index",
+      "_vm_outside_valid"
+    ],
+    "verified_strings": [
+      "darwinboot-memory-outside",
+      "darwinboot-memory-outside-kept",
+      "memory-outside"
+    ]
+  },
+  "native_macho_sha256": "389be29f24c75871990134675dcba6a673e0403faae30b451a3ccfc5457b120c",
+  "kernel_prelinked_sha256": "f956168228f9f722f9d07e4b13d1068858a6e3674c1ffc4fdc4da01da73264bd",
+  "kernel_entry_sha256": "d48e48204cb030f1e3f40e8c776d131cd8305558ed083d5c238b73dcc3424397",
+  "original_regions_preserved": 30,
+  "bootstrap_pagetables_pages": 36,
+  "bootstrap_pagetables_bytes": 147456,
+  "mod_init_func_bytes": 824,
+  "mod_init_func_added": 0,
+  "fp_simd_diffs": 0,
+  "rollback_index": 1738713600,
+  "footer_location": 0,
+  "parent_boot_chain_location": 3,
+  "adt_sha256": "be57885641137f30d69afae72ef27c29f7f42fe8398a038e7cd6d136be3de3ba",
+  "trustcache_sha256": "3f63430afae8f724a4cf75b6b65b17b151555e4d6fb2dc042323ec6f09609a28",
+  "gpuaddon_sha256": "e5386372bff80fc30352eb8bfabd7b191476fb30777970d5a46f0d17214555e9",
+  "sheng_vsync": 120,
+  "elden_gpu_hz": 1050000000,
+  "tu_debug": "",
+  "ecp_mode": 4,
+  "emo_mode": 2,
+  "pack_bin_sha256": "c15444508fce07f79c0e61b794516d64ae66b2855d709745a9f4b9c1f1a1b25b",
+  "pack_bin_bytes": 661117,
+  "elden_haptics_has_limits": 0,
+  "max_gain": [
+    0,
+    0
+  ],
+  "zero_audio": true,
+  "frame_preview_enabled": false
+}
