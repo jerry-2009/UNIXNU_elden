@@ -2,16 +2,17 @@
   "accepted_static": true,
   "offline_only": true,
   "flashed_to_device": false,
-  "wave": "Afternoon Wave 10 (window-outside-memory-adoption 13.822 GiB Full-Stack Offline Clean Build)",
+  "wave": "Afternoon Wave 11 (UEFI-mem16g-outside.fd + window-outside-memory-adoption 13.822 GiB Active Full-Stack Offline Clean Build)",
   "base_w9_commit": "acba3032c84d3c2ee48cf6dc18af5bd14c35e660",
-  "profile": "stage7-fullstack-m2v-new-gop-pll-13p8g-outside-clean",
-  "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-m2v-new-gop-pll-ram13p8g-outside-20261201\\boot-signed-fullstack-m2v-new-gop-pll-13p8g-outside-clean.img",
-  "image_sha256": "af3cbb2f430ae573160493268faeef9b4908475024243008867a097c9ea2a4c6",
+  "base_w10_commit": "fccd2f23db587724453ab9cf13ffaeb8136462df",
+  "profile": "stage7-fullstack-m2v-new-gop-pll-13p8g-outside-active-clean",
+  "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-m2v-new-gop-pll-ram13p8g-outside-20261201\\boot-signed-fullstack-m2v-new-gop-pll-13p8g-outside-active-clean.img",
+  "image_sha256": "9c58c57adc4cab848be946d03828d12808cb85b1b25bc2a28efa8bd38a73f969",
   "image_bytes": 100663296,
-  "gzip_bytes": 23990025,
-  "session": "be09edacde76990c",
+  "gzip_bytes": 24015513,
+  "session": "1710c59743627f43",
   "boot_args_bytes": 1010,
-  "boot_args": "-v elden-return-fastboot elden-panic-delay=180 elden-disable-watchdogd serial=3 debug=334 -no_slto_panic security-mode-change-enable amfi_get_out_of_my_way elden-gop-console native-ufs-root elden-usb-debug elden-usb-required elden-debug-session=be09edacde76990c offline-mobile-graphics-load offline-legacy-register offline-legacy-phase=4 offline-legacy-gop offline-legacy-pm offline-legacy-validate offline-legacy-transfer offline-legacy-cpu-present sheng-vsync=120 sheng-vsync-fixed elden-key-events elden-key-state=2 edus elden-hid elden-adsp=2 elden-pmic elden-ucsi-init=2 elden-usb-icl=2 elden-charge-control elden-touch=7 elden-touch-hid elden-touch-helper elden-touch-id-base elden-thermal=3 elden-autoreturn=900 elden-icon-cpu vdog=3 cpus=8 sheng-smp armcpu-self-ipi smp-hold=600 fbwc elden-battery elden-battery-current=-1 ebl=6 elden-pcie-root elden-wlan-power elden-pcie-full-on epe esm ewt elden-wcn-power=4 sdp=2 edw ert epn emo=2 eca etw eha elden-gpu elden-gpu-hz=1050000000 sheng-gpu-addon ecp=4",
+  "boot_args": "-v elden-return-fastboot elden-panic-delay=180 elden-disable-watchdogd serial=3 debug=334 -no_slto_panic security-mode-change-enable amfi_get_out_of_my_way elden-gop-console native-ufs-root elden-usb-debug elden-usb-required elden-debug-session=1710c59743627f43 offline-mobile-graphics-load offline-legacy-register offline-legacy-phase=4 offline-legacy-gop offline-legacy-pm offline-legacy-validate offline-legacy-transfer offline-legacy-cpu-present sheng-vsync=120 sheng-vsync-fixed elden-key-events elden-key-state=2 edus elden-hid elden-adsp=2 elden-pmic elden-ucsi-init=2 elden-usb-icl=2 elden-charge-control elden-touch=7 elden-touch-hid elden-touch-helper elden-touch-id-base elden-thermal=3 elden-autoreturn=900 elden-icon-cpu vdog=3 cpus=8 sheng-smp armcpu-self-ipi smp-hold=600 fbwc elden-battery elden-battery-current=-1 ebl=6 elden-pcie-root elden-wlan-power elden-pcie-full-on epe esm ewt elden-wcn-power=4 sdp=2 edw ert epn emo=2 eca etw eha elden-gpu elden-gpu-hz=1050000000 sheng-gpu-addon ecp=4",
   "memory_configuration": {
     "contiguous_window_hex": "0x33fe00000",
     "contiguous_window_mib": 13310,
@@ -44,11 +45,21 @@
     "conservative_linear_equivalent_headroom_13p822g_gib": 9.799
   },
   "uefi_darwinboot_audit": {
-    "uefi_fd_used": "UEFI-mem16g-bound.fd",
-    "uefi_fd_sha256": "5d26734c25e1918a487ca2505f3a5fef6d3ac3b822c5c8083a93d73c226ace1d",
-    "darwinboot_efi_contains_darwin_outside_ranges": false,
+    "uefi_fd_used": "UEFI-mem16g-outside.fd",
+    "uefi_fd_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-m2v-new-gop-pll-ram13p8g-outside-20261201\\UEFI-mem16g-outside.fd",
+    "uefi_fd_sha256": "e351b02c3135b7816351acc5e806495fdbc5e5da412e2da0c63756e2c632c446",
+    "uefi_fd_bytes": 4194304,
+    "darwinboot_efi_sha256": "85fee238bed750281dcf32340b4b667a71b6d082e422166b21b2a6e9bde67ef6",
+    "darwinboot_efi_bytes": 36864,
+    "darwinboot_efi_contains_darwin_outside_ranges": true,
+    "darwinboot_efi_verified_strings": [
+      "darwinboot-memory-outside",
+      "darwinboot-memory-size",
+      "payload-disk-outside=0"
+    ],
+    "darwinboot_window_cap_hex": "0x400000000",
     "upstream_darwinboot_repo": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\research\\DarwinBoot @ 98f528d (commits 5243c68 + 869e2af implement DarwinOutsideRanges)",
-    "edk2_toolchain_gap_on_windows_host": "EDK2 / Project Mu build tree (third_party/mu_wide_platforms, Mu_Basecore, GenFw, CryptoDriver.inc.dsc) is absent on this Windows/WSL host (present on CiscoMac per PDB path). Per policy, UEFI-mem16g-bound.fd is preserved untouched without cobbling together an unverified FD. ADT /chosen/darwinboot-memory-outside (256 B zero-initialized 16-slot table) is pre-provisioned so XNU safely boots at 12.998 GiB contiguous under UEFI-mem16g-bound.fd and immediately activates +844.000 MiB (13.822 GiB total) once UEFI-mem16g-outside.fd is rebuilt on CiscoMac from DarwinBoot @ 98f528d."
+    "build_provenance": "Built on ciscomac in isolated /tmp/elden-uefi-outside-build via EDK2 CLANGPDB (/Users/ciscohe/toolchains/llvm-20/bin) from DarwinBoot @ 98f528d + 16 GiB WindowSize.h cap (0x400000000ULL), packed via EDK2 GenSec+GenFfs+LzmaCompress into proven UEFI-mem16g-bound.fd (zero shift of other 222 FFS drivers) and verified end-to-end with EDK2 VolInfo (0 errors)."
   },
   "xnu_outside_patch_summary": {
     "upstream_patch": "UniXNU-official/profiles/os/macos-27.3-26C5035r/patches/xnu-12377/window-outside-memory-adoption.patch",
@@ -221,9 +232,9 @@
       "memory-outside"
     ]
   },
-  "native_macho_sha256": "5212d719b4b0318cd934eb755219f4df0366fc0a65d41b912cd7a935d87498ab",
-  "kernel_prelinked_sha256": "c90bb134bfc6386d581b91f3b3ee2540490d7cdc53308bf5114f52b01c054b71",
-  "kernel_entry_sha256": "b266c8ed745b997ff1da1cfad74be0ebc26e5069cf7a3eae03d697496d9ddd12",
+  "native_macho_sha256": "cc24d6a2bd65d82d8b8812ff4eae15f3aba70ac06bef14150514868e6863f61c",
+  "kernel_prelinked_sha256": "fcd1f318c886713ad2d007a8200f003dbed18c598425134cc81027e615f41208",
+  "kernel_entry_sha256": "ef470e96587e8febc42bcd4ff0959e16e27fa5aa17d09d89ebbf80b2e1abb30b",
   "original_regions_preserved": 30,
   "bootstrap_pagetables_pages": 36,
   "bootstrap_pagetables_bytes": 147456,

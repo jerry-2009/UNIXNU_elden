@@ -7,7 +7,7 @@ new m2v 7494126 + GMEM 1050 MHz bw=7 + 120 Hz + ecp=4 3.07 GHz + emo=2 r8 + Rout
 Strictly offline: NEVER flashes any device and NEVER commits firmware/FD/binaries/pack.bin to Git.
 """
 from pathlib import Path
-import gzip, hashlib, json, os, re, shutil, struct, subprocess, sys, zlib
+import gzip, hashlib, json, lzma, os, re, shutil, struct, subprocess, sys, uuid, zlib
 try:
     import tomllib
 except ModuleNotFoundError:
@@ -49,9 +49,10 @@ CLEAN_XNU = Path("/root/elden-r86-work/clean-bt-kernel-linux2/xnu")
 PRELINK_TOOL = Path("/root/elden-r86-work/bt-r2-chain/kernel/prelink-tool")
 ORIG_KC = Path("/root/elden-r86-inputs/kernelcache.decompressed")
 INPUTS = Path("/root/elden-r86-inputs")
-UEFI_16G_FD = Path("/root/elden-r86-work/stage6-mem12g-20261130/pkg/UEFI-mem16g-bound.fd")
-DARWINBOOT_EFI_16G = Path("/root/elden-r86-work/stage6-mem12g-20261130/darwinboot_new.efi")
-EXPECTED_UEFI_16G_SHA = "5d26734c25e1918a487ca2505f3a5fef6d3ac3b822c5c8083a93d73c226ace1d"
+UEFI_16G_FD = Path("/mnt/d/Desktop/Git/Patch/Y700-Elden/edl_work/stage7-fullstack-m2v-new-gop-pll-ram13p8g-outside-20261201/UEFI-mem16g-outside.fd")
+EXPECTED_UEFI_16G_SHA = "e351b02c3135b7816351acc5e806495fdbc5e5da412e2da0c63756e2c632c446"
+EXPECTED_DARWINBOOT_OUTSIDE_EFI_SHA = "85fee238bed750281dcf32340b4b667a71b6d082e422166b21b2a6e9bde67ef6"
+EXPECTED_DARWINBOOT_OUTSIDE_EFI_BYTES = 36864
 NGPU_ROOT = Path("/mnt/d/Desktop/Git/Patch/Y700-Elden/edl_work/stage7-gpu-p1-20261130/extracted/elden-a830-offline/rootfs/private/var/ngpu")
 PACK_DIR = Path("/mnt/d/Desktop/Git/Patch/Y700-Elden/edl_work/motion-emo2-20261201")
 PACK_BIN = PACK_DIR / "pack.bin"
@@ -93,9 +94,9 @@ OUTSIDE_MIB = 844           # 759 MiB (0x880000000..0x8af700000) + 85 MiB (0x8b0
 TOTAL_MIB = 13310 + OUTSIDE_MIB  # 14,154 MiB = 13.822266 GiB
 OUTSIDE_DT_SLOTS = 16       # 16 * (uint64 base, uint64 size) = 256 bytes zero-initialized placeholder
 
-IMG_NAME = "boot-signed-fullstack-m2v-new-gop-pll-13p8g-outside-clean.img"
-AUDIT_NAME = "audit-stage7-fullstack-m2v-new-gop-pll-13p8g-outside-clean.json"
-TITLE = "FullStack-m2v-new-gop-pll-13.822G-Outside (W8-PLL + 1050MHz-120Hz + ecp4 + emo2 + KVA-RouteB + Outside844M) - CLEAN"
+IMG_NAME = "boot-signed-fullstack-m2v-new-gop-pll-13p8g-outside-active-clean.img"
+AUDIT_NAME = "audit-stage7-fullstack-m2v-new-gop-pll-13p8g-outside-active-clean.json"
+TITLE = "FullStack-m2v-new-gop-pll-13.822G-Outside-ACTIVE (W8-PLL + 1050MHz-120Hz + ecp4 + emo2 + KVA-RouteB + Outside844M) - CLEAN"
 
 
 def sha_bytes(b: bytes) -> str:
@@ -710,21 +711,37 @@ def main():
     # ------------------------------------------------------------------
     assert UEFI_16G_FD.is_file() and sha_file(UEFI_16G_FD) == EXPECTED_UEFI_16G_SHA
     assert UEFI_16G_FD.stat().st_size == 0x400000
-    efi_bytes = DARWINBOOT_EFI_16G.read_bytes()
-    uefi_has_outside_ranges = b"darwinboot-memory-outside" in efi_bytes
+    fd_bytes = UEFI_16G_FD.read_bytes()
+    fv_guid = uuid.UUID("9E21FD93-9C72-4C15-8C4B-E77F1DB2D792").bytes_le
+    fv_off = fd_bytes.find(fv_guid)
+    assert fv_off != -1
+    sec_sz = int.from_bytes(fd_bytes[fv_off + 24:fv_off + 27], "little")
+    fvmain_raw = lzma.decompress(fd_bytes[fv_off + 48:fv_off + 24 + sec_sz])
+    db_guid = uuid.UUID("1B64AF87-8415-4B57-9B16-680D70913B9F").bytes_le
+    db_off = fvmain_raw.find(db_guid)
+    assert db_off != -1
+    pe_sz = int.from_bytes(fvmain_raw[db_off + 24:db_off + 27], "little") - 4
+    efi_bytes = fvmain_raw[db_off + 28:db_off + 28 + pe_sz]
+    assert len(efi_bytes) == EXPECTED_DARWINBOOT_OUTSIDE_EFI_BYTES
+    assert sha_bytes(efi_bytes) == EXPECTED_DARWINBOOT_OUTSIDE_EFI_SHA
+    uefi_has_outside_ranges = (
+        b"darwinboot-memory-outside" in efi_bytes
+        and b"darwinboot-memory-size" in efi_bytes
+        and b"payload-disk-outside=0" in efi_bytes
+    )
+    assert uefi_has_outside_ranges, "UEFI-mem16g-outside.fd DarwinBoot.efi missing darwinboot-memory-outside"
     uefi_audit = {
-        "uefi_fd_used": "UEFI-mem16g-bound.fd",
+        "uefi_fd_used": "UEFI-mem16g-outside.fd",
+        "uefi_fd_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-m2v-new-gop-pll-ram13p8g-outside-20261201\\UEFI-mem16g-outside.fd",
         "uefi_fd_sha256": EXPECTED_UEFI_16G_SHA,
+        "uefi_fd_bytes": len(fd_bytes),
+        "darwinboot_efi_sha256": EXPECTED_DARWINBOOT_OUTSIDE_EFI_SHA,
+        "darwinboot_efi_bytes": len(efi_bytes),
         "darwinboot_efi_contains_darwin_outside_ranges": uefi_has_outside_ranges,
+        "darwinboot_efi_verified_strings": ["darwinboot-memory-outside", "darwinboot-memory-size", "payload-disk-outside=0"],
+        "darwinboot_window_cap_hex": "0x400000000",
         "upstream_darwinboot_repo": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\research\\DarwinBoot @ 98f528d (commits 5243c68 + 869e2af implement DarwinOutsideRanges)",
-        "edk2_toolchain_gap_on_windows_host": (
-            "EDK2 / Project Mu build tree (third_party/mu_wide_platforms, Mu_Basecore, GenFw, CryptoDriver.inc.dsc) "
-            "is absent on this Windows/WSL host (present on CiscoMac per PDB path). Per policy, UEFI-mem16g-bound.fd "
-            "is preserved untouched without cobbling together an unverified FD. ADT /chosen/darwinboot-memory-outside "
-            "(256 B zero-initialized 16-slot table) is pre-provisioned so XNU safely boots at 12.998 GiB contiguous "
-            "under UEFI-mem16g-bound.fd and immediately activates +844.000 MiB (13.822 GiB total) once "
-            "UEFI-mem16g-outside.fd is rebuilt on CiscoMac from DarwinBoot @ 98f528d."
-        ),
+        "build_provenance": "Built on ciscomac in isolated /tmp/elden-uefi-outside-build via EDK2 CLANGPDB (/Users/ciscohe/toolchains/llvm-20/bin) from DarwinBoot @ 98f528d + 16 GiB WindowSize.h cap (0x400000000ULL), packed via EDK2 GenSec+GenFfs+LzmaCompress into proven UEFI-mem16g-bound.fd (zero shift of other 222 FFS drivers) and verified end-to-end with EDK2 VolInfo (0 errors).",
     }
 
     gpuaddon_bytes, _ = build_gpuaddon_blob_p2_gmem(NGPU_ROOT)
@@ -796,7 +813,7 @@ def main():
     seen_sessions = {
         "12e1a032", "c01228810b6bc7b4", "f79c5476cc80ad4a", "3caf17554891af6c", "69b8f2e076b1b993",
         "2df7447284b90b39", "3ecfde58414a968a", "ea0612d56e250835", "5a46d898b427d301",
-        "e85d9b2eb841a6b2", "ee11768046b3e025",
+        "e85d9b2eb841a6b2", "ee11768046b3e025", "be09edacde76990c",
     }
     assert session not in seen_sessions
     menu = template.replace("@SESSION@", session)
@@ -868,9 +885,10 @@ def main():
         "accepted_static": True,
         "offline_only": True,
         "flashed_to_device": False,
-        "wave": "Afternoon Wave 10 (window-outside-memory-adoption 13.822 GiB Full-Stack Offline Clean Build)",
+        "wave": "Afternoon Wave 11 (UEFI-mem16g-outside.fd + window-outside-memory-adoption 13.822 GiB Active Full-Stack Offline Clean Build)",
         "base_w9_commit": "acba3032c84d3c2ee48cf6dc18af5bd14c35e660",
-        "profile": "stage7-fullstack-m2v-new-gop-pll-13p8g-outside-clean",
+        "base_w10_commit": "fccd2f23db587724453ab9cf13ffaeb8136462df",
+        "profile": "stage7-fullstack-m2v-new-gop-pll-13p8g-outside-active-clean",
         "image_path": f"D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-m2v-new-gop-pll-ram13p8g-outside-20261201\\{IMG_NAME}",
         "image_sha256": checked.sha256,
         "image_bytes": checked.bytes,
@@ -942,8 +960,8 @@ def main():
     EVIDENCE_JSON.parent.mkdir(parents=True, exist_ok=True)
     EVIDENCE_JSON.write_text(json.dumps(audit, indent=2) + "\n", encoding="utf-8")
     (OUT_WIN / AUDIT_NAME).write_text(json.dumps(audit, indent=2) + "\n", encoding="utf-8")
-    print(f"[PASS] {IMG_NAME}: sha256={checked.sha256} session={session} total_target=13.822 GiB (12.998G + 844M outside)")
-    print("ALL WAVE 10 OFFLINE BUILDS + STATIC AUDITS PASSED!")
+    print(f"[PASS] {IMG_NAME}: sha256={checked.sha256} session={session} total_target=13.822 GiB (12.998G + 844M outside ACTIVE)")
+    print("ALL WAVE 11 OFFLINE BUILDS + STATIC AUDITS PASSED!")
 
 
 if __name__ == "__main__":
