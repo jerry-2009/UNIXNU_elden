@@ -245,16 +245,28 @@ def wire_p2_bt_wifi_adt(adt_bytes: bytes) -> tuple[bytes, dict]:
         arm_io["children"].append(bt)
         bt_added = True
 
+    # 4. /product/bluetooth-le = uint32 1 (so launchd/mobilegestaltd sees BT capability at first boot query)
+    product = _find_child(tree, "product")
+    if product is None:
+        product = {"props": [("name", 8, b"product\0")], "children": []}
+        tree["children"].append(product)
+    bt_le_val = struct.pack("<I", 1)
+    bt_le_added = _get_prop(product, "bluetooth-le") != bt_le_val
+    if bt_le_added:
+        _set_prop(product, "bluetooth-le", bt_le_val)
+
     out = adt_encode(tree)
     verify_tree = adt_decode(out)
     v_chosen = _find_child(verify_tree, "chosen")
     v_arm_io = _find_child(verify_tree, "arm-io")
+    v_product = _find_child(verify_tree, "product")
     assert BT_TEXT_FIXUP in _get_prop(v_chosen, "text-fixups")
     v_bt = _find_child(v_arm_io, "bluetooth")
     v_wlan = _find_child(v_arm_io, "wlan")
     assert v_wlan is not None and v_bt is not None
     assert _get_prop(v_bt, "transport-encoding") == struct.pack("<I", 1)
     assert _get_prop(v_bt, "transport-speed") == struct.pack("<I", 8000000)
+    assert v_product is not None and _get_prop(v_product, "bluetooth-le") == bt_le_val
     assert_no_ipados27_bt_shim(out, "wired ADT")
 
     meta = {
@@ -264,6 +276,8 @@ def wire_p2_bt_wifi_adt(adt_bytes: bytes) -> tuple[bytes, dict]:
         "text_fixup_added": tf_added,
         "wlan_node_added": wlan_added,
         "bluetooth_node_added": bt_added,
+        "product_bluetooth_le": 1,
+        "product_bluetooth_le_added": bt_le_added,
         "display_rotation": 0,
     }
     return out, meta

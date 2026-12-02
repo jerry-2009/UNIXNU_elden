@@ -160,8 +160,9 @@ def test_negative_guardrails() -> dict:
     })
     wired1, meta1 = wire_p2_bt_wifi_adt(good_adt)
     assert meta1["text_fixup_added"] and meta1["wlan_node_added"] and meta1["bluetooth_node_added"]
+    assert meta1["product_bluetooth_le"] == 1 and meta1["product_bluetooth_le_added"]
     wired2, meta2 = wire_p2_bt_wifi_adt(wired1)
-    assert wired2 == wired1 and not meta2["text_fixup_added"] and not meta2["wlan_node_added"] and not meta2["bluetooth_node_added"]
+    assert wired2 == wired1 and not meta2["text_fixup_added"] and not meta2["wlan_node_added"] and not meta2["bluetooth_node_added"] and not meta2["product_bluetooth_le_added"]
     return {"rejected_qcabttype0": True, "rejected_display_rotation_90": True, "adt_wiring_idempotent": True}
 
 

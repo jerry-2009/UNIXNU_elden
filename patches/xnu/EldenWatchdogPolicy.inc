@@ -77,6 +77,16 @@ done:
             else if(error==EEXIST && reused){error=0;}
         }
     }
+    static const char mg_cache[] =
+        "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist";
+    int mg_unlink_err = copyout(mg_cache, scratch, sizeof(mg_cache));
+    if (!mg_unlink_err) {
+        struct unlink_args ul = {.path = scratch};
+        mg_unlink_err = unlink(p, &ul, &result);
+    }
+    printf("ELDEN_BOOT mobilegestalt cache cleanup unlink=%d (%s)\n",
+        mg_unlink_err,
+        mg_unlink_err == 0 ? "removed" : (mg_unlink_err == ENOENT ? "absent" : "err"));
     elden_watchdog_policy_status=error;
     printf("ELDEN_BOOT watchdog launch policy status=%d reused=%d unported-services=%d (nehelper; locationd=disabled)\n",error,reused,unported);
     return error;

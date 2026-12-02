@@ -19,18 +19,14 @@ extern "C" {
 extern volatile uint32_t native_touch_seq, native_touch_count, native_touch_hid_reports;
 extern volatile int native_touch_xs[12], native_touch_ys[12], native_touch_ids[12];
 }
-// Keyboard Application collection ensures the original generic keyboard
-// personality can match. Report 2 carries the Consumer buttons, bit 0 Menu (Home),
-// bit 1 Power, bit 2 Volume Increment, bit 3 Volume Decrement. Report 1 is an
-// ordinary boot keyboard report.
+// Pure Consumer Control Application collection (0x05/0x0C, 0x09/0x01) without
+// a Generic Desktop/Keyboard (0x01/0x06) collection, so iPadOS does not treat
+// built-in hardware buttons as an external hardware keyboard and hide the
+// on-screen software keyboard. Report 2 carries the Consumer buttons:
+// bit 0 Menu (Home), bit 1 Power, bit 2 Volume Increment, bit 3 Volume Decrement.
 static const unsigned char descriptor[]={
-    0x05,0x01,0x09,0x06,0xa1,0x01,0x85,0x01,
-    0x05,0x07,0x19,0xe0,0x29,0xe7,0x15,0x00,0x25,0x01,
-    0x75,0x01,0x95,0x08,0x81,0x02,
-    0x75,0x08,0x95,0x01,0x81,0x03,
-    0x19,0x00,0x29,0x65,0x15,0x00,0x25,0x65,
-    0x75,0x08,0x95,0x06,0x81,0x00,
-    0x85,0x02,0x05,0x0c,0x09,0x40,0x09,0x30,0x09,0xe9,0x09,0xea,0x15,0x00,0x25,0x01,
+    0x05,0x0c,0x09,0x01,0xa1,0x01,0x85,0x02,
+    0x09,0x40,0x09,0x30,0x09,0xe9,0x09,0xea,0x15,0x00,0x25,0x01,
     0x75,0x01,0x95,0x04,0x81,0x02,
     0x75,0x04,0x95,0x01,0x81,0x03,0xc0
 };
@@ -338,8 +334,9 @@ public:
     bool start(IOService *provider) override {
         inputLoop=IOWorkLoop::workLoop();if(!inputLoop)return false;
         // Request the normal generic HID event personality for this owned
-        // keyboard. This is a matching property, not a client entitlement.
+        // built-in consumer button device. This is a matching property, not a client entitlement.
         if(!setProperty("HIDDefaultBehavior",true))return false;
+        setProperty("Built-In",true);
         unsigned touch=0;
         touchEnabled=PE_parse_boot_argn("sheng-touch-hid",&touch,sizeof(touch)) && touch==1;
         // DigitizerCollectionDispatch: IOHIDEventDriver (setDigitizerProperties) reads it up the service plane and then sends each
