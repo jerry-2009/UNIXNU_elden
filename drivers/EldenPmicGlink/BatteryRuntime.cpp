@@ -30,6 +30,52 @@ IOSimpleLock *temperatureLock;
 struct {int centi;uint32_t epoch,cycle;uint64_t deadline;} temperatureCache;
 bool configured;
 void report(const char *text) {for(const char *p=text;*p;++p)elden_usb_log_putc(*p);}
+struct EldenAdapterPower {
+    bool valid;
+    bool pd;
+    int type;
+    int mv;
+    int ma;
+    int watts;
+};
+bool hasRaw(const EldenChargeRawSnapshot &raw,unsigned field) {
+    return (raw.valid & (UINT64_C(1)<<field))!=0;
+}
+int64_t signedRaw(uint32_t v) {
+    return v>=UINT32_C(0x80000000)?(int64_t)v-INT64_C(4294967296):(int64_t)v;
+}
+/* Read-only non-PD adapter power validation (aligned with UniXNU-sheng PR #147
+ * d571d7f): promote adapter type to UsbRealType when 6..8 (PD), compute measured
+ * watts from actual V*I with sanity bounds, never trust stale board max-wattage
+ * overrides on non-PD ports, and never write any charger register (SET=0). */
+EldenAdapterPower validateAdapterPower(const EldenChargeRawSnapshot &raw,bool external) {
+    EldenAdapterPower ap={false,false,0,0,0,0};
+    if(!external)return ap;
+    if(!hasRaw(raw,EldenChargeUsbOnline) || raw.value[EldenChargeUsbOnline].raw==0)return ap;
+    int adapter=0;
+    if(hasRaw(raw,EldenChargeUsbAdapter) && raw.value[EldenChargeUsbAdapter].raw>0)
+        adapter=(int)raw.value[EldenChargeUsbAdapter].raw;
+    else if(hasRaw(raw,EldenChargeUsbType))
+        adapter=(int)raw.value[EldenChargeUsbType].raw;
+    if(adapter<6 && hasRaw(raw,EldenChargeUsbRealType)) {
+        int realType=(int)raw.value[EldenChargeUsbRealType].raw;
+        if(realType>=6 && realType<=8)adapter=realType;
+    }
+    int64_t mv=hasRaw(raw,EldenChargeUsbVoltage)?signedRaw(raw.value[EldenChargeUsbVoltage].raw)/1000:0;
+    int64_t ma=0;
+    if(hasRaw(raw,EldenChargeUsbMax) && signedRaw(raw.value[EldenChargeUsbMax].raw)>0)
+        ma=signedRaw(raw.value[EldenChargeUsbMax].raw)/1000;
+    else if(hasRaw(raw,EldenChargeUsbCurrent))
+        ma=signedRaw(raw.value[EldenChargeUsbCurrent].raw)/1000;
+    if(mv<0 || mv>30000)mv=0;
+    if(ma<0)ma=-ma;
+    if(ma>15000)ma=0;
+    int watts=(mv>0 && ma>0)?(int)((mv*ma+500000)/1000000):0;
+    ap.valid=(mv>0 || ma>0 || adapter>0);
+    ap.pd=(adapter>=6 && adapter<=8);
+    ap.type=adapter;ap.mv=(int)mv;ap.ma=(int)ma;ap.watts=watts;
+    return ap;
+}
 void cacheTemperature(const EldenBatterySnapshot *s,uint64_t age_ms){
     if(!temperatureLock)return;
     uint64_t deadline=0;
@@ -64,6 +110,9 @@ class EldenBattery : public IOPMPowerSource {
 public:
     void publish(const EldenBatterySnapshot &s,const EldenChargeRawSnapshot &raw,uint64_t ageMs) {
         setBatteryInstalled(s.present);setExternalConnected(s.external);
+        /* Match UniXNU-sheng PR #147 (e321195): powerd reads AppleRawExternalConnected
+         * to decide whether displayed SOC may rise while charging. */
+        flag("AppleRawExternalConnected",s.external);
         setExternalChargeCapable(s.external_charge_capable);
         setIsCharging(s.charging);setAtWarnLevel(s.warn);setAtCriticalLevel(s.critical);
         /* Match sheng's percent/100 convention; raw mAh remain separate keys. */
@@ -82,6 +131,12 @@ public:
         number("EldenBatteryUnitsProfile",contract.profile);
         number("EldenBatterySampleAgeMs",(int64_t)ageMs,64);
         number("EldenBatteryCurrentMultiplier",contract.current_multiplier);
+        EldenAdapterPower ap=validateAdapterPower(raw,s.external);
+        optional("EldenAdapterType",ap.valid,ap.type);
+        optional("EldenAdapterVoltageMv",ap.valid && ap.mv>0,ap.mv);
+        optional("EldenAdapterCurrentMa",ap.valid && ap.ma>0,ap.ma);
+        optional("EldenAdapterMeasuredWatts",ap.valid && ap.mv>0 && ap.ma>0,ap.watts);
+        if(ap.valid)flag("EldenAdapterIsPD",ap.pd);else remove("EldenAdapterIsPD");
         /* Independent gauge/USB/WLS raw scalars retain their validity mask.
          * No cell average, per-port label, input sum or invented AdapterDetails. */
         OSData *data=OSData::withBytes(&raw,sizeof(raw));
@@ -98,6 +153,9 @@ public:
         setIsCharging(false);setExternalChargeCapable(false);
         setAtWarnLevel(false);setAtCriticalLevel(false);setTimeRemaining(0xffff);
         remove("Amperage");remove("InstantAmperage");
+        remove("EldenAdapterType");remove("EldenAdapterVoltageMv");
+        remove("EldenAdapterCurrentMa");remove("EldenAdapterMeasuredWatts");
+        remove("EldenAdapterIsPD");
         flag("BatteryDataValid",false);number("EldenBatteryFailure",reason);
         number("EldenBatteryFailedEpoch",epoch);
         const OSSymbol *text=OSSymbol::withCString("EldenBatteryTelemetryUnavailable");
@@ -112,12 +170,13 @@ OSDefineMetaClassAndStructors(EldenBattery,IOPMPowerSource)
 namespace {EldenBattery *battery;}
 extern "C" void elden_battery_runtime_configure(void) {
     if(configured)return;configured=true;
-    unsigned enable=0,profile=0;int multiplier=0;
+    unsigned enable=0,profile=1;int multiplier=-1;
     PE_parse_boot_argn("elden-battery",&enable,sizeof(enable));
     PE_parse_boot_argn("elden-battery-profile",&profile,sizeof(profile));
     PE_parse_boot_argn("elden-battery-current",&multiplier,sizeof(multiplier));
-    /* This is the already-qualified board's raw contract. Headless thermal
-     * protection consumes the same gate; enabling UI remains an explicit flag. */
+    /* Qualified TB322FC board contract defaults to profile=1, current_multiplier=-1
+     * while still allowing explicit boot-args overrides. Headless thermal protection
+     * consumes the same gate; enabling UI remains an explicit flag. */
     contract={1,-1,10000};temperatureLock=IOSimpleLockAlloc();
     if(enable!=1)return;
     if(profile!=1 || multiplier!=-1) {
@@ -158,9 +217,10 @@ extern "C" void elden_battery_runtime_update(const EldenChargeRawSnapshot *raw,u
     elden_battery_stats[3]=s.current_ma;elden_battery_stats[4]=s.temperature_centi_c;
     elden_battery_stats[5]=(int32_t)s.epoch;elden_battery_stats[6]=(int32_t)s.cycle;
     if(!battery){if(firstDataOnly)report("\nELDEN_BATTERY qualified data-only; UI disabled\n");return;}
-    char text[240];snprintf(text,sizeof(text),
-        "\nELDEN_BATTERY published cycle=%u percent=%d mv=%d ma=%d temp-centi-C=%d external=%u net-charging=%u raw-gauges=independent writes=0\n",
-        s.cycle,s.percent,s.voltage_mv,s.current_ma,s.temperature_centi_c,(unsigned)s.external,(unsigned)s.charging);
+    EldenAdapterPower ap=validateAdapterPower(*raw,s.external);
+    char text[280];snprintf(text,sizeof(text),
+        "\nELDEN_BATTERY published cycle=%u percent=%d mv=%d ma=%d temp-centi-C=%d external=%u raw-ext=%u net-charging=%u usb-type=%d usb-mv=%d usb-ma=%d usb-w=%d pd=%u writes=0\n",
+        s.cycle,s.percent,s.voltage_mv,s.current_ma,s.temperature_centi_c,(unsigned)s.external,(unsigned)s.external,(unsigned)s.charging,ap.type,ap.mv,ap.ma,ap.watts,(unsigned)ap.pd);
     report(text);
 }
 extern "C" void elden_battery_runtime_unavailable(uint32_t epoch,int reason) {

@@ -1,0 +1,130 @@
+{
+  "wave": "wave24d-battery",
+  "baseline_commit": "a0a1d5811e0a27ce267501c3e7da78bf8c917f13",
+  "device": "HA2A1PT2",
+  "accepted_static": true,
+  "accepted_live": true,
+  "cold_boot_pass_rate": "2/2",
+  "image_name": "boot-signed-fullstack-13p822g-m2v-new-wave24d-battery.img",
+  "image_sha256": "fb38382089b954f8721e01e91670a5d247f4444d0f225fdf98f10d57900eb5b8",
+  "session": "35b0d95421679c69",
+  "boot_args_bytes": 993,
+  "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd",
+  "uefi_fd_sha256": "22f6d1dd69372c45a249e88ad90619fe43819bd6ae1376a7ac42276c6f37ebc5",
+  "avb": {
+    "rollback_index": 1738713600,
+    "footer_location": 0,
+    "parent_boot_chain_location": 3
+  },
+  "fixes": {
+    "battery_default_board_contract": {
+      "default_profile": 1,
+      "default_current_multiplier": -1,
+      "boot_args_override_preserved": true,
+      "removed_redundant_boot_arg": "elden-battery-current=-1",
+      "charger_set_writes": 0
+    },
+    "unixnu_sheng_pr147_readonly": {
+      "source_commits": ["e321195", "d571d7f"],
+      "apple_raw_external_connected_published": true,
+      "non_pd_measured_vi_watts_validation": true,
+      "usb_real_type_pd_promotion": true,
+      "battery_runtime_late_o_sha256": "1ea5888bede41940e61dcec9a3612b63042cc71f94c6871f75ec582ab1a67215",
+      "zero_fp_simd_regression": true,
+      "zero_new_mod_init_func": true
+    },
+    "wave24c_preserved": {
+      "pure_consumer_control_hid": true,
+      "adt_product_bluetooth_le": 1,
+      "mobilegestalt_cache_unlink_enabled": true,
+      "locationd_disabled": true
+    }
+  },
+  "pre_flash_gate": {
+    "verifiedbootstate": "green",
+    "battery_level": 55,
+    "battery_temp_c": 28.5,
+    "battery_mv_adb": 3977,
+    "battery_mv_fastboot": 3979,
+    "battery_soc_ok": "yes",
+    "full_readback_verified": true
+  },
+  "boots": [
+    {
+      "boot_index": 1,
+      "serial_bytes": 238942,
+      "battery_ready": "ELDEN_BATTERY ready; registration waits for complete qualified readings; charger SET=0",
+      "battery_refused_count": 0,
+      "battery_published_cycles": 27,
+      "battery_first_published": "ELDEN_BATTERY published cycle=4 percent=56 mv=3947 ma=-1222 temp-centi-C=2870 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5569 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "battery_last_published": "ELDEN_BATTERY published cycle=30 percent=56 mv=3934 ma=-1323 temp-centi-C=2970 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5565 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "mobilegestalt_cleanup": "ELDEN_BOOT mobilegestalt cache cleanup unlink=2 (absent)",
+      "watchdog_policy": "ELDEN_BOOT watchdog launch policy status=0 reused=1 unported-services=1 (nehelper; locationd=disabled)",
+      "p2_bt_cache": "ELDEN_BT_CACHE stage=5 status=0 bytes=898409 signed-cache=1",
+      "p2_bt_runtime": "ELDEN_BT_RUNTIME prepared=1 error=0 mount-stage=5 job-cache-required=1",
+      "bt_state": "Update Dynamic Store with state On value 1",
+      "p2_wifi_live": "ELDEN_WIFI_RUNTIME live stage=4 error=0 rounds=3495 irq=53 vectors=7 bss=32 repeats=35",
+      "hid_family": "ELDEN_HID family=0 matching=0 original-size=208",
+      "hid_driver": "ELDEN_HID event-driver=1 virtual-source=1",
+      "touch": "ELDEN_TOUCH frames=2560 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=0,0,0,0",
+      "display_rotate": "ELDEN_DISPLAY fb_rotate mode=0 logical=1904x3040 panel=1904x3040 v_rotate=0",
+      "gpu_present": "ELDEN_DISPLAY gpu_present accepted=64 declined=0 early_retires=0 early_fail=0",
+      "gpu_copy_ticks": {
+        "count": 9,
+        "min": 18603,
+        "median": 19689,
+        "max": 143302,
+        "median_ms": 1.025
+      },
+      "outside_ram": "memory outside the span: 216064 pages adopted, 0 refused",
+      "early_wdt": "ELDEN_EARLY_WDT handoff_disable rc=0; handoff_restore_time rc=0 bark=27000 bite=30000; autoreturn+REBOOT_FENCE active",
+      "smmu": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    {
+      "boot_index": 2,
+      "serial_bytes": 239027,
+      "battery_ready": "ELDEN_BATTERY ready; registration waits for complete qualified readings; charger SET=0",
+      "battery_refused_count": 0,
+      "battery_published_cycles": 27,
+      "battery_first_published": "ELDEN_BATTERY published cycle=4 percent=55 mv=3932 ma=-1096 temp-centi-C=3010 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5556 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "battery_last_published": "ELDEN_BATTERY published cycle=30 percent=55 mv=3918 ma=-1315 temp-centi-C=3110 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5543 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "mobilegestalt_cleanup": "ELDEN_BOOT mobilegestalt cache cleanup unlink=2 (absent)",
+      "watchdog_policy": "ELDEN_BOOT watchdog launch policy status=0 reused=1 unported-services=1 (nehelper; locationd=disabled)",
+      "p2_bt_cache": "ELDEN_BT_CACHE stage=5 status=0 bytes=898409 signed-cache=1",
+      "p2_bt_runtime": "ELDEN_BT_RUNTIME prepared=1 error=0 mount-stage=5 job-cache-required=1",
+      "bt_state": "Update Dynamic Store with state On value 1",
+      "p2_wifi_live": "ELDEN_WIFI_RUNTIME live stage=4 error=0 rounds=3595 irq=53 vectors=7 bss=32 repeats=35",
+      "hid_family": "ELDEN_HID family=0 matching=0 original-size=208",
+      "hid_driver": "ELDEN_HID event-driver=1 virtual-source=1",
+      "touch": "ELDEN_TOUCH frames=2560 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=0,0,0,0",
+      "display_rotate": "ELDEN_DISPLAY fb_rotate mode=0 logical=1904x3040 panel=1904x3040 v_rotate=0",
+      "gpu_present": "ELDEN_DISPLAY gpu_present accepted=64 declined=0 early_retires=0 early_fail=0",
+      "gpu_copy_ticks": {
+        "count": 9,
+        "min": 19281,
+        "median": 19755,
+        "max": 119314,
+        "median_ms": 1.029
+      },
+      "outside_ram": "memory outside the span: 216064 pages adopted, 0 refused",
+      "early_wdt": "ELDEN_EARLY_WDT handoff_disable rc=0; handoff_restore_time rc=0 bark=27000 bite=30000; autoreturn+REBOOT_FENCE active",
+      "smmu": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  ],
+  "stock_android_restore": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "full_readback_verified": true,
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_level": 54,
+    "battery_temp_c": 31.3,
+    "battery_mv": 3950,
+    "screen_off_keyevent_223": true
+  }
+}
