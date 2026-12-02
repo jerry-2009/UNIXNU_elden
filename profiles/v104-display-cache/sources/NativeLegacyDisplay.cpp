@@ -721,31 +721,7 @@ public:
         if(!gpuBypass) {
             if(!native_legacy_prepare_scanout()) {native_legacy_transfer_observed(kIOReturnNotReady,request,0);return;}
         }
-        if(!gpuBypass && !turn && native_legacy_gpu_offer(this,memory,sourceStride,width,height)) {
-            // The GPU writes the scanout memory behind the CPU's back: the differential copy's picture of it is stale from now on.
-            __asm__ volatile("isb\n\tmrs %0, cntpct_el0":"=r"(gpuCopyStartTicks));
-            ++gpuOfferAccepted;
-            if(gpuOfferAccepted==1 || gpuOfferAccepted==4 || gpuOfferAccepted==8 || gpuOfferAccepted==16 || gpuOfferAccepted==32 || gpuOfferAccepted==64 || gpuOfferAccepted==128)
-                IOLog("\nELDEN_DISPLAY gpu_present accepted=%llu declined=%llu early_retires=%llu early_fail=%llu\n",
-                    gpuOfferAccepted,gpuOfferDeclined,native_legacy_early_retires,native_legacy_early_failures);
-            native_legacy_swap_stage(1);
-            shadowValid=false;gpuRequest=request;gpuLength=length;transferred=true;
-            // The compositor renders the next frame only after this swap retires, so retiring at the end of the copy serialized render and
-            // copy (int-243: about 4.4 ms render then about 3 ms copy per frame). Retire now: the presenter holds its own reference to this
-            // frame's memory, the previous frame's copy has finished (transferred held this one back), and the next swap still waits for
-            // the copy because transferred stays set until finishGpuSwap.
-            unsigned early=1;PE_parse_boot_argn("sheng-early-retire",&early,sizeof(early));
-            if(early==1 && retireSwap(request,true)) {
-                gpuRetired=true;native_legacy_early_retires=native_legacy_early_retires+1;
-            }
-            return;
-        }
-        if(!gpuBypass && !turn) {
-            ++gpuOfferDeclined;
-            if(gpuOfferDeclined==1 || gpuOfferDeclined==4 || gpuOfferDeclined==8 || gpuOfferDeclined==16 || gpuOfferDeclined==32 || gpuOfferDeclined==64)
-                IOLog("\nELDEN_DISPLAY gpu_declined declined=%llu accepted=%llu\n",gpuOfferDeclined,gpuOfferAccepted);
-        }
-        if(!gpuBypass && turn && elden_gpu_rotate_present) {
+        if(!gpuBypass && elden_gpu_rotate_present) {
             if(!gpuWrote(request,memory,allocation))return;
             uint64_t rotStart=0;__asm__ volatile("isb\n\tmrs %0, cntpct_el0":"=r"(rotStart));
             int rotRc=elden_gpu_rotate_present(memory,allocation,sourceStride,width,height,
@@ -775,6 +751,23 @@ public:
                 }
                 return;
             }
+        }
+        if(!gpuBypass && !turn && native_legacy_gpu_offer(this,memory,sourceStride,width,height)) {
+            // Fallback to legacy userspace GPU presenter only if kernel A2D present is unavailable or fails.
+            __asm__ volatile("isb\n\tmrs %0, cntpct_el0":"=r"(gpuCopyStartTicks));
+            ++gpuOfferAccepted;
+            if(gpuOfferAccepted==1 || gpuOfferAccepted==4 || gpuOfferAccepted==8 || gpuOfferAccepted==16 || gpuOfferAccepted==32 || gpuOfferAccepted==64 || gpuOfferAccepted==128)
+                IOLog("\nELDEN_DISPLAY gpu_present accepted=%llu declined=%llu early_retires=%llu early_fail=%llu\n",
+                    gpuOfferAccepted,gpuOfferDeclined,native_legacy_early_retires,native_legacy_early_failures);
+            native_legacy_swap_stage(1);
+            shadowValid=false;gpuRequest=request;gpuLength=length;transferred=true;
+            unsigned early=1;PE_parse_boot_argn("sheng-early-retire",&early,sizeof(early));
+            if(early==1 && retireSwap(request,true)) {
+                gpuRetired=true;native_legacy_early_retires=native_legacy_early_retires+1;
+            }
+            return;
+        }
+        if(!gpuBypass && (elden_gpu_rotate_present || !turn)) {
             ++gpuOfferDeclined;
             if(gpuOfferDeclined==1 || gpuOfferDeclined==4 || gpuOfferDeclined==8 || gpuOfferDeclined==16 || gpuOfferDeclined==32 || gpuOfferDeclined==64)
                 IOLog("\nELDEN_DISPLAY gpu_declined declined=%llu accepted=%llu\n",gpuOfferDeclined,gpuOfferAccepted);

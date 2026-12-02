@@ -239,8 +239,12 @@ extern "C" int elden_gpu_rotate_present(
     if (!lease) return kIOReturnNotReady;
     if (!g.published || !g.lock || !g.context || !g.submit || !g.clock.now_us) return kIOReturnNotReady;
     if (!srcMemory || !srcWidth || !srcHeight || !dstWidth || !dstHeight) return kIOReturnBadArgument;
-    if (rotateMode != 1 && rotateMode != 3) return kIOReturnBadArgument;
-    if (srcWidth != dstHeight || srcHeight != dstWidth) return kIOReturnBadArgument;
+    if (rotateMode != 0 && rotateMode != 1 && rotateMode != 3) return kIOReturnBadArgument;
+    if (rotateMode == 0) {
+        if (srcWidth != dstWidth || srcHeight != dstHeight) return kIOReturnBadArgument;
+    } else {
+        if (srcWidth != dstHeight || srcHeight != dstWidth) return kIOReturnBadArgument;
+    }
     if (srcWidth > 16384 || srcHeight > 16384 || dstWidth > 16384 || dstHeight > 16384) return kIOReturnBadArgument;
     if ((srcStride & 63) || srcStride < uint64_t(srcWidth) * 4) return kIOReturnBadArgument;
     if ((dstStride & 63) || dstStride < uint64_t(dstWidth) * 4) return kIOReturnBadArgument;
@@ -253,8 +257,8 @@ extern "C" int elden_gpu_rotate_present(
     if (srcMapBytes > (64ULL << 20) || dstMapBytes > (64ULL << 20))
         return kIOReturnBadArgument;
 
-    /* A8XX ROTATE_270 (3) = 90 deg CCW (mode==1); ROTATE_90 (1) = 90 deg CW (mode==3). */
-    const uint32_t a2dRotate = (rotateMode == 1) ? 3u : 1u;
+    /* A8XX ROTATE_0 (0) = 0 deg (mode==0); ROTATE_270 (3) = 90 deg CCW (mode==1); ROTATE_90 (1) = 90 deg CW (mode==3). */
+    const uint32_t a2dRotate = (rotateMode == 0) ? 0u : ((rotateMode == 1) ? 3u : 1u);
     uint32_t fence = 0;
     uint64_t srcIova = 0;
     IOReturn rc = kIOReturnSuccess;
