@@ -15,11 +15,12 @@
 | 目录／回收／恢复 | [MAINTENANCE](MAINTENANCE.md) |
 | 板级刷机与工作台手册（跨仓） | `D:\Desktop\Git\Patch\Y700-Elden\docs\INDEX.md`（含 `FLASHING-RECOVERY-GUIDE.md`） |
 | 历史审计与阶段归档 | [20261130归档](archive/20261130/)（外设可行性/交付核对/复用审计/充电核对）、[20261121原样历史](archive/20261121/README.md)、[pre-cleanup-20261111](archive/pre-cleanup-20261111/) |
+| 2026-12-02 纯离线外设与系统调研 | [OFFLINE-RESEARCH-20261202](OFFLINE-RESEARCH-20261202.md)（76 仓同步、电量消失根因、手写笔、双马达波形、SpringBoard One-Shot、麦克风、DP Alt Mode、前后摄评估） |
 | 实证JSON | evidence/各轮记录，区分hardware_tested与host/model |
 
 当前入口不按日期逐段累加。新实证改写当前结论，旧材料留在对应历史文件或evidence；
 不改历史JSON的原始路径／SHA，用维护迁移表解析。
 
-本索引覆盖 `docs/` 根目录全部 25 份活跃主题文档。`PLAN.md`、`CURRENT-STATUS.md` 和 `WIFI-STATUS.md` 给出当前
+本索引覆盖 `docs/` 根目录全部 26 份活跃主题文档。`PLAN.md`、`CURRENT-STATUS.md` 和 `WIFI-STATUS.md` 给出当前
 主线结论；已完成阶段的历史审计与可行性探索已移入 `docs/archive/20261130/`（保留 Git 历史，不永久删除）。
 冻结profiles与历史文档的字节/路径不改；新的实机结果只更新当前入口并新增独立evidence。

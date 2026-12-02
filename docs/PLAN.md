@@ -93,7 +93,13 @@
    - **`emo=2` `r8` 突破并完成 W4/W5 满血全栈合流（`f30318b6` -> `c6cf3cbe` -> `eb7df05`，2026-12-01）**：根治 `sns_watchdog.c:84`（120× FastRPC 提速）并解锁真实 `TDK-Invensense icm4x6xa` `accel`/`gyro`；下午 W4 已随 GMEM 1050 MHz 120 Hz GPU + `ecp=4` 8 核 3.07 GHz CPU 在 8.000 GiB 全栈 **2/2 冷启一次通过**（220/258 帧真 IMU、`~9.8 m/s²`），下午 W5 已同步打入 12.000 GiB & 12.998 GiB 离线全栈镜像，待绑定板级 `orient` (`+x,-y,-z`) 与 `Orientation` 自动旋屏消费端。
 10. **用户实测软件向待修项（按硬件优先顺序顺延至 16 GiB 内存 / 全核 CPU / 外设之后）**：
     - 打开「设置」或「相片」时偶发触发 `SpringBoard` 重载；
-    - 桌面壁纸与部分小组件呈现黑屏（待硬件主干收口后，结合新版 `m2v` `0001`–`0014` 与 `PosterBoard`/`WidgetRenderer` 渲染日志专项排查）。
+    - 桌面壁纸与部分小组件呈现黑屏（2026-12-02 离线排查已定位 3 条共性链与 One-Shot 组合方案：合入 `AdrenoMetal-official` `bfb49d4` PR #77/#79/#84 解决 64 B 线性纹理对齐/CB 死锁/合成器调度 + 核查 `NBLibrary`/`pipelineLibrary` 回退 + 维持 `locationd` 禁用防看门狗重启，详见 [OFFLINE-RESEARCH-20261202.md](OFFLINE-RESEARCH-20261202.md)）。
+11. **2026-12-02 纯离线外设与系统专项调研摘要（[OFFLINE-RESEARCH-20261202.md](OFFLINE-RESEARCH-20261202.md)）**：
+    - **76 个 `research/` 参考仓同步**：已拉取最新远端基线（`UniXNU-official` `1377404`、`AdrenoMetal-official` `bfb49d4`、`UniXNU-sheng` `9a69dc2`、`NativeFocusPenPro` `30cd94f`、`armadaos-freedom` `06d4485`）。
+    - **电量显示消失精确根因**：Wave 12/24b/25 `boot-args` 遗漏 `elden-battery-profile=1`，触发 `BatteryRuntime.cpp:123` `ELDEN_BATTERY refused unqualified OEM units/current profile`（`stats[0]=-2`）；可安全将已认证契约 `profile=1, multiplier=-1` 设为默认并吸收 `UniXNU-sheng` PR #147（`AppleRawExternalConnected`）恢复 UI 显示；双口防倒灌/OVP 仍由原厂 ADSP 独占托管，严禁强写 FET/OTG。
+    - **手写笔（`AP501U`）**：本机 NT36536 109 B SPI 报文 bytes 66..79 已含完整坐标/压感/倾角/悬停，无需依赖 BLE 实时笔迹；结合 `NativeFocusPenPro`（`UkePenStroke.h` / `UkePenBleBridge`）与 `gts7xlwifi` 独立 `0x0D/0x20` HID 完成改造。
+    - **双马达 iOS Waveform 离线映射**：`drivers/EldenHaptics` 已备齐 `AppleEffects.py`/`EffectCompiler.py`/`AwRtp.h`（原生 48 kHz RTP）/`Broker.c`/`Budget.c`，维持 `ELDEN_HAPTICS_HAS_LIMITS=0` / `max_gain=[0,0]` 离线不动，未来在场校准严格 `-30 dB` 起步。
+    - **麦克风 / DP Alt Mode / 前后摄硬件边界**：麦克风为 `WCD9395`（`AMIC1–5` → `swr2` → `tx_macro` → AudioReach，与双 AW88461 `Secondary MI2S` 物理隔离）；DP Alt Mode 仅长边 `connector@0` 具备 `usb_dp_qmpphy` + `mdss_dp0` 硬件链路（强依赖原生 DPU，台阶 ③）；前后摄为后置 `S5KJNS` (`cci0@0x56`, CSIPHY3) + 前置 `GC08A8` (`cci1@0x31`, CSIPHY4)，当前进度 ~30%–35%，距系统相机预览仍差实机抓帧、软 ISP（RAW10→NV12）与 CMIO 桥接。
 
 ## 5. 待用户拍板 / 在场门禁项（未获授权严禁越界）
 
@@ -109,4 +115,4 @@
 - 构建通道：`CiscoMac` 在线时单任务显式 `--jobs 1`；WSL `Ubuntu-22.04`（`/opt/unixnu-linux`）作为 2 分钟增量重建与离线回退通道，并诚实记录溯源边界（详见 [WSL-BUILD-STATUS.md](WSL-BUILD-STATUS.md)）。
 - 硬件安全红线：唯一目标设备 `HA2A1PT2`（所有 `adb`/`fastboot` 必带 `-s HA2A1PT2`，严禁触碰 `BH905ND69G`）；刷前确认 `battery-voltage >= 3500 mV` 且 `battery-soc-ok=yes`；仅通过 `flash_verified_boot.py --write` 写入 `boot_a`（`floor=1738713600`、`footer=0`、`parent=3`）并验证全量回读；每次实测结束必须恢复 Stock `boot_signed.img`（`8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890`）并验证回读与 Android 绿锁电量健康（详见工作台 `Y700-Elden/docs/FLASHING-RECOVERY-GUIDE.md`）。
 
-关键入口：[当前状态与文档索引](CURRENT-STATUS.md)、[文档总入口](INDEX.md)、[内存扩展](MEMORY-EXPANSION.md)、[运动传感器出厂校准接入](MOTION-FACTORY-CAL.md)、[Wi-Fi](WIFI-STATUS.md)、[充电](CHARGING-STATUS.md)、[WSL 编译手册](WSL-BUILD-STATUS.md)、[目录维护](MAINTENANCE.md)、[复现范围](REPRODUCIBILITY.md)、[从零基础构建](CLEAN-BUILD.md)。
+关键入口：[当前状态与文档索引](CURRENT-STATUS.md)、[文档总入口](INDEX.md)、[2026-12-02 纯离线调研总账](OFFLINE-RESEARCH-20261202.md)、[内存扩展](MEMORY-EXPANSION.md)、[运动传感器出厂校准接入](MOTION-FACTORY-CAL.md)、[Wi-Fi](WIFI-STATUS.md)、[充电](CHARGING-STATUS.md)、[WSL 编译手册](WSL-BUILD-STATUS.md)、[目录维护](MAINTENANCE.md)、[复现范围](REPRODUCIBILITY.md)、[从零基础构建](CLEAN-BUILD.md)。
