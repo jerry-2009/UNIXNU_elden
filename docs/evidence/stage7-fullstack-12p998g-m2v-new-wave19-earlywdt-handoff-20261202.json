@@ -1,0 +1,92 @@
+{
+  "wave": "wave19-earlywdt-handoff-smphold",
+  "date": "2026-12-02",
+  "device": "HA2A1PT2",
+  "accepted_static": true,
+  "accepted_live_2_of_2": true,
+  "branch": "codex/stage7-fast-present-outside-20261201",
+  "root_cause_fixed": {
+    "wave18_symptom": "Hardware watchdog bite fired at t~64-65s, preempting the 100s graceful shutdown RPC.",
+    "exact_root_cause": "Wave 15/16 packaging script trimmed smp-hold=600 to fit elden-early-wdt=1 within 1023B, leaving gEldenSmpHoldSeconds=0 so eldenSmpGuardWorker logged 'ELDEN_SMP QUALIFIED_RETURN stop-pet; await fastboot' at t=28.24s and intentionally stopped petting the 30s Gunyah watchdog; additionally elden_early_wdt_handoff_disable() did not explicitly restore WDOG_SET_TIME(0x86000008, 27000, 30000) on handoff.",
+    "fix_applied_xnu_only": [
+      "arm_vm_init.c: elden_early_wdt_handoff_disable() explicitly invokes WDOG_SET_TIME(0x86000008, bark=27000, bite=30000) after CONTROL=2 disable and records elden_early_wdt_restore_time_rc.",
+      "EldenSdamRecovery.inc: logs 'ELDEN_EARLY_WDT handoff_disable rc=%d; handoff_restore_time rc=%d bark=27000 bite=30000; autoreturn+REBOOT_FENCE active' and adds compact boot-arg alias 'sh=' alongside 'smp-hold=' in eldenStartSmpGuard().",
+      "boot_args: adds 'sh=600' (total 1018B <= 1023B), preserving elden-early-wdt=1, elden-gop-console, ebl=6, and m2v-lazy-staging=0.",
+      "UEFI Layer 1 UEFI-mem16g-outside-earlywdt.fd (22f6d1dd69372c45a249e88ad90619fe43819bd6ae1376a7ac42276c6f37ebc5) completely untouched."
+    ]
+  },
+  "artifact": {
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-12p998g-m2v-new-wave19-earlywdt-handoff-20261202\\boot-signed-fullstack-12p998g-m2v-new-wave19-earlywdt-handoff.img",
+    "image_sha256": "5b7ef3d495259aa08891bda56f08ad8e93c405c208c0baccd526df6b1de2c283",
+    "session": "973ca655b6e1843f",
+    "boot_args_bytes": 1018,
+    "avb_rollback_index": 1738713600,
+    "avb_footer_location": 0,
+    "avb_parent_boot_chain_location": 3,
+    "original_regions_preserved": 30,
+    "zero_fp_simd_regression": true,
+    "zero_audio": true,
+    "elden_haptics_has_limits": 0,
+    "max_gain": [0, 0],
+    "uefi_fd_sha256": "22f6d1dd69372c45a249e88ad90619fe43819bd6ae1376a7ac42276c6f37ebc5",
+    "arm_vm_init_o_sha256": "c95b06c2d043cec9789886e98ba92038ebd8e74e661cbe75b4cd7ea190dd8e27",
+    "libShengUfs_a_sha256": "568e65f943c8812e11f6c1652a9f6bddf2a28e6372c16cfb48e72d30f7dd088f",
+    "native_macho_sha256": "33ee266c1fa755a1fd64accfc5cd505c829943e0b789df2f4176d58b82d4576f"
+  },
+  "live_runs": [
+    {
+      "boot": 1,
+      "log_json": "edl_work/stage7-fullstack-12p998g-m2v-new-wave19-earlywdt-handoff-20261202/boot1/20261202-082420.json",
+      "bytes": 240823,
+      "elapsed_seconds": 108.98,
+      "sdam_sid0_7148_before04_after04": true,
+      "early_wdt_handoff_disable_rc0_and_restore_time_rc0": true,
+      "vdog_early_arm_and_smp_adopt": true,
+      "smp_hold_600_active": true,
+      "premature_qualified_return_stop_pet": false,
+      "graceful_shutdown_chain": {
+        "elden_gpu_rpc_quiesce_0": true,
+        "elden_ufs_idle_stop_0": true,
+        "elden_backlight_rpc_stop_1": true,
+        "reboot_fence_durable1_closed1": true,
+        "reset_after_sync_to_fastboot": true
+      },
+      "panic_gpu_hang_smmu_fault_count": 0,
+      "vk_error_initialization_failed_count": 0,
+      "all_6_processes_mounted": true,
+      "elden_backlight_observations": 20,
+      "gpu_present_accepted_max": 32,
+      "gpu_present_early_fail_max": 0,
+      "gpu_copy_steady_median_ms": 6.109
+    },
+    {
+      "boot": 2,
+      "log_json": "edl_work/stage7-fullstack-12p998g-m2v-new-wave19-earlywdt-handoff-20261202/boot2/20261202-082846.json",
+      "bytes": 184946,
+      "elapsed_seconds": 109.61,
+      "sdam_sid0_7148_before04_after04": true,
+      "early_wdt_handoff_disable_rc0_and_restore_time_rc0": true,
+      "vdog_early_arm_and_smp_adopt": true,
+      "smp_hold_600_active": true,
+      "premature_qualified_return_stop_pet": false,
+      "graceful_shutdown_chain": {
+        "elden_gpu_rpc_quiesce_0": true,
+        "elden_ufs_idle_stop_0": true,
+        "elden_backlight_rpc_stop_1": true,
+        "reboot_fence_durable1_closed1": true,
+        "reset_after_sync_to_fastboot": true
+      },
+      "panic_gpu_hang_smmu_fault_count": 0,
+      "vk_error_initialization_failed_count": 0,
+      "all_6_processes_mounted": true,
+      "elden_backlight_observations": 20,
+      "gpu_present_accepted_max": 16,
+      "gpu_present_early_fail_max": 0,
+      "gpu_copy_steady_median_ms": 4.853
+    }
+  ],
+  "stock_android_restored": {
+    "image_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "full_readback_verified": true
+  }
+}

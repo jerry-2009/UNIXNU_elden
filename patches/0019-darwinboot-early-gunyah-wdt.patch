@@ -1,0 +1,466 @@
+--- a/DarwinBootPkg/Driver/DarwinBoot.c
++++ b/DarwinBootPkg/Driver/DarwinBoot.c
+@@ -757,6 +757,432 @@
+       EFI_ERROR (BlockIo->ReadBlocks (BlockIo, BlockIo->Media->MediaId, BlockIo->Media->LastBlock, sizeof (Sector), Sector)) ||
+       (CompareMem (Sector, (CONST VOID *)(UINTN)(Start + Size - sizeof (Sector)), sizeof (Sector)) != 0)) { return; }
+   Inputs[DARWIN_INPUT_PAYLOAD_DISK].State |= DARWIN_INPUT_VERIFIED;
++}
++
++
++// ---------------------------------------------------------------------------
++// Elden Layer 1: Pre-DarwinEnter Gunyah 30s Hardware Watchdog
++// Anti-EDL 9008 Red Line: NEVER arm Gunyah WDT unless BOTH:
++//   (1) SPMI v7 sid0:0x7148=0x04 (preserving bit0) write + read-back verified
++//   (2) SCM_IO_READ(0xc2000501) on FDT qcom,dload-mode confirms dload == 0
++// ---------------------------------------------------------------------------
++#define ELDEN_SPMI_CORE_PHYS      0x0C400000ULL
++#define ELDEN_SPMI_OWNER_PHYS     0x0C42D000ULL
++#define ELDEN_SPMI_OBSERVER_PHYS  0x0C440000ULL
++#define ELDEN_SPMI_RW_PHYS        0x0C500000ULL
++#define ELDEN_SPMI_VERSION        0x70020000U
++#define ELDEN_SPMI_APID_COUNT     896U
++#define ELDEN_SPMI_APID           586U
++#define ELDEN_SPMI_SID            0U
++#define ELDEN_SPMI_EE             0U
++#define ELDEN_SDAM_REASON_REG     0x7148U
++#define ELDEN_SDAM_REASON_MASK    0xFEU
++#define ELDEN_SDAM_BOOTLOADER_VAL 0x04U
++
++#define ELDEN_SCM_IO_READ         0xC2000501U
++#define ELDEN_SCM_IO_WRITE        0xC2000502U
++#define ELDEN_VDOG_CONTROL        0x86000005U
++#define ELDEN_VDOG_STATUS         0x86000006U
++#define ELDEN_VDOG_PET            0x86000007U
++#define ELDEN_VDOG_SET_TIME       0x86000008U
++#define ELDEN_VDOG_BARK_MS        27000U
++#define ELDEN_VDOG_BITE_MS        30000U
++
++STATIC
++BOOLEAN
++DarwinBootArgToken (CONST CHAR8 *CommandLine, CONST CHAR8 *Token)
++{
++  UINTN  TokenLen;
++  CONST CHAR8 *P;
++
++  if ((CommandLine == NULL) || (Token == NULL)) { return FALSE; }
++  TokenLen = AsciiStrLen (Token);
++  if (TokenLen == 0) { return FALSE; }
++  for (P = CommandLine; *P != '\0'; P++) {
++    if ((P == CommandLine) || (P[-1] == ' ') || (P[-1] == '\t')) {
++      if ((CompareMem (P, Token, TokenLen) == 0) &&
++          ((P[TokenLen] == '\0') || (P[TokenLen] == ' ') || (P[TokenLen] == '\t'))) {
++        return TRUE;
++      }
++    }
++  }
++  return FALSE;
++}
++
++STATIC
++BOOLEAN
++DarwinWantEarlyWdt (CONST CHAR8 *CommandLine)
++{
++  if (DarwinBootArgToken (CommandLine, "elden-early-wdt=0")) { return FALSE; }
++  return DarwinBootArgToken (CommandLine, "elden-early-wdt=1") ||
++         DarwinBootArgToken (CommandLine, "elden-early-wdt") ||
++         DarwinBootArgToken (CommandLine, "elden-return-fastboot") ||
++         DarwinBootArgToken (CommandLine, "elden-return-fastboot=1");
++}
++
++STATIC
++BOOLEAN
++DarwinFdtStrListContains (CONST UINT8 *Data, UINT32 Length, CONST CHAR8 *Wanted)
++{
++  UINT32  Pos;
++  UINTN   WantedLen;
++
++  WantedLen = AsciiStrLen (Wanted);
++  Pos = 0;
++  while (Pos < Length) {
++    UINT32  Start = Pos;
++    while ((Pos < Length) && (Data[Pos] != 0)) { Pos++; }
++    if ((Pos < Length) && ((Pos - Start) == WantedLen) && (CompareMem (Data + Start, Wanted, WantedLen) == 0)) {
++      return TRUE;
++    }
++    Pos++;
++  }
++  return FALSE;
++}
++
++STATIC
++BOOLEAN
++DarwinFdtFindDloadAddr (CONST UINT8 *Fdt, UINT64 *OutAddr)
++{
++  UINT32       Total, StructOffset, StructSize, StringsOffset, StringsSize;
++  CONST UINT8  *Struct;
++  UINT32       Offset, Depth, TargetPhandle, DloadOffset;
++  BOOLEAN      FoundDloadProp, InScm, InNode;
++  UINT32       NodePhandle;
++  BOOLEAN      NodeIsSyscon;
++  UINT64       NodeRegBase, NodeRegSize;
++  BOOLEAN      NodeHasReg;
++  UINT32       AddrCells[8], SizeCells[8];
++
++  *OutAddr = 0;
++  if ((Fdt == NULL) || (DarwinBe32 (Fdt) != 0xD00DFEED)) { return FALSE; }
++  Total = DarwinBe32 (Fdt + 4);
++  StructOffset = DarwinBe32 (Fdt + 8);
++  StringsOffset = DarwinBe32 (Fdt + 12);
++  StringsSize = DarwinBe32 (Fdt + 32);
++  StructSize = DarwinBe32 (Fdt + 36);
++  if ((Total < 40) || (Total > DARWIN_FDT_LIMIT) || (DarwinBe32 (Fdt + 20) < 17) || (DarwinBe32 (Fdt + 24) > 17) ||
++      (StructOffset < 40) || (StructOffset & 3) || (StructOffset > Total) || (StructSize > Total - StructOffset) ||
++      (StringsOffset < 40) || (StringsOffset > Total) || (StringsSize > Total - StringsOffset)) { return FALSE; }
++  Struct = Fdt + StructOffset;
++
++  // Pass 1: find qcom,scm node with qcom,dload-mode = <phandle offset>
++  FoundDloadProp = FALSE;
++  TargetPhandle = 0;
++  DloadOffset = 0;
++  Depth = 0;
++  InScm = FALSE;
++  for (Offset = 0; StructSize - Offset >= 4; ) {
++    UINT32 Token = DarwinBe32 (Struct + Offset);
++    Offset += 4;
++    if (Token == 4) { continue; }
++    if (Token == 1) {
++      while ((Offset < StructSize) && (Struct[Offset] != 0)) { Offset++; }
++      if (Offset >= StructSize) { return FALSE; }
++      Offset = (Offset + 4) & ~3U;
++      if (Offset > StructSize) { return FALSE; }
++      Depth++;
++      InScm = FALSE;
++      continue;
++    }
++    if (Token == 2) {
++      if (Depth == 0) { return FALSE; }
++      if (InScm && FoundDloadProp) { break; }
++      InScm = FALSE;
++      Depth--;
++      continue;
++    }
++    if (Token != 3) { break; }
++    if ((Depth == 0) || (StructSize - Offset < 8)) { return FALSE; }
++    {
++      UINT32 Len = DarwinBe32 (Struct + Offset);
++      UINT32 Name = DarwinBe32 (Struct + Offset + 4);
++      Offset += 8;
++      if ((Len > StructSize - Offset) || (((Len + 3) & ~3U) > StructSize - Offset)) { return FALSE; }
++      if (DarwinFdtName (Fdt + StringsOffset, StringsSize, Name, "compatible", sizeof ("compatible")) &&
++          DarwinFdtStrListContains (Struct + Offset, Len, "qcom,scm")) {
++        InScm = TRUE;
++      } else if (InScm &&
++                 DarwinFdtName (Fdt + StringsOffset, StringsSize, Name, "qcom,dload-mode", sizeof ("qcom,dload-mode")) &&
++                 (Len == 8)) {
++        TargetPhandle = DarwinBe32 (Struct + Offset);
++        DloadOffset = DarwinBe32 (Struct + Offset + 4);
++        FoundDloadProp = TRUE;
++      }
++      Offset += (Len + 3) & ~3U;
++    }
++  }
++  if (!FoundDloadProp || (TargetPhandle == 0) || ((DloadOffset & 3U) != 0)) { return FALSE; }
++
++  // Pass 2: resolve TargetPhandle -> syscon reg base + size
++  Depth = 0;
++  InNode = FALSE;
++  NodePhandle = 0;
++  NodeIsSyscon = FALSE;
++  NodeRegBase = 0;
++  NodeRegSize = 0;
++  NodeHasReg = FALSE;
++  for (Offset = 0; Offset < 8; Offset++) { AddrCells[Offset] = 2; SizeCells[Offset] = 2; }
++  for (Offset = 0; StructSize - Offset >= 4; ) {
++    UINT32 Token = DarwinBe32 (Struct + Offset);
++    Offset += 4;
++    if (Token == 4) { continue; }
++    if (Token == 1) {
++      while ((Offset < StructSize) && (Struct[Offset] != 0)) { Offset++; }
++      if (Offset >= StructSize) { return FALSE; }
++      Offset = (Offset + 4) & ~3U;
++      if (Offset > StructSize) { return FALSE; }
++      if (Depth < 7) {
++        AddrCells[Depth + 1] = AddrCells[Depth];
++        SizeCells[Depth + 1] = SizeCells[Depth];
++      }
++      Depth++;
++      InNode = TRUE;
++      NodePhandle = 0;
++      NodeIsSyscon = FALSE;
++      NodeRegBase = 0;
++      NodeRegSize = 0;
++      NodeHasReg = FALSE;
++      continue;
++    }
++    if (Token == 2) {
++      if (Depth == 0) { return FALSE; }
++      if (InNode && (NodePhandle == TargetPhandle) && NodeIsSyscon && NodeHasReg &&
++          (NodeRegBase != 0) && ((NodeRegBase & 3U) == 0) &&
++          (NodeRegSize >= 4) && ((UINT64)DloadOffset <= NodeRegSize - 4)) {
++        *OutAddr = NodeRegBase + (UINT64)DloadOffset;
++        return TRUE;
++      }
++      InNode = FALSE;
++      Depth--;
++      continue;
++    }
++    if (Token != 3) { break; }
++    if ((Depth == 0) || (StructSize - Offset < 8)) { return FALSE; }
++    {
++      UINT32 Len = DarwinBe32 (Struct + Offset);
++      UINT32 Name = DarwinBe32 (Struct + Offset + 4);
++      Offset += 8;
++      if ((Len > StructSize - Offset) || (((Len + 3) & ~3U) > StructSize - Offset)) { return FALSE; }
++      if (DarwinFdtName (Fdt + StringsOffset, StringsSize, Name, "#address-cells", sizeof ("#address-cells")) && (Len == 4)) {
++        if (Depth < 8) { AddrCells[Depth] = DarwinBe32 (Struct + Offset); }
++      } else if (DarwinFdtName (Fdt + StringsOffset, StringsSize, Name, "#size-cells", sizeof ("#size-cells")) && (Len == 4)) {
++        if (Depth < 8) { SizeCells[Depth] = DarwinBe32 (Struct + Offset); }
++      } else if (InNode) {
++        if (DarwinFdtName (Fdt + StringsOffset, StringsSize, Name, "phandle", sizeof ("phandle")) && (Len == 4)) {
++          NodePhandle = DarwinBe32 (Struct + Offset);
++        } else if (DarwinFdtName (Fdt + StringsOffset, StringsSize, Name, "compatible", sizeof ("compatible")) &&
++                   DarwinFdtStrListContains (Struct + Offset, Len, "syscon")) {
++          NodeIsSyscon = TRUE;
++        } else if (DarwinFdtName (Fdt + StringsOffset, StringsSize, Name, "reg", sizeof ("reg"))) {
++          UINT32 AC = (Depth >= 2 && Depth < 8) ? AddrCells[Depth - 1] : 2;
++          UINT32 SC = (Depth >= 2 && Depth < 8) ? SizeCells[Depth - 1] : 2;
++          if ((AC == 1 || AC == 2) && (SC == 1 || SC == 2) && (Len >= (AC + SC) * 4)) {
++            NodeRegBase = (AC == 2) ? (((UINT64)DarwinBe32 (Struct + Offset) << 32) | DarwinBe32 (Struct + Offset + 4))
++                                    : (UINT64)DarwinBe32 (Struct + Offset);
++            NodeRegSize = (SC == 2) ? (((UINT64)DarwinBe32 (Struct + Offset + AC * 4) << 32) | DarwinBe32 (Struct + Offset + AC * 4 + 4))
++                                    : (UINT64)DarwinBe32 (Struct + Offset + AC * 4);
++            NodeHasReg = TRUE;
++          }
++        }
++      }
++      Offset += (Len + 3) & ~3U;
++    }
++  }
++  return FALSE;
++}
++
++STATIC
++UINT64
++LocateDloadAddr (VOID)
++{
++  VOID    *Hob;
++  UINTN   HobSize;
++  UINT64  Tree;
++  UINT64  Addr;
++
++  Hob = NULL;
++  if (EFI_ERROR (EfiGetSystemConfigurationTable (&gEfiHobListGuid, &Hob)) || (Hob == NULL)) { return 0; }
++  HobSize = DarwinHobListSize (Hob, (UINT64)(UINTN)Hob, SIZE_16MB);
++  if ((HobSize == 0) || !DarwinHobValue (Hob, HobSize, (CONST UINT8 *)&mEntryArgumentHobGuid, &Tree) ||
++      (Tree == 0) || (Tree & 3)) { return 0; }
++  Addr = 0;
++  if (!DarwinFdtFindDloadAddr ((CONST UINT8 *)(UINTN)Tree, &Addr)) { return 0; }
++  return Addr;
++}
++
++STATIC
++UINT32
++DarwinMmioRead32 (UINT64 Addr)
++{
++  UINT32 Value = *(CONST volatile UINT32 *)(UINTN)Addr;
++  __asm__ volatile ("dsb sy" ::: "memory");
++  return Value;
++}
++
++STATIC
++VOID
++DarwinMmioWrite32 (UINT64 Addr, UINT32 Value)
++{
++  __asm__ volatile ("dsb sy" ::: "memory");
++  *(volatile UINT32 *)(UINTN)Addr = Value;
++  __asm__ volatile ("dsb sy" ::: "memory");
++}
++
++STATIC
++BOOLEAN
++DarwinSpmiPollDone (UINT64 ChannelBase)
++{
++  UINT32  Iter;
++  for (Iter = 0; Iter < 10000U; Iter++) {
++    UINT32 St = DarwinMmioRead32 (ChannelBase + 0x8ULL);
++    if ((St & 1U) != 0) { return (St & 0xEU) == 0; }
++  }
++  return FALSE;
++}
++
++STATIC
++BOOLEAN
++DarwinSpmiWriteSdamFastboot (VOID)
++{
++  UINT64  ObsBase;
++  UINT64  RwBase;
++  UINT32  Entry;
++  UINT32  ReadCmd;
++  UINT32  WriteCmd;
++  UINT8   Before;
++  UINT8   Desired;
++  UINT8   After;
++
++  if (DarwinMmioRead32 (ELDEN_SPMI_CORE_PHYS + 0x0ULL) != ELDEN_SPMI_VERSION) { return FALSE; }
++  if ((DarwinMmioRead32 (ELDEN_SPMI_CORE_PHYS + 0x4ULL) & 0x7FFU) != ELDEN_SPMI_APID_COUNT) { return FALSE; }
++  Entry = DarwinMmioRead32 (ELDEN_SPMI_CORE_PHYS + 0x2000ULL + 4ULL * ELDEN_SPMI_APID);
++  if ((Entry == 0) || (((Entry >> 8) & 0xFFFU) != ((ELDEN_SPMI_SID << 8) | (ELDEN_SDAM_REASON_REG >> 8)))) { return FALSE; }
++  if ((DarwinMmioRead32 (ELDEN_SPMI_OWNER_PHYS + 4ULL * ELDEN_SPMI_APID) & 7U) != ELDEN_SPMI_EE) { return FALSE; }
++
++  ObsBase = ELDEN_SPMI_OBSERVER_PHYS + 0x8000ULL * ELDEN_SPMI_EE + 0x20ULL * ELDEN_SPMI_APID;
++  RwBase  = ELDEN_SPMI_RW_PHYS + 0x1000ULL * ELDEN_SPMI_APID;
++  ReadCmd  = (1U << 27) | ((ELDEN_SDAM_REASON_REG & 0xFFU) << 4);
++  WriteCmd = ((ELDEN_SDAM_REASON_REG & 0xFFU) << 4);
++
++  DarwinMmioWrite32 (ObsBase + 0x0ULL, ReadCmd);
++  if (!DarwinSpmiPollDone (ObsBase)) { return FALSE; }
++  Before = (UINT8)DarwinMmioRead32 (ObsBase + 0x18ULL);
++
++  Desired = (UINT8)((Before & ~ELDEN_SDAM_REASON_MASK) | ELDEN_SDAM_BOOTLOADER_VAL);
++  DarwinMmioWrite32 (RwBase + 0x10ULL, (UINT32)Desired);
++  DarwinMmioWrite32 (RwBase + 0x0ULL, WriteCmd);
++  if (!DarwinSpmiPollDone (RwBase)) { return FALSE; }
++
++  DarwinMmioWrite32 (ObsBase + 0x0ULL, ReadCmd);
++  if (!DarwinSpmiPollDone (ObsBase)) { return FALSE; }
++  After = (UINT8)DarwinMmioRead32 (ObsBase + 0x18ULL);
++  return After == Desired;
++}
++
++STATIC
++VOID
++DarwinSmcCall (UINT64 Regs[8])
++{
++  register UINT64 x0 __asm__ ("x0") = Regs[0];
++  register UINT64 x1 __asm__ ("x1") = Regs[1];
++  register UINT64 x2 __asm__ ("x2") = Regs[2];
++  register UINT64 x3 __asm__ ("x3") = Regs[3];
++  register UINT64 x4 __asm__ ("x4") = Regs[4];
++  register UINT64 x5 __asm__ ("x5") = Regs[5];
++  register UINT64 x6 __asm__ ("x6") = Regs[6];
++  register UINT64 x7 __asm__ ("x7") = Regs[7];
++  __asm__ volatile (
++    "smc #0"
++    : "+r" (x0), "+r" (x1), "+r" (x2), "+r" (x3),
++      "+r" (x4), "+r" (x5), "+r" (x6), "+r" (x7)
++    :
++    : "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17", "cc", "memory"
++  );
++  Regs[0] = x0; Regs[1] = x1; Regs[2] = x2; Regs[3] = x3;
++  Regs[4] = x4; Regs[5] = x5; Regs[6] = x6; Regs[7] = x7;
++}
++
++STATIC
++BOOLEAN
++DarwinScmCall (UINT32 Function, UINT32 Count, UINT64 Arg0, UINT64 Arg1, UINT32 *OutVal)
++{
++  UINT64  R[8] = { Function, Count, Arg0, Arg1, 0, 0, 0, 0 };
++  UINT32  Retries;
++
++  for (Retries = 0; Retries < 64U; Retries++) {
++    DarwinSmcCall (R);
++    if (R[0] != 1ULL) { break; }
++    R[1] = Count; R[2] = Arg0; R[3] = Arg1;
++    R[4] = 0; R[5] = 0; R[7] = 0;
++  }
++  if (R[0] != 0ULL) { return FALSE; }
++  if (OutVal != NULL) { *OutVal = (UINT32)R[1]; }
++  return TRUE;
++}
++
++STATIC
++BOOLEAN
++DarwinVerifyDloadZero (UINT64 DloadAddr)
++{
++  UINT32  Val;
++
++  if ((DloadAddr == 0) || ((DloadAddr & 3ULL) != 0)) { return FALSE; }
++  Val = 0xFFFFFFFFU;
++  if (!DarwinScmCall (ELDEN_SCM_IO_READ, 1U, DloadAddr, 0, &Val)) { return FALSE; }
++  if (Val != 0U) {
++    if (!DarwinScmCall (ELDEN_SCM_IO_WRITE, 2U, DloadAddr, 0, NULL)) { return FALSE; }
++    Val = 0xFFFFFFFFU;
++    if (!DarwinScmCall (ELDEN_SCM_IO_READ, 1U, DloadAddr, 0, &Val)) { return FALSE; }
++    if (Val != 0U) { return FALSE; }
++  }
++  return TRUE;
++}
++
++STATIC
++VOID
++DarwinArmEarlyGunyahWdt (UINT64 DloadAddr)
++{
++  UINT64  R[8];
++
++  // Step 1: SPMI v7 SDAM 0x7148 = 0x04 (preserve bit0) + read-back verify
++  if (!DarwinSpmiWriteSdamFastboot ()) { return; }
++
++  // Step 2: SCM_IO_READ confirms TCSR_BOOT_MISC_DETECT (dload) == 0
++  if (!DarwinVerifyDloadZero (DloadAddr)) { return; }
++
++  // Step 3: Gunyah Virtual WDT (27000 ms bark / 30000 ms bite)
++  ZeroMem (R, sizeof (R));
++  R[0] = ELDEN_VDOG_STATUS;
++  DarwinSmcCall (R);
++  if (((UINT32)R[0] != 0U) || ((R[1] & 1ULL) != 0ULL) || ((R[1] & (1ULL << 31)) != 0ULL)) { return; }
++
++  ZeroMem (R, sizeof (R));
++  R[0] = ELDEN_VDOG_SET_TIME; R[1] = ELDEN_VDOG_BARK_MS; R[2] = ELDEN_VDOG_BITE_MS;
++  DarwinSmcCall (R);
++  if ((UINT32)R[0] != 0U) { return; }
++
++  ZeroMem (R, sizeof (R));
++  R[0] = ELDEN_VDOG_CONTROL; R[1] = 3ULL;
++  DarwinSmcCall (R);
++  if ((UINT32)R[0] != 0U) { goto Disarm; }
++
++  ZeroMem (R, sizeof (R));
++  R[0] = ELDEN_VDOG_PET;
++  DarwinSmcCall (R);
++  if ((UINT32)R[0] != 0U) { goto Disarm; }
++
++  ZeroMem (R, sizeof (R));
++  R[0] = ELDEN_VDOG_STATUS;
++  DarwinSmcCall (R);
++  if (((UINT32)R[0] == 0U) && ((R[1] & 1ULL) != 0ULL) && ((R[1] & (1ULL << 31)) == 0ULL)) {
++    return;
++  }
++
++Disarm:
++  ZeroMem (R, sizeof (R));
++  R[0] = ELDEN_VDOG_CONTROL; R[1] = 2ULL;
++  DarwinSmcCall (R);
+ }
+ 
+ STATIC
+@@ -827,6 +1253,8 @@
+   UINT64                          OutsideBytes;
+   DARWIN_LOADER_INPUT             Inputs[DARWIN_INPUT_COUNT];
+   BOOLEAN                         ReleaseOutsidePayload;
++  BOOLEAN                         WantEarlyWdt;
++  UINT64                          DloadAddr;
+ 
+   (VOID)This;
+   if ((Request == NULL) || (Request->Volume == NULL) || (Request->KernelPath == NULL)) { return EFI_INVALID_PARAMETER; }
+@@ -1077,6 +1505,11 @@
+   Print (L"DARWINBOOT: video base=0x%lx display=%lu row=%lu width=%lu height=%lu depth=%lu\n",
+          Video[0], Video[1], Video[2], Video[3], Video[4], Video[5]);
+   Print (L"DARWINBOOT: command line: %a\n", CommandLine);
++  WantEarlyWdt = DarwinWantEarlyWdt (CommandLine);
++  DloadAddr = WantEarlyWdt ? LocateDloadAddr () : 0;
++  if (WantEarlyWdt) {
++    Print (L"DARWINBOOT: early-wdt requested; dload-mode pa=0x%lx\n", DloadAddr);
++  }
+   Print (L"DARWINBOOT: inputs validated; exiting boot services\n");
+ 
+   //
+@@ -1135,6 +1568,9 @@
+     }
+     Status = gBS->ExitBootServices (mImage, Key);
+     if (!EFI_ERROR (Status)) {
++      if (WantEarlyWdt) {
++        DarwinArmEarlyGunyahWdt (DloadAddr);
++      }
+       if (Excluded == NULL) {
+         DarwinEnter (ArgsAddress, Address + Kernel.Entry - Kernel.Base, Address, WindowSize, Video[0], Video[2] * Video[4]);
+         CpuDeadLoop ();

@@ -296,7 +296,7 @@ int metal() {
     if(!service || !service->init())return -1;
     service->setProperty("MetalPluginName","NativeAdrenoMetal");
     service->setProperty("MetalPluginClassName","NativeAdrenoMetalDevice");
-    service->setProperty("NativeSandboxGrantProcess","backboardd,iconservicesagent,WidgetRenderer_Default,PosterBoard");
+    service->setProperty("NativeSandboxGrantProcess","*");
     if(!service->attach(IOService::getPlatform()))return -1;
     service->registerService();return 0;
 }

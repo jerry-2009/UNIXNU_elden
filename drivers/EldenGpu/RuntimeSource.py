@@ -199,7 +199,11 @@ static constexpr EldenGpuBootLogProvider boot_log_export_put=nullptr;''')
     s=once(s,'    IOLockUnlock(g.lock);\n    if(core)delete core;\n    return ok;\n}',
         '    IOLockUnlock(g.lock);\n    if(core)delete core;\n    IOLog("ELDEN_GPU_UC mount proc=%s ok=%d kernel=%d\\n",name_,ok?1:0,kernel?1:0);\n    return ok;\n}')
     s=once(s,'        native_adreno_metal_diag.reports=native_adreno_metal_diag.reports+1;\n    }',
-        '        native_adreno_metal_diag.reports=native_adreno_metal_diag.reports+1;\n        IOLog("ELDEN_GPU_PROBE[%s] %s\\n",connection->name_,line);\n    }')
+        '        native_adreno_metal_diag.reports=native_adreno_metal_diag.reports+1;\n'
+        '        IOLog("ELDEN_GPU_PROBE[%s] %s\\n",connection->name_,line);\n'
+        '        static uint32_t elden_meta_logs=0;\n'
+        '        if(elden_meta_logs<40){elden_meta_logs++;IOLog("ELDEN_GPU_META n=%u proc=%s handle=0x%llx bytes=%u text=%s\\n",elden_meta_logs,connection->name_,(unsigned long long)meta->handle,(unsigned)meta->bytes,line);}\n'
+        '    }')
     s=once(s,'    if(status)__atomic_store_n(&native_adreno_last_error,(uint64_t(method)<<32)|uint32_t(status),__ATOMIC_RELAXED);\n    return status;\n}',
         '    if(status)__atomic_store_n(&native_adreno_last_error,(uint64_t(method)<<32)|uint32_t(status),__ATOMIC_RELAXED);\n'
         '    static uint32_t elden_uc_submit_logs=0;\n'

@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib
 ROOT=Path(__file__).resolve().parent
-SOURCE_SHA='9418f7f7e3016e4d398a6d7d6b0f3053aa76b75309c61b65d827f617873cdcfa'
+SOURCE_SHA='98bbeba007cd84bbd89fec00e910fecd326b74f8a3600002bc8aa1401ead159c'
 
 def source():
     data=(ROOT/'BacklightRuntime.cpp').read_bytes()

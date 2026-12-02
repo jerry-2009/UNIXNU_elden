@@ -128,13 +128,13 @@ class EldenBacklight : public AppleARMBacklight {
         if(__atomic_load_n(&running,__ATOMIC_ACQUIRE)&&timer)timer->setTimeoutMS(ms);
         IOSimpleLockUnlock(armLock);
     }
-    bool publish(){
+    bool publish(uint32_t value){
         auto b=OSDictionary::withCapacity(3),p=OSDictionary::withCapacity(1);
-        auto lo=OSNumber::withNumber(0ULL,32),hi=OSNumber::withNumber(4095ULL,32),v=OSNumber::withNumber(context->chip.level,32);
+        auto lo=OSNumber::withNumber(0ULL,32),hi=OSNumber::withNumber(4095ULL,32),v=OSNumber::withNumber(value,32);
         bool ok=b&&p&&lo&&hi&&v;
         if(ok){b->setObject("min",lo);b->setObject("max",hi);b->setObject("value",v);p->setObject("brightness",b);ok=setProperty("IODisplayParameters",p);}
         OSSafeReleaseNULL(b);OSSafeReleaseNULL(p);OSSafeReleaseNULL(lo);OSSafeReleaseNULL(hi);OSSafeReleaseNULL(v);
-        if(ok)setProperty("brightness",context->chip.level,32);
+        if(ok)setProperty("brightness",value,32);
         return ok;
     }
     static IOReturn quiesce(OSObject *owner,void *,void *,void *,void *){
@@ -168,7 +168,7 @@ class EldenBacklight : public AppleARMBacklight {
             report("\nELDEN_BACKLIGHT brightness failed=%d platform=%d quarantine=%u last-confirmed=%u\n",
                 rc,self->context->platform.error,self->context->platform.quarantined,self->context->chip.level);return;
         }
-        if(changed)self->publish();
+        if(changed)self->publish(self->context->chip.level);
         if(r>>63)report("\nELDEN_BACKLIGHT request=%u goal=%u fade-ms=%u actual=%u\n",
             __atomic_load_n(&self->requests,__ATOMIC_RELAXED),self->fade.to,self->fade.ms,self->context->chip.level);
         if(level!=self->fade.to)self->arm(16);
@@ -183,7 +183,7 @@ public:
         loop=IOWorkLoop::workLoop();armLock=IOSimpleLockAlloc();
         timer=IOTimerEventSource::timerEventSource(kIOTimerEventSourceOptionsPriorityUser,this,tick);
         added=loop&&armLock&&timer&&loop->addEventSource(timer)==kIOReturnSuccess;
-        if(!added||!publish()){cleanup();IOService::stop(provider);return false;}
+        if(!added||!publish(context->chip.level)){cleanup();IOService::stop(provider);return false;}
         fade.from=fade.to=context->chip.level;
         setName("EldenBacklight");
         /* Narrow marker understood by the existing NativeSandbox component;
@@ -203,8 +203,11 @@ public:
         /* iPadOS17 brightness is signed32. A negative/off request must not
          * become maximum brightness through unsigned extension. */
         int32_t requested=(int32_t)level->unsigned32BitValue();
-        __atomic_store_n(&request,elden_bl_request(requested,period?period->unsigned32BitValue():0),__ATOMIC_RELEASE);
-        arm(1);return kIOReturnSuccess;
+        uint64_t packed=elden_bl_request(requested,period?period->unsigned32BitValue():0);
+        __atomic_store_n(&request,packed,__ATOMIC_RELEASE);
+        arm(1);
+        publish((uint32_t)(packed&0xffffu));
+        return kIOReturnSuccess;
     }
     void stop(IOService *provider) override{cleanup();IOService::stop(provider);}
     void free() override{cleanup();if(armLock){IOSimpleLockFree(armLock);armLock=nullptr;}IOService::free();}
