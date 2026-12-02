@@ -1,0 +1,123 @@
+{
+  "wave": "wave20-p2-wireless-single-variable",
+  "date_utc": "2026-12-02",
+  "device": "HA2A1PT2",
+  "branch": "codex/stage7-fast-present-outside-20261201",
+  "baseline_commit": "a26eb2a",
+  "accepted_static": true,
+  "accepted_live_2of2": true,
+  "single_variable_scope": {
+    "included": [
+      "dts/elden.dts (/wlan + /bluetooth 8 Mbps)",
+      "tools/p2_wireless_runtime_wiring.py (ADT /arm-io/wlan + /arm-io/bluetooth + /chosen/text-fixups, iPadOS 17 native BlueTool, unixnu-wpa_supplicant, 4K-signed launchd.plist, incremental runtime.trustcache)",
+      "scripts/build_and_package_stage7_fullstack_12p998g_m2v_new_wave20_p2_wireless.py"
+    ],
+    "excluded": [
+      "patches/0020-p2-sheng-fb-rotate-90deg.patch (kept /chosen/display-rotation=0)",
+      "QcaBTType0.dylib (iPadOS 27 BT shim strictly forbidden)"
+    ],
+    "uefi_fd_untouched": {
+      "file": "UEFI-mem16g-outside-earlywdt.fd",
+      "sha256": "22f6d1dd69372c45a249e88ad90619fe43819bd6ae1376a7ac42276c6f37ebc5"
+    }
+  },
+  "image": {
+    "path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-12p998g-m2v-new-wave20-p2-wireless-20261202\\boot-signed-fullstack-12p998g-m2v-new-wave20-p2-wireless.img",
+    "sha256": "0711373fa28eade4d9ec788d42e2ea26d0b780cdb4551837a99ff12cc5f3747d",
+    "session": "119cd300ae495150",
+    "boot_args_bytes": 1018,
+    "avb": {
+      "rollback_index": 1738713600,
+      "footer_location": 0,
+      "parent_boot_chain_location": 3
+    },
+    "original_regions_preserved": 30,
+    "zero_fp_simd_regression": true,
+    "zero_audio": true,
+    "elden_haptics_has_limits": 0,
+    "max_gain": [0, 0],
+    "display_rotation": 0,
+    "adt_bytes": 18892,
+    "adt_wlan_added": true,
+    "adt_bluetooth_present": true,
+    "trustcache_modules": "8 -> 9 (+3 CDHashes: BlueTool, unixnu-wpa_supplicant, merged launchd.plist)"
+  },
+  "live_verification": {
+    "flash_verified": {
+      "boot_a_readback_sha256": "0711373fa28eade4d9ec788d42e2ea26d0b780cdb4551837a99ff12cc5f3747d",
+      "pre_flash_battery_pct": 67,
+      "pre_flash_voltage_mv": 4093,
+      "pre_flash_temp_c": 34.7,
+      "fastboot_battery_mv": 4094,
+      "fastboot_battery_soc_ok": "yes"
+    },
+    "boot1": {
+      "log_bin": "edl_work/stage7-fullstack-12p998g-m2v-new-wave20-p2-wireless-20261202/boot1/20261202-085619.bin",
+      "elapsed_seconds": 108.83,
+      "sid0_7148_before_after": "before=04 after=04",
+      "early_wdt_handoff_disable_rc": 0,
+      "handoff_restore_time": "rc=0 bark=27000 bite=30000",
+      "smp_hold_seconds": 600,
+      "unmounts_err0": 8,
+      "gpu_rpc_quiesce": 0,
+      "ufs_idle_stop": 0,
+      "reboot_fence": "durable=1 closed=1",
+      "vk_error_initialization_failed": 0,
+      "gpu_uc_mounted_procs": [
+        "CollectionsPoster",
+        "SpringBoard",
+        "WidgetRenderer_Defa",
+        "adrenoprobed",
+        "backboardd",
+        "mediaserverd"
+      ],
+      "backlight_ebl6_deadlock": 0,
+      "gpu_present_accepted": 32,
+      "gpu_copy_steady_median_ms": 5.48,
+      "panics": 0,
+      "gpu_hangs": 0,
+      "smmu_faults": 0,
+      "p2_bluetooth": "prepared=1, BlueTool owner-launch accepted, bluetoothd state On=1, BLE ext=127 (incomplete=0, malformed=0)",
+      "p2_wifi": "assets=5/0, supplicant owner-launch accepted, ath12k_wifi7_pci_init rc=0 (Mission Mode), runtime stage=3 error=-4 rounds=3536 bss=0, clean fence=0"
+    },
+    "boot2": {
+      "log_bin": "edl_work/stage7-fullstack-12p998g-m2v-new-wave20-p2-wireless-20261202/boot2/20261202-090042.bin",
+      "elapsed_seconds": 109.47,
+      "sid0_7148_before_after": "before=04 after=04",
+      "early_wdt_handoff_disable_rc": 0,
+      "handoff_restore_time": "rc=0 bark=27000 bite=30000",
+      "smp_hold_seconds": 600,
+      "unmounts_err0": 8,
+      "gpu_rpc_quiesce": 0,
+      "ufs_idle_stop": 0,
+      "reboot_fence": "durable=1 closed=1",
+      "vk_error_initialization_failed": 0,
+      "gpu_uc_mounted_procs": [
+        "CollectionsPoster",
+        "SpringBoard",
+        "WidgetRenderer_Defa",
+        "adrenoprobed",
+        "backboardd",
+        "mediaserverd"
+      ],
+      "backlight_ebl6_deadlock": 0,
+      "gpu_present_accepted": 16,
+      "gpu_copy_steady_median_ms": 4.06,
+      "panics": 0,
+      "gpu_hangs": 0,
+      "smmu_faults": 0,
+      "p2_bluetooth": "prepared=1, BlueTool owner-launch accepted, bluetoothd state On=1, BLE ext=137 (incomplete=0, malformed=0)",
+      "p2_wifi": "assets=5/0, supplicant owner-launch accepted, ath12k_wifi7_pci_init rc=0 (Mission Mode), en0 attached (station-stage=4), runtime stage=4 error=0 rounds=3527 bss=32 repeats=34, clean drain=0 & fence=0"
+    }
+  },
+  "stock_android_restore": {
+    "boot_signed_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_level_pct": 66,
+    "battery_voltage_mv": 4082,
+    "battery_temp_c": 35.5,
+    "screen_off_keyevent_223": true
+  }
+}

@@ -9,6 +9,24 @@
 	model = "Lenovo Legion Y700 Gen 4";
 	compatible = "lenovo,elden", "qcom,sm8750";
 
+	// Export the radio nodes before launchd evaluates wifid/bluetoothd
+	// device-tree conditions (mirrors sheng.dts:11-24 for elden WCN7861).
+	// EldenWifi owns PCIe resources and fills local-mac-address at runtime.
+	wlan {
+		compatible = "qcom,wcn7861", "qcom,wcn7850";
+		unixnu,adt-name = "wlan";
+		status = "okay";
+	};
+
+	bluetooth {
+		device_type = "bluetooth";
+		compatible = "qcom,wcn7861-bt", "qcom,wcn7850-bt";
+		unixnu,adt-name = "bluetooth";
+		transport-encoding = <1>;
+		transport-speed = <8000000>;
+		status = "okay";
+	};
+
 	// The initial XNU handoff uses 256 MiB of the UEFI DXE heap. The live
 	// 12 GiB elden FDT places the Android initrd at B74AC000-B7FFEE30, so the
 	// former A8000000 "Kernel" carveout is not safe for a RAM-boot payload.
