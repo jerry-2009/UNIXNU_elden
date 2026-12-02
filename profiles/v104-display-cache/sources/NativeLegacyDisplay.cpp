@@ -71,6 +71,10 @@ extern "C" bool native_adreno_surface_fence(uint64_t first_pa,uint64_t mid_pa,ui
 extern "C" void native_adreno_register_display_wake(void (*cb)(void *ctx),void *ctx) __attribute__((weak_import));
 extern "C" void native_adreno_arm_display_watch(uint32_t r0Target,uint32_t r1Target,uint32_t globalTarget,bool useSurface) __attribute__((weak_import));
 extern "C" void native_adreno_disarm_display_watch(void) __attribute__((weak_import));
+// Kernel-side Adreno 830 A2D 90-degree rotated present (EldenGpu); optional (non-zero -> CPU rotate fallback).
+extern "C" int elden_gpu_rotate_present(IOMemoryDescriptor *srcMemory,uint64_t srcAllocation,uint64_t srcStride,
+    uint32_t srcWidth,uint32_t srcHeight,uint64_t dstPhysical,uint64_t dstBytes,uint64_t dstStride,
+    uint32_t dstWidth,uint32_t dstHeight,unsigned rotateMode) __attribute__((weak_import));
 
 // 32-bit BGRA, plain ('BGRA') or in Apple's lossless-compressed spelling ('&BGA', one plane): the GPU that renders the surface here writes plain rows
 // either way (no compression is implemented), so the bytes are the same.
@@ -737,6 +741,40 @@ public:
             return;
         }
         if(!gpuBypass && !turn) {
+            ++gpuOfferDeclined;
+            if(gpuOfferDeclined==1 || gpuOfferDeclined==4 || gpuOfferDeclined==8 || gpuOfferDeclined==16 || gpuOfferDeclined==32 || gpuOfferDeclined==64)
+                IOLog("\nELDEN_DISPLAY gpu_declined declined=%llu accepted=%llu\n",gpuOfferDeclined,gpuOfferAccepted);
+        }
+        if(!gpuBypass && turn && elden_gpu_rotate_present) {
+            if(!gpuWrote(request,memory,allocation))return;
+            uint64_t rotStart=0;__asm__ volatile("isb\n\tmrs %0, cntpct_el0":"=r"(rotStart));
+            int rotRc=elden_gpu_rotate_present(memory,allocation,sourceStride,width,height,
+                video.v_baseAddr,bootMapping->getLength(),video.v_rowBytes,panelWidth,panelHeight,turn);
+            if(rotRc==0) {
+                uint64_t rotEnd=0;__asm__ volatile("isb\n\tmrs %0, cntpct_el0":"=r"(rotEnd));
+                ++gpuOfferAccepted;
+                if(gpuOfferAccepted==1 || gpuOfferAccepted==4 || gpuOfferAccepted==8 || gpuOfferAccepted==16 || gpuOfferAccepted==32 || gpuOfferAccepted==64 || gpuOfferAccepted==128)
+                    IOLog("\nELDEN_DISPLAY gpu_present accepted=%llu declined=%llu early_retires=%llu early_fail=%llu\n",
+                        gpuOfferAccepted,gpuOfferDeclined,native_legacy_early_retires,native_legacy_early_failures);
+                if(gpuOfferAccepted<=8 || (gpuOfferAccepted%64)==0)
+                    IOLog("\nELDEN_DISPLAY GPU copy bytes=%llu ticks=%llu status=0\n",length,rotEnd-rotStart);
+                shadowValid=false;
+                const uint64_t doneAbs=mach_absolute_time();
+                transferred=true;
+                native_legacy_transfer_observed(kIOReturnSuccess,request,length);
+                if(gopVsyncPll && latchTimer && vsyncInterval && vsyncArmed &&
+                   vsyncNext>doneAbs && (vsyncNext-doneAbs)<=vsyncInterval) {
+                    latchRequest=request;
+                    latchStart=doneAbs;
+                    latchTarget=vsyncNext;
+                    armLatchTimer(true);
+                } else {
+                    if(gopVsyncPll && !vsyncPllAnchor)vsyncPllAnchor=doneAbs;
+                    ++latchDirectRetires;
+                    finishTransfer(request);
+                }
+                return;
+            }
             ++gpuOfferDeclined;
             if(gpuOfferDeclined==1 || gpuOfferDeclined==4 || gpuOfferDeclined==8 || gpuOfferDeclined==16 || gpuOfferDeclined==32 || gpuOfferDeclined==64)
                 IOLog("\nELDEN_DISPLAY gpu_declined declined=%llu accepted=%llu\n",gpuOfferDeclined,gpuOfferAccepted);

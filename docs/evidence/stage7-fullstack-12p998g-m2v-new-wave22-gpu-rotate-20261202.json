@@ -1,0 +1,151 @@
+{
+  "wave": "wave22-gpu-rotate90-single-variable",
+  "date": "2026-12-02",
+  "device": "HA2A1PT2",
+  "branch": "codex/stage7-fast-present-outside-20261201",
+  "baseline_commit": "6864533",
+  "result": "PASS_2_OF_2",
+  "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-12p998g-m2v-new-wave22-gpu-rotate-20261202\\boot-signed-fullstack-12p998g-m2v-new-wave22-gpu-rotate.img",
+  "image_sha256": "81108ce31cca927ac57f63952886bfad04177948b51dc2e83663714d947b1ad7",
+  "session": "4a8f1e5dee6a0469",
+  "boot_args_bytes": 1022,
+  "boot_args_limit": 1023,
+  "rotation_boot_arg": "sfr (compact alias for sheng-fb-rotate=1)",
+  "display_rotation_dt": 0,
+  "avb": {
+    "rollback_index": 1738713600,
+    "footer_location": 0,
+    "parent_boot_chain_location": 3
+  },
+  "uefi_fd_untouched": {
+    "file": "UEFI-mem16g-outside-earlywdt.fd",
+    "sha256": "22f6d1dd69372c45a249e88ad90619fe43819bd6ae1376a7ac42276c6f37ebc5"
+  },
+  "static_audit": {
+    "accepted_static": true,
+    "original_regions_preserved": 30,
+    "zero_fp_simd_regression": true,
+    "zero_audio": true,
+    "elden_haptics_has_limits": 0,
+    "max_gain": [0, 0]
+  },
+  "gpu_rotate_architecture": {
+    "engine": "Adreno 830 (A8XX) A2D 2D Blitter (CP_BLIT OP_SCALE=3)",
+    "format": "FMT6_32_UINT (0x4B) / R2D_INT32 (7) / OUTPUT_IFMT_2D_UINT (2)",
+    "rotation_mapping": {
+      "mode_1_ccw90": "ROTATE_270 (3): dst_x = src_y, dst_y = logical_w - 1 - src_x (3040x1904 -> 1904x3040)",
+      "mode_3_cw90": "ROTATE_90 (1): dst_x = logical_h - 1 - src_y, dst_y = src_x"
+    },
+    "smmu_cache": "Dedicated NativeAdrenoProcessVm + persistent GOP/IB1 mappings + 6-slot source IOSurface LRU cache + lock-free fence wait",
+    "cpu_fallback_preserved": true,
+    "live_root_cause_fixed_in_wave22": {
+      "symptom_v1": "ELDEN_GPU_PRESENT init fail step=dst pa=0xfc800000 bytes=23154688 rc=0xe00002d8",
+      "root_cause": "NativeAdrenoMemory::declareSynchronized() rejects borrowed_ physical mappings (kIOReturnNotReady)",
+      "fix": "Set synchronized_=true directly inside NativeAdrenoMemory::importPhysical() for uncached GOP framebuffer"
+    }
+  },
+  "performance_comparison_ms": {
+    "wave21_cpu_scalar_rotate_median_ms": 515.72,
+    "wave20_unrotated_gpu_userspace_compute_ms": "4-5",
+    "wave22_gpu_a2d_rotate_boot1_steady_median_ms": 1.43,
+    "wave22_gpu_a2d_rotate_boot2_steady_median_ms": 1.41,
+    "speedup_vs_wave21_cpu": "~363x"
+  },
+  "boots": {
+    "boot1": {
+      "log": "edl_work\\stage7-fullstack-12p998g-m2v-new-wave22-gpu-rotate-20261202\\boot1\\20261202-104850.bin",
+      "bytes": 231571,
+      "elapsed_seconds": 106.53,
+      "display": {
+        "fb_rotate": "ELDEN_DISPLAY fb_rotate mode=1 logical=3040x1904 panel=1904x3040 v_rotate=0",
+        "mapping": "ELDEN_DISPLAY mapping=1 pa=fc800000 bytes=23152640 width=1904 height=3040",
+        "gpu_present_init": "ELDEN_GPU_PRESENT ok rotate_mode=1 a2d_rot=3 src=3040x1904(stride=12288) dst=1904x3040(stride=7616) pa=0xfc800000 fence=8",
+        "gpu_present_accepted_max": 64,
+        "gpu_present_declined_max": 0,
+        "gpu_present_early_fail_max": 0,
+        "cpu_rotate_copy_fallback": 0,
+        "gpu_copy_ms_all": [10.1, 2.65, 1.75, 1.41, 1.37, 1.42, 1.43, 1.42, 1.46],
+        "gpu_copy_ms_steady_median": 1.43,
+        "fb_sample": "ELDEN_DISPLAY fb_sample transfer=8 nonblack=37/5700 top=ff000000 mid=fff8f8f8 bot=ff000000"
+      },
+      "touch": "ELDEN_TOUCH real-input start gpio-irq=162 poll-ms=8 raw-max=19040,30400 normalized-max=32767 rotate=1 no-panel-reset=1",
+      "motion": [
+        "ELDEN_MOTION_EMO2 mount kind=2 fb_rot=1 mount=2,1,-3",
+        "ELDEN_MOTION_EMO2 mount kind=1 fb_rot=1 mount=2,1,-3"
+      ],
+      "wdt_and_shutdown": {
+        "sdam": "sid0:7148 apid=586 before=04 after=04 mask=fe",
+        "early_wdt_handoff": "handoff_disable rc=0; handoff_restore_time rc=0 bark=27000 bite=30000",
+        "smp_hold": "HOLD_BEGIN seconds=600 mask=ff",
+        "unmounts_ok": "8/8",
+        "gpu_quiesce": 0,
+        "ufs_idle_stop": 0,
+        "reboot_fence": "durable=1 closed=1"
+      },
+      "regressions": {
+        "vk_error_initialization_failed": 0,
+        "gpu_uc_procs_mounted": 6,
+        "ebl_deadlock": 0,
+        "bt_state_on": true,
+        "bt_ext_max": 129,
+        "wifi_supplicant_launched": true,
+        "wifi_en0_attached": true,
+        "wifi_bss_max": 32,
+        "panic": 0,
+        "gpu_hang": 0,
+        "smmu_fault": 0
+      }
+    },
+    "boot2": {
+      "log": "edl_work\\stage7-fullstack-12p998g-m2v-new-wave22-gpu-rotate-20261202\\boot2\\20261202-105320.bin",
+      "bytes": 217273,
+      "elapsed_seconds": 118.39,
+      "display": {
+        "fb_rotate": "ELDEN_DISPLAY fb_rotate mode=1 logical=3040x1904 panel=1904x3040 v_rotate=0",
+        "mapping": "ELDEN_DISPLAY mapping=1 pa=fc800000 bytes=23152640 width=1904 height=3040",
+        "gpu_present_init": "ELDEN_GPU_PRESENT ok rotate_mode=1 a2d_rot=3 src=3040x1904(stride=12288) dst=1904x3040(stride=7616) pa=0xfc800000 fence=8",
+        "gpu_present_accepted_max": 64,
+        "gpu_present_declined_max": 0,
+        "gpu_present_early_fail_max": 0,
+        "cpu_rotate_copy_fallback": 0,
+        "gpu_copy_ms_all": [10.62, 2.15, 1.51, 1.31, 1.41, 1.42, 1.41, 1.39, 1.32],
+        "gpu_copy_ms_steady_median": 1.41
+      },
+      "touch": "ELDEN_TOUCH real-input start gpio-irq=162 poll-ms=8 raw-max=19040,30400 normalized-max=32767 rotate=1 no-panel-reset=1",
+      "motion": [
+        "ELDEN_MOTION_EMO2 mount kind=2 fb_rot=1 mount=2,1,-3",
+        "ELDEN_MOTION_EMO2 mount kind=1 fb_rot=1 mount=2,1,-3"
+      ],
+      "wdt_and_shutdown": {
+        "sdam": "sid0:7148 apid=586 before=04 after=04 mask=fe",
+        "early_wdt_handoff": "handoff_disable rc=0; handoff_restore_time rc=0 bark=27000 bite=30000",
+        "smp_hold": "HOLD_BEGIN seconds=600 mask=ff",
+        "unmounts_ok": "8/8",
+        "gpu_quiesce": 0,
+        "ufs_idle_stop": 0,
+        "reboot_fence": "durable=1 closed=1"
+      },
+      "regressions": {
+        "vk_error_initialization_failed": 0,
+        "gpu_uc_procs_mounted": 6,
+        "ebl_deadlock": 0,
+        "bt_state_on": true,
+        "bt_ext_max": 129,
+        "wifi_supplicant_launched": true,
+        "wifi_bss_max": 0,
+        "panic": 0,
+        "gpu_hang": 0,
+        "smmu_fault": 0
+      }
+    }
+  },
+  "stock_android_restore": {
+    "image_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "sys_boot_completed": "1",
+    "verified_boot_state": "green",
+    "battery_level_pct": 67,
+    "battery_voltage_mv": 4099,
+    "battery_temp_c": 34.3,
+    "screen_off_keyevent_223": true
+  }
+}

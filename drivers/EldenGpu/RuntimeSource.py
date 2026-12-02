@@ -213,12 +213,16 @@ static constexpr EldenGpuBootLogProvider boot_log_export_put=nullptr;''')
         '    }\n'
         '    return status;\n}')
     s+='\n'+(HERE/'PublisherQuiesce.inc').read_text()
+    s+='\n'+(HERE/'NativeAdrenoRotatePresent.inc').read_text()
     return s.encode()
 
 def memory(raw):
     spec=json.loads((HERE/'upstream/memory-source.json').read_text())
     if sha(raw.replace(b'\r\n',b'\n'))!=spec['sha256']:raise ValueError('Memory source changed; review required')
     s=raw.decode().replace('\r\n','\n')
+    return memory_append_rotate_helpers(s).encode()
+
+def memory_append_rotate_helpers(s):
     start=s.index('#if defined(NATIVE_ADRENO_HOST_TEST) && !defined(__APPLE__)\nextern "C" unsigned int native_pmap_user_mappings')
     end=s.index('#endif',start)+len('#endif')
     if 'weak_import' not in s[start:end]:raise ValueError('Mapping diagnostic declaration changed')
@@ -226,4 +230,55 @@ def memory(raw):
 // kernel. Keep the original null guard and all allocation/free protections.
 using EldenGpuMappingObserver=unsigned int (*)(ppnum_t,void **,uint64_t *,char *);
 static constexpr EldenGpuMappingObserver native_pmap_user_mappings=nullptr;'''+s[end:]
+    s+='''
+IOReturn NativeAdrenoMemory::importDescriptor(IOMemoryDescriptor *desc,size_t bytes,unsigned bits)
+{
+    if(descriptor_ || imported_ || spans_ || quarantined_ || borrowed_)return kIOReturnBusy;
+    if(!desc || !bytes || (bytes&4095) || !outputWidth(bits) || desc->getLength()<bytes)return kIOReturnBadArgument;
+    NativeAdrenoCpuState cpu{};
+    IOReturn status=NativeAdrenoQueryCpu4K(&cpu);if(status!=kIOReturnSuccess)return status;
+    const uint64_t limit=UINT64_C(1)<<bits;
+    desc->retain();
+    imported_=desc;
+    read_only_=true;
+    status=imported_->prepare(kIODirectionOut);
+    if(status!=kIOReturnSuccess) {imported_->release();imported_=nullptr;read_only_=false;return status;}
+    prepared_=true;bytes_=bytes;
+    span_capacity_=bytes/4096;
+    spans_=IONewData(NativeAdrenoPhysicalSpan,span_capacity_);
+    if(!spans_) {status=kIOReturnNoMemory;goto failed;}
+    for(size_t offset=0;offset<bytes;offset+=4096) {
+        IOByteCount length=0;
+        addr64_t physical=imported_->getPhysicalSegment(offset,&length,kIOMemoryMapperNone);
+        if(!physical || (physical&4095) || length<4096 || physical>=limit || 4096>limit-physical) {
+            status=kIOReturnUnsupported;goto failed;
+        }
+        if(span_count_ && physical==spans_[span_count_-1].physical+spans_[span_count_-1].bytes)
+            spans_[span_count_-1].bytes+=4096;
+        else spans_[span_count_++]={offset,physical,4096};
+    }
+    owner_uncached_=NativeAdrenoPagesUncached(spans_,span_count_);
+    return kIOReturnSuccess;
+failed:
+    (void)release();return status;
+}
+IOReturn NativeAdrenoMemory::importPhysical(uint64_t physical,size_t bytes,unsigned bits)
+{
+    if(descriptor_ || imported_ || spans_ || quarantined_ || borrowed_)return kIOReturnBusy;
+    if(!physical || (physical&4095) || !bytes || (bytes&4095) || !outputWidth(bits))return kIOReturnBadArgument;
+    const uint64_t limit=UINT64_C(1)<<bits;
+    if(physical>=limit || bytes>limit-physical)return kIOReturnUnsupported;
+    spans_=IONewData(NativeAdrenoPhysicalSpan,1);
+    if(!spans_)return kIOReturnNoMemory;
+    span_capacity_=1;span_count_=1;spans_[0]={0,physical,bytes};
+    mapping_=nullptr;bytes_=bytes;prepared_=true;borrowed_=true;owner_uncached_=true;synchronized_=true;
+    return kIOReturnSuccess;
+}
+'''
+    return s
+
+def memory_header(raw):
+    s=raw.decode().replace('\r\n','\n')
+    s=once(s,'    IOReturn borrow(void *mapping,uint64_t physical,size_t bytes);',
+           '    IOReturn borrow(void *mapping,uint64_t physical,size_t bytes);\n    IOReturn importDescriptor(IOMemoryDescriptor *desc,size_t bytes,unsigned output_bits);\n    IOReturn importPhysical(uint64_t physical,size_t bytes,unsigned output_bits);')
     return s.encode()
