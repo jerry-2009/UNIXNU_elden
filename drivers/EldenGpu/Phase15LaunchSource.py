@@ -5,7 +5,17 @@ import copy, hashlib, plistlib, struct
 
 ADRENOPROBED_JOB_KEY = "/System/Library/LaunchDaemons/org.blu-sharky.adrenoprobed.plist"
 ADRENOPROBED_PATH = "/usr/libexec/adrenoprobed"
-ADRENOPROBED_CDHASH = "b1bdad82540148ec5a8dc1cf589ffb0f61b8780d"
+ADRENOPROBED_CDHASH = "ec3715eca7debc48bc8e5805e1b4e5775b62b4f9"
+ADRENOPROBED_COMPAT_CDHASHES = (
+    ADRENOPROBED_CDHASH,  # m2v-new 7494126 wave13
+    "caebbe1c673a1a0435eb94fdb3ac7b6b8744fe6d",  # m2v-new 7494126 wave12
+    "d129b4ab5c4c4af3e77db0d63abdf3e7e87026d0",  # m2v-new 7494126 wave10/11
+    "ed96a1042a199f3498f969958061e33c9ec78887",  # m2v-new 7494126 wave9
+    "dfc71d67541c96a52a60310b69360978ff574a72",  # m2v-new 7494126 wave8
+    "564d0f15170a55bb19f8244ce33eb096cb7bc163",  # m2v-new 7494126 wave7
+    "77b445c6a11f103014e22be6052222955dcf62e1",  # m2v-new 7494126 wave6
+    "b1bdad82540148ec5a8dc1cf589ffb0f61b8780d",  # opt2 8f90243
+)
 CACHE_SIGN_IDENT = "org.unixnu.elden.gpu.launchd-cache"
 
 
@@ -105,7 +115,8 @@ def patch_owner_launch_for_adrenoprobed(icon_common_inc: str) -> str:
     /usr/libexec/adrenoprobed, matching ELDEN_WIFI_OWNER_LAUNCH / ELDEN_BT_OWNER_LAUNCH."""
     marker = "static int elden_icon_cpu_owner_launch(proc_t p,struct image_params *imgp,int error,os_reason_t reason)\n{"
     assert icon_common_inc.count(marker) == 1, "Expected unique elden_icon_cpu_owner_launch marker"
-    cd_bytes = ",".join("0x" + ADRENOPROBED_CDHASH[i:i + 2] for i in range(0, 40, 2))
+    cd_new_bytes = ",".join("0x" + ADRENOPROBED_COMPAT_CDHASHES[0][i:i + 2] for i in range(0, 40, 2))
+    cd_old_bytes = ",".join("0x" + ADRENOPROBED_COMPAT_CDHASHES[1][i:i + 2] for i in range(0, 40, 2))
     helper = (
         "static int elden_gpu_owner_launch(proc_t p,struct image_params *imgp,int error,os_reason_t reason)\n"
         "{\n"
@@ -123,9 +134,11 @@ def patch_owner_launch_for_adrenoprobed(icon_common_inc: str) -> str:
         "    if(strcmp(fstype,\"apfs\") && strcmp(fstype,\"bindfs\"))return 0;\n"
         "    char path[MAXPATHLEN];int length=sizeof(path);\n"
         "    if(vn_getpath(imgp->ip_vp,path,&length) || strcmp(path,\"" + ADRENOPROBED_PATH + "\"))return 0;\n"
-        "    static const unsigned char expected[20]={" + cd_bytes + "};\n"
+        "    static const unsigned char expected_new[20]={" + cd_new_bytes + "};\n"
+        "    static const unsigned char expected_old[20]={" + cd_old_bytes + "};\n"
         "    unsigned char actual[20];\n"
-        "    if(proc_getcdhash(p,actual) || memcmp(actual,expected,sizeof(expected)))return 0;\n"
+        "    if(proc_getcdhash(p,actual) ||\n"
+        "       (memcmp(actual,expected_new,sizeof(expected_new)) && memcmp(actual,expected_old,sizeof(expected_old))))return 0;\n"
         "    char *message=exit_reason_get_string_desc(reason);\n"
         "    if(!message || strnlen(message,1024)>=1024 ||\n"
         "       !strnstr(message,\"c[8]p[1]m[1]e[6], (Constraint not matched)\",1024)){\n"

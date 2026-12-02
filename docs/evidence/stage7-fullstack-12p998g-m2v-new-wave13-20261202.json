@@ -1,0 +1,74 @@
+{
+  "wave": "Wave 13 (Neon)",
+  "date": "2026-12-02",
+  "device": "HA2A1PT2",
+  "branch": "codex/stage7-fast-present-outside-20261201",
+  "patch": "patches/0019-m2v-allow-all-extended-range-xr10.patch",
+  "summary": "Generalized ExtendedRange framebuffer-fetch, textured-fetch SampledType::Uint, and no-hardware-blend handling across all Apple 10-bit XR variants (codes_round_the_tile: Planes, Bgr10, Bgra10 + _sRGB) and skipped FormatUsage::ColorAttachmentBlend for XR10 attachments. Achieved 2/2 clean cold boots with 0 XR10/Unsupported errors, backboardd submit > 0, and gpu_present accepted up to 32.",
+  "build": {
+    "bridge_bytes": 130779736,
+    "m2v_new_cdhashes": {
+      "NativeAdrenoMetal": "222a489d85bd1615042b27bd88f1c26c8a17d919",
+      "adrenoprobed": "ec3715eca7debc48bc8e5805e1b4e5775b62b4f9",
+      "libvulkan_freedreno": "f6f5b1bf97f8c777df8481cc54efb5c70980c042"
+    },
+    "kern_exec_obj_sha256": "58262fcff20542cc9b99f6328a53821c709faf1da46df3b7857b8831a3853b23",
+    "native_macho_sha256": "fc361d98ff8cb465ec95816a16d934c739875d1d7d30c9f32e39f1551123f1f4",
+    "image_name": "boot-signed-fullstack-12p998g-m2v-new-wave13.img",
+    "image_sha256": "c535bfe5dda1217f5c131c307e7d6c4fcbcefd0a2bebaa93b2aae69d3a5fe22e",
+    "session": "86a6b44db104e673",
+    "boot_args_bytes": 1010,
+    "avb": {
+      "rollback_index": 1738713600,
+      "footer_location": 0,
+      "parent_boot_chain_location": 3
+    },
+    "original_regions_preserved": 30,
+    "zero_fp_simd_kern_exec": true,
+    "zero_audio": true,
+    "elden_haptics_has_limits": 0,
+    "max_gain": [0, 0]
+  },
+  "live_runs": [
+    {
+      "run": 1,
+      "capture_bytes": 212257,
+      "luma_boost_p550_errors": 0,
+      "alpha_threshold_p554_errors": 0,
+      "unsupported_or_rps_errors": 0,
+      "gpu_uc_submit_logged": 8,
+      "gpu_uc_submit_backboardd_logged": 6,
+      "gpu_present_accepted": 8,
+      "gpu_present_declined": 3,
+      "gpu_present_early_retires": 7,
+      "gpu_present_early_fail": 0,
+      "gpu_copy_ms_all": [180.81, 173.34, 185.85, 175.93, 6.01, 2.54, 6.05, 5.64],
+      "gpu_copy_ms_steady_state": [6.01, 2.54, 6.05, 5.64],
+      "gpu_copy_ms_steady_median": 5.83,
+      "panics": 0,
+      "gpu_hangs": 0,
+      "smmu_faults": 0
+    },
+    {
+      "run": 2,
+      "capture_bytes": 218904,
+      "luma_boost_p550_errors": 0,
+      "alpha_threshold_p554_errors": 0,
+      "unsupported_or_rps_errors": 0,
+      "gpu_uc_submit_logged": 8,
+      "gpu_uc_submit_backboardd_logged": 6,
+      "gpu_present_accepted": 32,
+      "gpu_present_declined": 2,
+      "gpu_present_early_retires": 31,
+      "gpu_present_early_fail": 0,
+      "gpu_copy_ms_all": [173.86, 170.13, 179.18, 197.24, 3.96, 1.91, 7.21, 6.49],
+      "gpu_copy_ms_steady_state": [3.96, 1.91, 7.21, 6.49],
+      "gpu_copy_ms_steady_median": 5.23,
+      "panics": 0,
+      "gpu_hangs": 0,
+      "smmu_faults": 0
+    }
+  ],
+  "stability": "2/2 PASS",
+  "stock_restore_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890"
+}
