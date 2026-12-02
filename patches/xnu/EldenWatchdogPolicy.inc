@@ -19,8 +19,8 @@ elden_watchdog_policy(proc_t p, user_addr_t scratch)
         "<key>com.apple.watchdogd</key><true/></dict></plist>\n";
     static const char policy_unported[] = "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>"
         "<key>com.apple.watchdogd</key><true/>"
-        "<key>com.apple.locationd</key><true/>"
-        "<key>com.apple.nehelper</key><true/></dict></plist>\n";
+        "<key>com.apple.nehelper</key><true/>"
+        "<key>com.apple.locationd</key><true/></dict></plist>\n";
     int unported = 0;
     if (!PE_parse_boot_argn("elden-disable-unported-services", &unported, sizeof(unported)))
         PE_parse_boot_argn("edus", &unported, sizeof(unported));
@@ -37,15 +37,17 @@ elden_watchdog_policy(proc_t p, user_addr_t scratch)
     if (error && error != EEXIST) goto done;
     if ((error = copyout(path, scratch, sizeof(path)))) goto done;
     // A fresh RAM seed is required. Never replace a pre-existing policy or follow a link.
+    int reused = 0;
     struct open_args op = {.path=scratch, .flags=O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW, .mode=0644};
     if ((error = open(p, &op, &result))) {
         extern volatile uint32_t native_data_persist_state;
         if (error == EEXIST && native_data_persist_state == 2) {
-            elden_watchdog_policy_status = 0;
-            printf("ELDEN_BOOT watchdog launch policy reused=1 persist=2 unported-services=%d\n", unported);
-            return 0;
+            struct open_args op_upd = {.path=scratch, .flags=O_WRONLY|O_TRUNC|O_NOFOLLOW, .mode=0644};
+            if ((error = open(p, &op_upd, &result))) goto done;
+            reused = 1;
+        } else {
+            goto done;
         }
-        goto done;
     }
     fd = result;
     if ((error = copyout(policy, scratch+0x200, policy_bytes))) goto done;
@@ -72,9 +74,10 @@ done:
             struct open_args mark={.path=scratch,.flags=O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,.mode=0644};
             error=open(p,&mark,&result);
             if(!error){struct close_args cl={.fd=result};error=sys_close(p,&cl,&result);}
+            else if(error==EEXIST && reused){error=0;}
         }
     }
     elden_watchdog_policy_status=error;
-    printf("ELDEN_BOOT watchdog launch policy status=%d; unported-services=%d (locationd/nehelper)\n",error,unported);
+    printf("ELDEN_BOOT watchdog launch policy status=%d reused=%d unported-services=%d (nehelper; locationd=disabled)\n",error,reused,unported);
     return error;
 }

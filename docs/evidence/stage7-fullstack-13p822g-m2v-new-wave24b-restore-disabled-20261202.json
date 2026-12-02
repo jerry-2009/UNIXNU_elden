@@ -1,0 +1,61 @@
+{
+  "wave": "wave24b-restore-disabled-locationd-p2cache",
+  "baseline_commit": "3b05082f19152582f30f901deac0fc9ee1e9701a",
+  "device": "HA2A1PT2",
+  "accepted_static": true,
+  "accepted_live": true,
+  "image_name": "boot-signed-fullstack-13p822g-m2v-new-wave24b-restore-disabled.img",
+  "image_sha256": "2b0cf40f21e171c6e2b361693d3dd7b793bcff9356ef227bd66330b1cf20c282",
+  "session": "0afab6eadbddcc64",
+  "boot_args_bytes": 1018,
+  "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd",
+  "uefi_fd_sha256": "22f6d1dd69372c45a249e88ad90619fe43819bd6ae1376a7ac42276c6f37ebc5",
+  "avb": {
+    "rollback_index": 1738713600,
+    "footer_location": 0,
+    "parent_boot_chain_location": 3
+  },
+  "flash_write": {
+    "power_mv_before_flash": 3982,
+    "battery_soc_ok": "yes",
+    "full_readback_verified": true
+  },
+  "serial_capture": {
+    "opened_utc": "2026-12-02T15:15:29.957347+00:00",
+    "opened_hkt": "2026-12-02T23:15:29.957347+08:00",
+    "elapsed_seconds": 120.14,
+    "bytes": 272053,
+    "read_only": true,
+    "autoreturn_window": {
+      "sh_600_utc": "2026-12-02T15:25:30+00:00",
+      "sh_600_hkt": "2026-12-02T23:25:30+08:00",
+      "elden_autoreturn_900_utc": "2026-12-02T15:30:30+00:00",
+      "elden_autoreturn_900_hkt": "2026-12-02T23:30:30+08:00"
+    }
+  },
+  "milestones": {
+    "watchdog_policy": "ELDEN_BOOT watchdog launch policy status=0 reused=1 unported-services=1 (nehelper; locationd=disabled)",
+    "p2_bt_cache": "ELDEN_BT_CACHE stage=5 status=0 bytes=898409 signed-cache=1",
+    "p2_bt_runtime": "ELDEN_BT_RUNTIME prepared=1 error=0 mount-stage=5 job-cache-required=1",
+    "p2_wifi_assets": "ELDEN_WIFI_ASSETS stage=5 status=0 bytes=103808; cache-ready=1 status=0",
+    "p2_wifi_live": "ELDEN_WIFI_RUNTIME live stage=4 error=0 bss=32",
+    "bt_state": "Update Dynamic Store with state On value 1",
+    "gpu_owner_launch": "ELDEN_GPU_OWNER_LAUNCH accepted pid=58 exact-cdhash=1 fs=bindfs category6-volume-only",
+    "display_rotate": "ELDEN_DISPLAY fb_rotate mode=0 logical=1904x3040 panel=1904x3040 v_rotate=0",
+    "gpu_present": "ELDEN_DISPLAY gpu_present accepted=128 declined=0 early_retires=0 early_fail=0",
+    "gpu_copy_ticks": {
+      "count": 44,
+      "min": 18131,
+      "median": 19183,
+      "max": 192060,
+      "median_ms": 0.999
+    },
+    "outside_ram": "memory outside the span: 216064 pages adopted, 0 refused",
+    "early_wdt": "ELDEN_EARLY_WDT handoff_disable rc=0; handoff_restore_time rc=0 bark=27000 bite=30000; autoreturn+REBOOT_FENCE active",
+    "smmu": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+    "panics": 0,
+    "smmu_faults": 0,
+    "serrors": 0
+  },
+  "device_left_on_desktop": true
+}
