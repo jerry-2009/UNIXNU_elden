@@ -538,10 +538,31 @@ static int emo2_board_qualify(void *, uint64_t owner, uint64_t epoch, unsigned k
     if (!attrs->available || !attrs->range_count) return -13;
     out->kind = kind;
     out->unit = (kind == EldenMotionAccel) ? EldenMotionMetersPerSecond2 : EldenMotionRadiansPerSecond;
-    /* Exact HA2A1PT2 icm4x6xa_0_platform.orient = (+x, -y, -z), det = +1 */
-    out->mount[0] = 1;
-    out->mount[1] = -2;
-    out->mount[2] = -3;
+    /* Exact HA2A1PT2 icm4x6xa_0_platform.orient = (+x, -y, -z), det = +1.
+     * Under sheng-fb-rotate=1/3 or compact alias sfr=1/3 (90-degree logical landscape), apply +/-90 deg
+     * Z-rotation even permutation (all SO(3), det = +1):
+     *   rotate=0 -> { 1, -2, -3}
+     *   rotate=1 -> { 2,  1, -3}  (Rz(+90) * diag(1,-1,-1))
+     *   rotate=3 -> {-2, -1, -3}  (Rz(-90) * diag(1,-1,-1)) */
+    unsigned fb_rot = 0;
+    if (!PE_parse_boot_argn("sheng-fb-rotate", &fb_rot, sizeof(fb_rot))) {
+        PE_parse_boot_argn("sfr", &fb_rot, sizeof(fb_rot));
+    }
+    if (fb_rot == 1) {
+        out->mount[0] = 2;
+        out->mount[1] = 1;
+        out->mount[2] = -3;
+    } else if (fb_rot == 3) {
+        out->mount[0] = -2;
+        out->mount[1] = -1;
+        out->mount[2] = -3;
+    } else {
+        out->mount[0] = 1;
+        out->mount[1] = -2;
+        out->mount[2] = -3;
+    }
+    mlog("\nELDEN_MOTION_EMO2 mount kind=%u fb_rot=%u mount=%d,%d,%d\n",
+         kind, (fb_rot == 1 || fb_rot == 3) ? fb_rot : 0U, (int)out->mount[0], (int)out->mount[1], (int)out->mount[2]);
     int32_t lo = emo2_f32_to_q16(attrs->ranges[0][0]);
     int32_t hi = emo2_f32_to_q16(attrs->ranges[0][1]);
     if (lo == INT32_MIN || hi == INT32_MIN) return -84;

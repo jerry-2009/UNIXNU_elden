@@ -12,4 +12,5 @@ enum {ELDEN_NVT_OK=0,ELDEN_NVT_LENGTH=-1,ELDEN_NVT_CHECKSUM=-2,ELDEN_NVT_RANGE=-
  * are normalized to 0..32767, max_x/max_y are inclusive firmware maxima.
  * No destination change on failure; callers separately release stale contacts. */
 int elden_nvt_decode(const uint8_t *,size_t,uint16_t,uint16_t,struct elden_nvt_frame *);
+int elden_nvt_decode_rotated(const uint8_t *,size_t,uint16_t,uint16_t,unsigned,struct elden_nvt_frame *);
 #endif

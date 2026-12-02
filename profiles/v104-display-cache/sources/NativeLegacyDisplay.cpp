@@ -77,6 +77,45 @@ extern "C" void native_adreno_disarm_display_watch(void) __attribute__((weak_imp
 static inline bool nativeBgra(uint32_t format,uint32_t planes) {
     return (format==0x42475241 && !planes) || (format==0x26424741 && planes<=1);
 }
+// Logical-to-panel 90-degree presentation (boot-arg sheng-fb-rotate or compact alias sfr: 0 none, 1 CCW, 3 CW).
+// /chosen/display-rotation and PE_Video.v_rotate stay 0; only IOMFB dimensions and the
+// presentation blit are rotated (3040x1904 logical landscape -> 1904x3040 portrait GOP).
+static unsigned eldenRotateMode() {
+    static int mode=-1;
+    if(mode<0){unsigned v=0;if(!PE_parse_boot_argn("sheng-fb-rotate",&v,sizeof v))PE_parse_boot_argn("sfr",&v,sizeof v);mode=(v==1||v==3)?(int)v:0;}
+    return (unsigned)mode;
+}
+static void eldenPanelFromSystem(uint32_t width,uint32_t height,uint32_t *panelWidth,uint32_t *panelHeight) {
+    if(eldenRotateMode()){*panelWidth=height;*panelHeight=width;}else{*panelWidth=width;*panelHeight=height;}
+}
+static inline int elden_fb_rotate_pixels(void *destination,uint64_t destinationBytes,
+    const void *source,uint64_t sourceBytes,uint64_t sourceStride,
+    uint32_t width,uint32_t height,unsigned mode) {
+    if((mode!=1 && mode!=3) || !destination || !source || !width || !height || width>16384 || height>16384 ||
+       !native_legacy_surface_bounds(width,height,sourceStride,sourceBytes,sourceBytes) ||
+       destinationBytes<(uint64_t)width*height*4 || destinationBytes>UINTPTR_MAX ||
+       sourceBytes>UINTPTR_MAX) return 0;
+    uintptr_t src=(uintptr_t)source,dst=(uintptr_t)destination;
+    if(src>UINTPTR_MAX-sourceBytes || dst>UINTPTR_MAX-destinationBytes) return 0;
+    const uint32_t tile=32;
+    for(uint32_t by=0;by<height;by+=tile) {
+        const uint32_t ey=by+tile<height?by+tile:height;
+        for(uint32_t bx=0;bx<width;bx+=tile) {
+            const uint32_t ex=bx+tile<width?bx+tile:width;
+            for(uint32_t y=by;y<ey;++y) {
+                const unsigned char *in=(const unsigned char *)(src+(uint64_t)y*sourceStride);
+                for(uint32_t x=bx;x<ex;++x) {
+                    uint32_t value;
+                    __builtin_memcpy(&value,in+(uint64_t)x*4,4);
+                    const uint32_t dx=mode==1?y:height-1-y;
+                    const uint32_t dy=mode==1?width-1-x:x;
+                    __builtin_memcpy((unsigned char *)(dst+((uint64_t)dy*height+dx)*4),&value,4);
+                }
+            }
+        }
+    }
+    return 1;
+}
 class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
     OSDeclareDefaultStructors(NativeLegacyDisplay)
     IOMemoryMap *bootMapping=nullptr;
@@ -96,6 +135,9 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
     IOMemoryMap *sourceMapping(IOMemoryDescriptor *memory,uint64_t allocation) {SourceOps ops;return sources.lookup(ops,memory,allocation);}
     void dropSources() {SourceOps ops;sources.drop(ops);}
     void *shadow=nullptr;uint64_t shadowBytes=0;bool shadowValid=false;
+    void *turned=nullptr;uint64_t turnedBytes=0;
+    uint64_t rotateCopyCount=0;
+    void releaseTurned() {if(turned){IOFreeAligned(turned,(vm_size_t)turnedBytes);turned=nullptr;turnedBytes=0;}}
     bool primary=false;
     bool logicalPM=false;
     bool transferred=false;
@@ -117,6 +159,7 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
     const OriginalLegacySwapRequest *gpuRequest=nullptr;
     uint64_t gpuLength=0;
     bool gpuBypass=false;
+    uint64_t gpuOfferAccepted=0,gpuOfferDeclined=0,gpuCopyStartTicks=0;
     // The swap of the frame the GPU client is copying already retired (boot-arg sheng-early-retire, default 1).
     bool gpuRetired=false;
     // The refresh tick runs on the family's work loop, the loop of the command gate that registers and removes the vsync clients, so the
@@ -509,13 +552,13 @@ public:
         };
         if(loop)loop->runAction(action,this,&args);else finishGpuSwap(status);
     }
-    void free() override {stopPllAndFence();stopVsync();if(logicalPM){PMstop();logicalPM=false;}primary=false;dropSources();OSSafeReleaseNULL(bootMapping);IOMobileFramebufferLegacy::free();}
+    void free() override {stopPllAndFence();stopVsync();if(logicalPM){PMstop();logicalPM=false;}primary=false;releaseTurned();dropSources();OSSafeReleaseNULL(bootMapping);IOMobileFramebufferLegacy::free();}
     void stop(IOService *provider) override {
         stopVsync();
         stopPllAndFence();
         transferred=false;for(auto &entry: validated)entry=nullptr;gpuRequest=nullptr;gpuRetired=false;
         if(logicalPM){PMstop();logicalPM=false;}
-        primary=false;IOMobileFramebufferLegacy::stop(provider);dropSources();OSSafeReleaseNULL(bootMapping);
+        primary=false;IOMobileFramebufferLegacy::stop(provider);releaseTurned();dropSources();OSSafeReleaseNULL(bootMapping);
     }
     // The panel is already lit by the firmware's GOP framebuffer, which is the one thing the original code's power-state word (display+5840,
     // the "powered" half of the state pair next to +5836) is meant to say; the platform subclass that normally writes it is not part of this
@@ -632,16 +675,16 @@ public:
         if(!surface) {
             // Validated blank swap (all layers disabled over black): solid-fill the actual GOP.
             PE_Video blank={};
-            uint32_t bw=0,bh=0;getDisplayDimensions(&bw,&bh);
+            uint32_t bw=0,bh=0,pw=0,ph=0;getDisplayDimensions(&bw,&bh);eldenPanelFromSystem(bw,bh,&pw,&ph);
             uint64_t blankLength=(uint64_t)bw*bh*4;
             if(PE_current_console(&blank) || blank.v_baseAddr!=bootMapping->getPhysicalAddress() ||
-               blank.v_width!=bw || blank.v_height!=bh || blank.v_depth!=32 || blank.v_rotate ||
-               !native_legacy_surface_bounds(bw,bh,blank.v_rowBytes,bootMapping->getLength(),bootMapping->getLength())) {
+               blank.v_width!=pw || blank.v_height!=ph || blank.v_depth!=32 || blank.v_rotate ||
+               !native_legacy_surface_bounds(pw,ph,blank.v_rowBytes,bootMapping->getLength(),bootMapping->getLength())) {
                 native_legacy_transfer_observed(kIOReturnNotReady,request,0);return;
             }
             if(!native_legacy_prepare_scanout()) {native_legacy_transfer_observed(kIOReturnNotReady,request,0);return;}
             if(!native_legacy_fill_pixels(reinterpret_cast<volatile void *>(bootMapping->getVirtualAddress()),
-                bootMapping->getLength(),blank.v_rowBytes,bw,bh,0xff000000U)) {
+                bootMapping->getLength(),blank.v_rowBytes,pw,ph,0xff000000U)) {
                 native_legacy_transfer_observed(kIOReturnBadArgument,request,0);return;
             }
             __asm__ volatile("dsb sy" ::: "memory");
@@ -656,7 +699,8 @@ public:
         if(!surface->metaCast("IOSurface"))return;
         IOMemoryDescriptor *memory=native_legacy_surface_descriptor(surface);
         PE_Video video={};
-        uint32_t width=0,height=0;getDisplayDimensions(&width,&height);
+        uint32_t width=0,height=0,panelWidth=0,panelHeight=0;getDisplayDimensions(&width,&height);eldenPanelFromSystem(width,height,&panelWidth,&panelHeight);
+        const unsigned turn=eldenRotateMode();
         uint64_t length=(uint64_t)width*height*4;
         uint64_t sourceStride=native_legacy_surface_stride(surface);
         uint64_t allocation=native_legacy_surface_allocation(surface);
@@ -664,8 +708,8 @@ public:
            native_legacy_surface_width(surface)<width || native_legacy_surface_height(surface)<height ||
            !nativeBgra(native_legacy_surface_format(surface),native_legacy_surface_planes(surface)) ||
            PE_current_console(&video) || video.v_baseAddr!=bootMapping->getPhysicalAddress() ||
-           video.v_width!=width || video.v_height!=height || video.v_depth!=32 || video.v_rotate ||
-           !native_legacy_surface_bounds(width,height,video.v_rowBytes,bootMapping->getLength(),bootMapping->getLength())) {
+           video.v_width!=panelWidth || video.v_height!=panelHeight || video.v_depth!=32 || video.v_rotate ||
+           !native_legacy_surface_bounds(panelWidth,panelHeight,video.v_rowBytes,bootMapping->getLength(),bootMapping->getLength())) {
             native_legacy_transfer_observed(kIOReturnNotReady,request,0);return;
         }
         // The diagnostic renderer repaints the page over the scanout until it is told the system owns the display; the GPU path needs that as much
@@ -673,8 +717,13 @@ public:
         if(!gpuBypass) {
             if(!native_legacy_prepare_scanout()) {native_legacy_transfer_observed(kIOReturnNotReady,request,0);return;}
         }
-        if(!gpuBypass && native_legacy_gpu_offer(this,memory,sourceStride,width,height)) {
+        if(!gpuBypass && !turn && native_legacy_gpu_offer(this,memory,sourceStride,width,height)) {
             // The GPU writes the scanout memory behind the CPU's back: the differential copy's picture of it is stale from now on.
+            __asm__ volatile("isb\n\tmrs %0, cntpct_el0":"=r"(gpuCopyStartTicks));
+            ++gpuOfferAccepted;
+            if(gpuOfferAccepted==1 || gpuOfferAccepted==4 || gpuOfferAccepted==8 || gpuOfferAccepted==16 || gpuOfferAccepted==32 || gpuOfferAccepted==64 || gpuOfferAccepted==128)
+                IOLog("\nELDEN_DISPLAY gpu_present accepted=%llu declined=%llu early_retires=%llu early_fail=%llu\n",
+                    gpuOfferAccepted,gpuOfferDeclined,native_legacy_early_retires,native_legacy_early_failures);
             native_legacy_swap_stage(1);
             shadowValid=false;gpuRequest=request;gpuLength=length;transferred=true;
             // The compositor renders the next frame only after this swap retires, so retiring at the end of the copy serialized render and
@@ -687,6 +736,11 @@ public:
             }
             return;
         }
+        if(!gpuBypass && !turn) {
+            ++gpuOfferDeclined;
+            if(gpuOfferDeclined==1 || gpuOfferDeclined==4 || gpuOfferDeclined==8 || gpuOfferDeclined==16 || gpuOfferDeclined==32 || gpuOfferDeclined==64)
+                IOLog("\nELDEN_DISPLAY gpu_declined declined=%llu accepted=%llu\n",gpuOfferDeclined,gpuOfferAccepted);
+        }
         IOMemoryMap *source=sourceMapping(memory,allocation);
         if(!source || !source->getVirtualAddress() || source->getLength()<allocation) {
             native_legacy_transfer_observed(kIOReturnNoMemory,request,0);return;
@@ -694,7 +748,7 @@ public:
         // Wait non-blockingly for the GPU to finish writing this IOSurface before CPU copy to GOP.
         if(!gpuWrote(request,memory,allocation))return;
 
-        if(!native_legacy_copy_layout(reinterpret_cast<volatile void *>(bootMapping->getVirtualAddress()),
+        if(!turn && !native_legacy_copy_layout(reinterpret_cast<volatile void *>(bootMapping->getVirtualAddress()),
             bootMapping->getLength(),video.v_rowBytes,reinterpret_cast<const void *>(source->getVirtualAddress()),
             source->getLength(),sourceStride,width,height)) {
             native_legacy_transfer_observed(kIOReturnBadArgument,request,0);return;
@@ -723,12 +777,30 @@ public:
             // lock screen that disappeared with the plain copy (int-005).
             static int diffOff=-1;
             if(diffOff<0){unsigned v=0;PE_parse_boot_argn("sheng-fb-diff",&v,sizeof v);diffOff=(v!=1);}
-            if(!diffOff && !shadow && need<=(64ull<<20)){shadow=IOMallocAligned((vm_size_t)need,16384);if(shadow){shadowBytes=need;shadowValid=false;}}
-            if(!diffOff && shadow && shadowBytes>=need)
+            if(!diffOff && !turn && !shadow && need<=(64ull<<20)){shadow=IOMallocAligned((vm_size_t)need,16384);if(shadow){shadowBytes=need;shadowValid=false;}}
+            if(!diffOff && !turn && shadow && shadowBytes>=need)
                 stored=native_legacy_copy_diff(reinterpret_cast<volatile void *>(bootMapping->getVirtualAddress()),
                     bootMapping->getLength(),video.v_rowBytes,reinterpret_cast<const void *>(source->getVirtualAddress()),
                     source->getLength(),sourceStride,width,height,shadow,shadowValid);
             if(stored!=UINT64_MAX)shadowValid=true;
+        }
+        if(stored==UINT64_MAX && turn) {
+            shadowValid=false;
+            if(turnedBytes<length)releaseTurned();
+            if(!turned){turned=IOMallocAligned((vm_size_t)length,16384);if(turned)turnedBytes=length;}
+            if(!turned){native_legacy_transfer_observed(kIOReturnNoMemory,request,0);return;}
+            if(!elden_fb_rotate_pixels(turned,turnedBytes,reinterpret_cast<const void *>(source->getVirtualAddress()),
+                source->getLength(),sourceStride,width,height,turn)) {
+                native_legacy_transfer_observed(kIOReturnBadArgument,request,0);return;
+            }
+            int copied=elden_fb_copy_pairs((bootMapping->getMapOptions()&kIOMapCacheMask)==kIOMapWriteCombineCache,
+                reinterpret_cast<volatile void *>(bootMapping->getVirtualAddress()),
+                bootMapping->getLength(),video.v_rowBytes,turned,turnedBytes,(uint64_t)panelWidth*4,panelWidth,panelHeight);
+            pairSelection=copied;
+            if(copied<0)copied=native_legacy_copy_pixels(reinterpret_cast<volatile void *>(bootMapping->getVirtualAddress()),
+                bootMapping->getLength(),video.v_rowBytes,turned,turnedBytes,(uint64_t)panelWidth*4,panelWidth,panelHeight);
+            if(!copied){native_legacy_transfer_observed(kIOReturnBadArgument,request,0);return;}
+            stored=length;
         }
         if(stored==UINT64_MAX) {
             shadowValid=false;
@@ -746,7 +818,16 @@ public:
             stored=length;
         }
         __asm__ volatile("dsb sy" ::: "memory");
-        {uint64_t copyEnd;__asm__ volatile("isb\n\tmrs %0, cntpct_el0":"=r"(copyEnd));native_legacy_copy_timing_observed(copyEnd-copyStart,stored);}
+        {
+            uint64_t copyEnd;__asm__ volatile("isb\n\tmrs %0, cntpct_el0":"=r"(copyEnd));
+            uint64_t copyTicks=copyEnd-copyStart;
+            native_legacy_copy_timing_observed(copyTicks,stored);
+            if(turn) {
+                ++rotateCopyCount;
+                if(rotateCopyCount<=8 || (rotateCopyCount%64)==0)
+                    IOLog("\nELDEN_DISPLAY rotate_copy count=%llu bytes=%llu ticks=%llu mode=%u\n",rotateCopyCount,stored,copyTicks,turn);
+            }
+        }
         static unsigned pairReport;
         if(pairSelection!=-2&&pairReport++<2)IOLog("ELDEN_FB_COPY pairs=%d\n",pairSelection);
         const uint64_t doneAbs=mach_absolute_time();
@@ -769,6 +850,11 @@ public:
         const OriginalLegacySwapRequest *request=gpuRequest;
         if(!request)return;
         gpuRequest=nullptr;
+        {
+            uint64_t gpuCopyEndTicks=0;__asm__ volatile("isb\n\tmrs %0, cntpct_el0":"=r"(gpuCopyEndTicks));
+            if(gpuOfferAccepted<=8 || (gpuOfferAccepted%64)==0 || status!=0)
+                IOLog("\nELDEN_DISPLAY GPU copy bytes=%llu ticks=%llu status=%d\n",gpuLength,gpuCopyEndTicks-gpuCopyStartTicks,status);
+        }
         if(gpuRetired) {
             // The swap retired when the client took it; its copy ending only releases the next frame. A failed copy loses this frame
             // (the next one takes the CPU copy).
@@ -903,12 +989,18 @@ public:
         bool valid=mapping->getVirtualAddress() && mapping->getPhysicalAddress()==video.v_baseAddr &&
                    mapping->getLength()==video.v_rowBytes*video.v_height;
         if(valid) {
-            installBootDimensions((uint32_t)video.v_width,(uint32_t)video.v_height);
+            uint32_t systemWidth=0,systemHeight=0;
+            if(eldenRotateMode()){systemWidth=(uint32_t)video.v_height;systemHeight=(uint32_t)video.v_width;}
+            else{systemWidth=(uint32_t)video.v_width;systemHeight=(uint32_t)video.v_height;}
+            installBootDimensions(systemWidth,systemHeight);
             uint32_t width=0,height=0;getDisplayDimensions(&width,&height);
-            valid=width==video.v_width && height==video.v_height;
+            valid=width==systemWidth && height==systemHeight;
             if(valid) {
                 OSSafeReleaseNULL(bootMapping);bootMapping=mapping;mapping=nullptr;primary=video.v_display==1;
-                valid=native_legacy_gop_mapping_observed(this,bootMapping,width,height);
+                uint32_t panelWidth=0,panelHeight=0;eldenPanelFromSystem(width,height,&panelWidth,&panelHeight);
+                valid=native_legacy_gop_mapping_observed(this,bootMapping,panelWidth,panelHeight);
+                if(valid)IOLog("\nELDEN_DISPLAY fb_rotate mode=%u logical=%ux%u panel=%ux%u v_rotate=%lu\n",
+                    eldenRotateMode(),width,height,(unsigned)video.v_width,(unsigned)video.v_height,(unsigned long)video.v_rotate);
             }
         }
         OSSafeReleaseNULL(mapping);return valid;

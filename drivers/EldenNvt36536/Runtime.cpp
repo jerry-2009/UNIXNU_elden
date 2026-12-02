@@ -244,13 +244,16 @@ static void run(unsigned mode){
     for(unsigned n=0;n<12000&&!elden_touch_hid_ready()&&elden_touch_run_state(&run_control)==EldenTouchRunning;n++)IOSleep(10);
     if(elden_touch_run_state(&run_control)!=EldenTouchRunning){finish(c,0);return;}
     if(!elden_touch_hid_ready()){finish(c,-19);return;}
-    log("\nELDEN_TOUCH real-input start gpio-irq=162 poll-ms=8 raw-max=19040,30400 normalized-max=32767 no-panel-reset=1\n");
+    unsigned fb_rot=0;
+    if(!PE_parse_boot_argn("sheng-fb-rotate",&fb_rot,sizeof(fb_rot)))PE_parse_boot_argn("sfr",&fb_rot,sizeof(fb_rot));
+    if(fb_rot!=1&&fb_rot!=3)fb_rot=0;
+    log("\nELDEN_TOUCH real-input start gpio-irq=162 poll-ms=8 raw-max=19040,30400 normalized-max=32767 rotate=%u no-panel-reset=1\n",fb_rot);
     c->streaming=true;
     while(elden_touch_run_state(&run_control)==EldenTouchRunning){
         uint8_t packet[ELDEN_NVT_POINT_BYTES];elden_nvt_frame frame={};
         error=elden_nvt_points(&c->device,packet);
         if(error){finish(c,error);return;}
-        error=elden_nvt_decode(packet,sizeof(packet),ELDEN_TOUCH_RAW_MAX_X,ELDEN_TOUCH_RAW_MAX_Y,&frame);
+        error=elden_nvt_decode_rotated(packet,sizeof(packet),ELDEN_TOUCH_RAW_MAX_X,ELDEN_TOUCH_RAW_MAX_Y,fb_rot,&frame);
         if(c->frames+c->invalid<2||error){
             char raw[180];unsigned at=(unsigned)snprintf(raw,sizeof(raw),"\nELDEN_TOUCH_PACKET first66=");
             for(unsigned i=0;i<66;i++)at+=(unsigned)snprintf(raw+at,sizeof(raw)-at,"%02x",packet[i]);

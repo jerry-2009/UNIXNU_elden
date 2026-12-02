@@ -1,0 +1,301 @@
+From: UniXNU Elden P2 Offline Prep <offline@unixnu.local>
+Subject: [PATCH] P2: Logical 90-degree landscape presentation (sheng-fb-rotate=1/3), touch & motion alignment
+
+Keep /chosen/display-rotation=0 (and PE_Video.v_rotate == 0) untouched.
+When boot-arg sheng-fb-rotate=1 (90 deg CCW) or 3 (90 deg CW) is set:
+  1. NativeLegacyDisplay reports logical landscape 3040x1904 to IOMFB while
+     rotating BGRA8888 frames in 32x32 tiles into a cached portrait buffer
+     before the linear WC GOP blit to the native 1904x3040 panel scanout.
+     (Matches Odin3 sheng-fb-rotate=1; bypasses unrotated GPU/diff copy.)
+  2. EldenNvt36536 PointReport + Runtime apply the inverse 90-degree touch
+     coordinate transform on raw 19040x30400 coordinates with swapped
+     normalization denominators.
+  3. W2MotionProbe selects the SO(3) (det=+1) 90-degree Z-rotated mount
+     matrix: {1,-2,-3} (rotate=0), {2,1,-3} (rotate=1), {-2,-1,-3} (rotate=3).
+
+diff --git a/drivers/EldenMotion/W2MotionProbe.cpp b/drivers/EldenMotion/W2MotionProbe.cpp
+--- a/drivers/EldenMotion/W2MotionProbe.cpp
++++ b/drivers/EldenMotion/W2MotionProbe.cpp
+@@ -538,10 +538,27 @@ static int emo2_board_qualify(void *, uint64_t owner, uint64_t epoch, unsigned k
+     if (!attrs->available || !attrs->range_count) return -13;
+     out->kind = kind;
+     out->unit = (kind == EldenMotionAccel) ? EldenMotionMetersPerSecond2 : EldenMotionRadiansPerSecond;
+-    /* Exact HA2A1PT2 icm4x6xa_0_platform.orient = (+x, -y, -z), det = +1 */
+-    out->mount[0] = 1;
+-    out->mount[1] = -2;
+-    out->mount[2] = -3;
++    /* Exact HA2A1PT2 icm4x6xa_0_platform.orient = (+x, -y, -z), det = +1.
++     * Under sheng-fb-rotate=1/3 (90-degree logical landscape), apply +/-90 deg
++     * Z-rotation even permutation (all SO(3), det = +1):
++     *   rotate=0 -> { 1, -2, -3}
++     *   rotate=1 -> { 2,  1, -3}  (Rz(+90) * diag(1,-1,-1))
++     *   rotate=3 -> {-2, -1, -3}  (Rz(-90) * diag(1,-1,-1)) */
++    unsigned fb_rot = 0;
++    PE_parse_boot_argn("sheng-fb-rotate", &fb_rot, sizeof(fb_rot));
++    if (fb_rot == 1) {
++        out->mount[0] = 2;
++        out->mount[1] = 1;
++        out->mount[2] = -3;
++    } else if (fb_rot == 3) {
++        out->mount[0] = -2;
++        out->mount[1] = -1;
++        out->mount[2] = -3;
++    } else {
++        out->mount[0] = 1;
++        out->mount[1] = -2;
++        out->mount[2] = -3;
++    }
+     int32_t lo = emo2_f32_to_q16(attrs->ranges[0][0]);
+     int32_t hi = emo2_f32_to_q16(attrs->ranges[0][1]);
+     if (lo == INT32_MIN || hi == INT32_MIN) return -84;
+diff --git a/drivers/EldenNvt36536/PointReport.c b/drivers/EldenNvt36536/PointReport.c
+--- a/drivers/EldenNvt36536/PointReport.c
++++ b/drivers/EldenNvt36536/PointReport.c
+@@ -2,8 +2,9 @@
+ /* Protocol facts: h0cheung/tb322fc-linux-kernel novatek-nvt36xxx-spi.c,
+  * 6f97250ead155fc3b980856323e99a4623dae73d. Board register access is separate. */
+ #include "PointReport.h"
+-int elden_nvt_decode(const uint8_t *p,size_t bytes,uint16_t max_x,uint16_t max_y,struct elden_nvt_frame *out){
++int elden_nvt_decode_rotated(const uint8_t *p,size_t bytes,uint16_t max_x,uint16_t max_y,unsigned rotate,struct elden_nvt_frame *out){
+     if(!p || !out || bytes!=ELDEN_NVT_POINT_BYTES || !max_x || !max_y)return ELDEN_NVT_LENGTH;
++    if(rotate!=0 && rotate!=1 && rotate!=3)return ELDEN_NVT_RANGE;
+     uint8_t sum=0;for(unsigned i=1;i<=65;++i)sum=(uint8_t)(sum+p[i]);
+     if(sum)return ELDEN_NVT_CHECKSUM;
+     struct elden_nvt_frame result={0};unsigned seen=0;
+@@ -15,8 +16,23 @@ int elden_nvt_decode(const uint8_t *p,size_t bytes,uint16_t max_x,uint16_t max_y
+         if(x>max_x || y>max_y)return ELDEN_NVT_RANGE;
+         struct elden_nvt_contact *c=&result.contacts[result.count++];
+         c->id=(uint8_t)(id-1);c->width=p[at+5]?p[at+5]:1;c->raw_x=(uint16_t)x;c->raw_y=(uint16_t)y;
+-        c->x=(uint16_t)(((uint32_t)x*32767U+max_x/2U)/max_x);
+-        c->y=(uint16_t)(((uint32_t)y*32767U+max_y/2U)/max_y);
++        if(rotate==1){
++            /* Inverse of display mode 1 (90 deg CCW): panel (px,py) -> logical (max_y-py, px). */
++            unsigned lx=max_y-y,ly=x;
++            c->x=(uint16_t)(((uint32_t)lx*32767U+max_y/2U)/max_y);
++            c->y=(uint16_t)(((uint32_t)ly*32767U+max_x/2U)/max_x);
++        }else if(rotate==3){
++            /* Inverse of display mode 3 (90 deg CW): panel (px,py) -> logical (py, max_x-px). */
++            unsigned lx=y,ly=max_x-x;
++            c->x=(uint16_t)(((uint32_t)lx*32767U+max_y/2U)/max_y);
++            c->y=(uint16_t)(((uint32_t)ly*32767U+max_x/2U)/max_x);
++        }else{
++            c->x=(uint16_t)(((uint32_t)x*32767U+max_x/2U)/max_x);
++            c->y=(uint16_t)(((uint32_t)y*32767U+max_y/2U)/max_y);
++        }
+     }
+     *out=result;return ELDEN_NVT_OK;
+ }
++int elden_nvt_decode(const uint8_t *p,size_t bytes,uint16_t max_x,uint16_t max_y,struct elden_nvt_frame *out){
++    return elden_nvt_decode_rotated(p,bytes,max_x,max_y,0,out);
++}
+diff --git a/drivers/EldenNvt36536/PointReport.h b/drivers/EldenNvt36536/PointReport.h
+--- a/drivers/EldenNvt36536/PointReport.h
++++ b/drivers/EldenNvt36536/PointReport.h
+@@ -12,4 +12,5 @@ enum {ELDEN_NVT_OK=0,ELDEN_NVT_LENGTH=-1,ELDEN_NVT_CHECKSUM=-2,ELDEN_NVT_RANGE=-
+  * are normalized to 0..32767, max_x/max_y are inclusive firmware maxima.
+  * No destination change on failure; callers separately release stale contacts. */
+ int elden_nvt_decode(const uint8_t *,size_t,uint16_t,uint16_t,struct elden_nvt_frame *);
++int elden_nvt_decode_rotated(const uint8_t *,size_t,uint16_t,uint16_t,unsigned,struct elden_nvt_frame *);
+ #endif
+diff --git a/drivers/EldenNvt36536/Runtime.cpp b/drivers/EldenNvt36536/Runtime.cpp
+--- a/drivers/EldenNvt36536/Runtime.cpp
++++ b/drivers/EldenNvt36536/Runtime.cpp
+@@ -244,13 +244,15 @@ static void run(unsigned mode){
+     for(unsigned n=0;n<12000&&!elden_touch_hid_ready()&&elden_touch_run_state(&run_control)==EldenTouchRunning;n++)IOSleep(10);
+     if(elden_touch_run_state(&run_control)!=EldenTouchRunning){finish(c,0);return;}
+     if(!elden_touch_hid_ready()){finish(c,-19);return;}
+-    log("\nELDEN_TOUCH real-input start gpio-irq=162 poll-ms=8 raw-max=19040,30400 normalized-max=32767 no-panel-reset=1\n");
++    unsigned fb_rot=0;PE_parse_boot_argn("sheng-fb-rotate",&fb_rot,sizeof(fb_rot));
++    if(fb_rot!=1&&fb_rot!=3)fb_rot=0;
++    log("\nELDEN_TOUCH real-input start gpio-irq=162 poll-ms=8 raw-max=19040,30400 normalized-max=32767 rotate=%u no-panel-reset=1\n",fb_rot);
+     c->streaming=true;
+     while(elden_touch_run_state(&run_control)==EldenTouchRunning){
+         uint8_t packet[ELDEN_NVT_POINT_BYTES];elden_nvt_frame frame={};
+         error=elden_nvt_points(&c->device,packet);
+         if(error){finish(c,error);return;}
+-        error=elden_nvt_decode(packet,sizeof(packet),ELDEN_TOUCH_RAW_MAX_X,ELDEN_TOUCH_RAW_MAX_Y,&frame);
++        error=elden_nvt_decode_rotated(packet,sizeof(packet),ELDEN_TOUCH_RAW_MAX_X,ELDEN_TOUCH_RAW_MAX_Y,fb_rot,&frame);
+         if(c->frames+c->invalid<2||error){
+             char raw[180];unsigned at=(unsigned)snprintf(raw,sizeof(raw),"\nELDEN_TOUCH_PACKET first66=");
+             for(unsigned i=0;i<66;i++)at+=(unsigned)snprintf(raw+at,sizeof(raw)-at,"%02x",packet[i]);
+diff --git a/profiles/v104-display-cache/sources/NativeLegacyDisplay.cpp b/profiles/v104-display-cache/sources/NativeLegacyDisplay.cpp
+--- a/profiles/v104-display-cache/sources/NativeLegacyDisplay.cpp
++++ b/profiles/v104-display-cache/sources/NativeLegacyDisplay.cpp
+@@ -73,6 +73,45 @@ extern "C" void native_adreno_disarm_display_watch(void) __attribute__((weak_imp
+ static inline bool nativeBgra(uint32_t format,uint32_t planes) {
+     return (format==0x42475241 && !planes) || (format==0x26424741 && planes<=1);
+ }
++// Logical-to-panel 90-degree presentation (boot-arg sheng-fb-rotate: 0 none, 1 CCW, 3 CW).
++// /chosen/display-rotation and PE_Video.v_rotate stay 0; only IOMFB dimensions and the
++// presentation blit are rotated (3040x1904 logical landscape -> 1904x3040 portrait GOP).
++static unsigned eldenRotateMode() {
++    static int mode=-1;
++    if(mode<0){unsigned v=0;PE_parse_boot_argn("sheng-fb-rotate",&v,sizeof v);mode=(v==1||v==3)?(int)v:0;}
++    return (unsigned)mode;
++}
++static void eldenPanelFromSystem(uint32_t width,uint32_t height,uint32_t *panelWidth,uint32_t *panelHeight) {
++    if(eldenRotateMode()){*panelWidth=height;*panelHeight=width;}else{*panelWidth=width;*panelHeight=height;}
++}
++static inline int elden_fb_rotate_pixels(void *destination,uint64_t destinationBytes,
++    const void *source,uint64_t sourceBytes,uint64_t sourceStride,
++    uint32_t width,uint32_t height,unsigned mode) {
++    if((mode!=1 && mode!=3) || !destination || !source || !width || !height || width>16384 || height>16384 ||
++       !native_legacy_surface_bounds(width,height,sourceStride,sourceBytes,sourceBytes) ||
++       destinationBytes<(uint64_t)width*height*4 || destinationBytes>UINTPTR_MAX ||
++       sourceBytes>UINTPTR_MAX) return 0;
++    uintptr_t src=(uintptr_t)source,dst=(uintptr_t)destination;
++    if(src>UINTPTR_MAX-sourceBytes || dst>UINTPTR_MAX-destinationBytes) return 0;
++    const uint32_t tile=32;
++    for(uint32_t by=0;by<height;by+=tile) {
++        const uint32_t ey=by+tile<height?by+tile:height;
++        for(uint32_t bx=0;bx<width;bx+=tile) {
++            const uint32_t ex=bx+tile<width?bx+tile:width;
++            for(uint32_t y=by;y<ey;++y) {
++                const unsigned char *in=(const unsigned char *)(src+(uint64_t)y*sourceStride);
++                for(uint32_t x=bx;x<ex;++x) {
++                    uint32_t value;
++                    __builtin_memcpy(&value,in+(uint64_t)x*4,4);
++                    const uint32_t dx=mode==1?y:height-1-y;
++                    const uint32_t dy=mode==1?width-1-x:x;
++                    __builtin_memcpy((unsigned char *)(dst+((uint64_t)dy*height+dx)*4),&value,4);
++                }
++            }
++        }
++    }
++    return 1;
++}
+ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
+     OSDeclareDefaultStructors(NativeLegacyDisplay)
+     IOMemoryMap *bootMapping=nullptr;
+@@ -90,6 +129,8 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
+     IOMemoryMap *sourceMapping(IOMemoryDescriptor *memory,uint64_t allocation) {SourceOps ops;return sources.lookup(ops,memory,allocation);}
+     void dropSources() {SourceOps ops;sources.drop(ops);}
+     void *shadow=nullptr;uint64_t shadowBytes=0;bool shadowValid=false;
++    void *turned=nullptr;uint64_t turnedBytes=0;
++    void releaseTurned() {if(turned){IOFreeAligned(turned,(vm_size_t)turnedBytes);turned=nullptr;turnedBytes=0;}}
+     bool primary=false;
+     bool logicalPM=false;
+     bool transferred=false;
+@@ -512,11 +553,11 @@ public:
+         };
+         if(loop)loop->runAction(action,this,&args);else finishGpuSwap(status);
+     }
+-    void free() override {stopPllAndFence();stopVsync();if(logicalPM){PMstop();logicalPM=false;}primary=false;dropSources();OSSafeReleaseNULL(bootMapping);IOMobileFramebufferLegacy::free();}
++    void free() override {stopPllAndFence();stopVsync();if(logicalPM){PMstop();logicalPM=false;}primary=false;releaseTurned();dropSources();OSSafeReleaseNULL(bootMapping);IOMobileFramebufferLegacy::free();}
+     void stop(IOService *provider) override {
+         stopVsync();
+         stopPllAndFence();
+         transferred=false;for(auto &entry: validated)entry=nullptr;gpuRequest=nullptr;gpuRetired=false;
+         if(logicalPM){PMstop();logicalPM=false;}
+-        primary=false;IOMobileFramebufferLegacy::stop(provider);dropSources();OSSafeReleaseNULL(bootMapping);
++        primary=false;IOMobileFramebufferLegacy::stop(provider);releaseTurned();dropSources();OSSafeReleaseNULL(bootMapping);
+     }
+@@ -631,16 +672,16 @@ public:
+         if(!surface) {
+             // Validated blank swap (all layers disabled over black): solid-fill the actual GOP.
+             PE_Video blank={};
+-            uint32_t bw=0,bh=0;getDisplayDimensions(&bw,&bh);
++            uint32_t bw=0,bh=0,pw=0,ph=0;getDisplayDimensions(&bw,&bh);eldenPanelFromSystem(bw,bh,&pw,&ph);
+             uint64_t blankLength=(uint64_t)bw*bh*4;
+             if(PE_current_console(&blank) || blank.v_baseAddr!=bootMapping->getPhysicalAddress() ||
+-               blank.v_width!=bw || blank.v_height!=bh || blank.v_depth!=32 || blank.v_rotate ||
+-               !native_legacy_surface_bounds(bw,bh,blank.v_rowBytes,bootMapping->getLength(),bootMapping->getLength())) {
++               blank.v_width!=pw || blank.v_height!=ph || blank.v_depth!=32 || blank.v_rotate ||
++               !native_legacy_surface_bounds(pw,ph,blank.v_rowBytes,bootMapping->getLength(),bootMapping->getLength())) {
+                 native_legacy_transfer_observed(kIOReturnNotReady,request,0);return;
+             }
+             if(!native_legacy_prepare_scanout()) {native_legacy_transfer_observed(kIOReturnNotReady,request,0);return;}
+             if(!native_legacy_fill_pixels(reinterpret_cast<volatile void *>(bootMapping->getVirtualAddress()),
+-                bootMapping->getLength(),blank.v_rowBytes,bw,bh,0xff000000U)) {
++                bootMapping->getLength(),blank.v_rowBytes,pw,ph,0xff000000U)) {
+                 native_legacy_transfer_observed(kIOReturnBadArgument,request,0);return;
+             }
+             __asm__ volatile("dsb sy" ::: "memory");
+@@ -660,7 +701,8 @@ public:
+         if(!surface->metaCast("IOSurface"))return;
+         IOMemoryDescriptor *memory=native_legacy_surface_descriptor(surface);
+         PE_Video video={};
+-        uint32_t width=0,height=0;getDisplayDimensions(&width,&height);
++        uint32_t width=0,height=0,panelWidth=0,panelHeight=0;getDisplayDimensions(&width,&height);eldenPanelFromSystem(width,height,&panelWidth,&panelHeight);
++        const unsigned turn=eldenRotateMode();
+         uint64_t length=(uint64_t)width*height*4;
+         uint64_t sourceStride=native_legacy_surface_stride(surface);
+         uint64_t allocation=native_legacy_surface_allocation(surface);
+@@ -668,8 +710,8 @@ public:
+            native_legacy_surface_width(surface)<width || native_legacy_surface_height(surface)<height ||
+            !nativeBgra(native_legacy_surface_format(surface),native_legacy_surface_planes(surface)) ||
+            PE_current_console(&video) || video.v_baseAddr!=bootMapping->getPhysicalAddress() ||
+-           video.v_width!=width || video.v_height!=height || video.v_depth!=32 || video.v_rotate ||
+-           !native_legacy_surface_bounds(width,height,video.v_rowBytes,bootMapping->getLength(),bootMapping->getLength())) {
++           video.v_width!=panelWidth || video.v_height!=panelHeight || video.v_depth!=32 || video.v_rotate ||
++           !native_legacy_surface_bounds(panelWidth,panelHeight,video.v_rowBytes,bootMapping->getLength(),bootMapping->getLength())) {
+             native_legacy_transfer_observed(kIOReturnNotReady,request,0);return;
+         }
+         // The diagnostic renderer repaints the page over the scanout until it is told the system owns the display; the GPU path needs that as much
+@@ -677,7 +719,7 @@ public:
+         if(!gpuBypass) {
+             if(!native_legacy_prepare_scanout()) {native_legacy_transfer_observed(kIOReturnNotReady,request,0);return;}
+         }
+-        if(!gpuBypass && native_legacy_gpu_offer(this,memory,sourceStride,width,height)) {
++        if(!gpuBypass && !turn && native_legacy_gpu_offer(this,memory,sourceStride,width,height)) {
+             // The GPU writes the scanout memory behind the CPU's back: the differential copy's picture of it is stale from now on.
+             __asm__ volatile("isb\n\tmrs %0, cntpct_el0":"=r"(gpuCopyStartTicks));
+             ++gpuOfferAccepted;
+@@ -709,7 +751,7 @@ public:
+         // Wait non-blockingly for the GPU to finish writing this IOSurface before CPU copy to GOP.
+         if(!gpuWrote(request,memory,allocation))return;
+ 
+-        if(!native_legacy_copy_layout(reinterpret_cast<volatile void *>(bootMapping->getVirtualAddress()),
++        if(!turn && !native_legacy_copy_layout(reinterpret_cast<volatile void *>(bootMapping->getVirtualAddress()),
+             bootMapping->getLength(),video.v_rowBytes,reinterpret_cast<const void *>(source->getVirtualAddress()),
+             source->getLength(),sourceStride,width,height)) {
+             native_legacy_transfer_observed(kIOReturnBadArgument,request,0);return;
+@@ -737,13 +779,31 @@ public:
+             // lock screen that disappeared with the plain copy (int-005).
+             static int diffOff=-1;
+             if(diffOff<0){unsigned v=0;PE_parse_boot_argn("sheng-fb-diff",&v,sizeof v);diffOff=(v!=1);}
+-            if(!diffOff && !shadow && need<=(64ull<<20)){shadow=IOMallocAligned((vm_size_t)need,16384);if(shadow){shadowBytes=need;shadowValid=false;}}
+-            if(!diffOff && shadow && shadowBytes>=need)
++            if(!diffOff && !turn && !shadow && need<=(64ull<<20)){shadow=IOMallocAligned((vm_size_t)need,16384);if(shadow){shadowBytes=need;shadowValid=false;}}
++            if(!diffOff && !turn && shadow && shadowBytes>=need)
+                 stored=native_legacy_copy_diff(reinterpret_cast<volatile void *>(bootMapping->getVirtualAddress()),
+                     bootMapping->getLength(),video.v_rowBytes,reinterpret_cast<const void *>(source->getVirtualAddress()),
+                     source->getLength(),sourceStride,width,height,shadow,shadowValid);
+             if(stored!=UINT64_MAX)shadowValid=true;
+         }
++        if(stored==UINT64_MAX && turn) {
++            shadowValid=false;
++            if(turnedBytes<length)releaseTurned();
++            if(!turned){turned=IOMallocAligned((vm_size_t)length,16384);if(turned)turnedBytes=length;}
++            if(!turned){native_legacy_transfer_observed(kIOReturnNoMemory,request,0);return;}
++            if(!elden_fb_rotate_pixels(turned,turnedBytes,reinterpret_cast<const void *>(source->getVirtualAddress()),
++                source->getLength(),sourceStride,width,height,turn)) {
++                native_legacy_transfer_observed(kIOReturnBadArgument,request,0);return;
++            }
++            int copied=elden_fb_copy_pairs((bootMapping->getMapOptions()&kIOMapCacheMask)==kIOMapWriteCombineCache,
++                reinterpret_cast<volatile void *>(bootMapping->getVirtualAddress()),
++                bootMapping->getLength(),video.v_rowBytes,turned,turnedBytes,(uint64_t)panelWidth*4,panelWidth,panelHeight);
++            pairSelection=copied;
++            if(copied<0)copied=native_legacy_copy_pixels(reinterpret_cast<volatile void *>(bootMapping->getVirtualAddress()),
++                bootMapping->getLength(),video.v_rowBytes,turned,turnedBytes,(uint64_t)panelWidth*4,panelWidth,panelHeight);
++            if(!copied){native_legacy_transfer_observed(kIOReturnBadArgument,request,0);return;}
++            stored=length;
++        }
+         if(stored==UINT64_MAX) {
+             shadowValid=false;
+             int copied=elden_fb_copy_pairs((bootMapping->getMapOptions()&kIOMapCacheMask)==kIOMapWriteCombineCache,
+@@ -915,9 +975,12 @@ public:
+         bool valid=mapping->getVirtualAddress() && mapping->getPhysicalAddress()==video.v_baseAddr &&
+                    mapping->getLength()==video.v_rowBytes*video.v_height;
+         if(valid) {
+-            installBootDimensions((uint32_t)video.v_width,(uint32_t)video.v_height);
++            uint32_t systemWidth=0,systemHeight=0;
++            if(eldenRotateMode()){systemWidth=(uint32_t)video.v_height;systemHeight=(uint32_t)video.v_width;}
++            else{systemWidth=(uint32_t)video.v_width;systemHeight=(uint32_t)video.v_height;}
++            installBootDimensions(systemWidth,systemHeight);
+             uint32_t width=0,height=0;getDisplayDimensions(&width,&height);
+-            valid=width==video.v_width && height==video.v_height;
++            valid=width==systemWidth && height==systemHeight;
+             if(valid) {
+                 OSSafeReleaseNULL(bootMapping);bootMapping=mapping;mapping=nullptr;primary=video.v_display==1;
+                 valid=native_legacy_gop_mapping_observed(this,bootMapping,width,height);
