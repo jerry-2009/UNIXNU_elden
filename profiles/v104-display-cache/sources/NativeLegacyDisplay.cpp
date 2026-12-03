@@ -3,6 +3,7 @@ extern "C" unsigned native_legacy_fb_cache_mode(void);
 #include "CopyPairs.h"
 #include "NativeLegacySourceCache.h"
 #include "NativeLatchSchedule.h"
+#include "EldenMdpLineWaiter.h"
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Reuse the unchanged original generic framebuffer implementation. Unknown
 // backend leaves stop; this class is not yet a published system display.
@@ -163,6 +164,7 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
     const OriginalLegacySwapRequest *gpuRequest=nullptr;
     uint64_t gpuLength=0;
     bool gpuBypass=false;
+    elden_mdp::EldenMdpLineWaiter mdpLineWaiter;
     uint64_t gpuOfferAccepted=0,gpuOfferDeclined=0,gpuCopyStartTicks=0;
     // The swap of the frame the GPU client is copying already retired (boot-arg sheng-early-retire, default 1).
     bool gpuRetired=false;
@@ -556,9 +558,10 @@ public:
         };
         if(loop)loop->runAction(action,this,&args);else finishGpuSwap(status);
     }
-    void free() override {stopPllAndFence();stopVsync();if(logicalPM){PMstop();logicalPM=false;}primary=false;releaseTurned();dropSources();OSSafeReleaseNULL(bootMapping);IOMobileFramebufferLegacy::free();}
+    void free() override {mdpLineWaiter.stop();stopPllAndFence();stopVsync();if(logicalPM){PMstop();logicalPM=false;}primary=false;releaseTurned();dropSources();OSSafeReleaseNULL(bootMapping);IOMobileFramebufferLegacy::free();}
     void stop(IOService *provider) override {
         stopVsync();
+        mdpLineWaiter.stop();
         stopPllAndFence();
         transferred=false;for(auto &entry: validated)entry=nullptr;gpuRequest=nullptr;gpuRetired=false;
         if(logicalPM){PMstop();logicalPM=false;}
@@ -584,6 +587,7 @@ public:
         gopSurfaceFence=(sfMode!=0);
         unsigned irqMode=1;PE_parse_boot_argn("gop-fence-irq",&irqMode,sizeof(irqMode));
         gopFenceIrq=(irqMode!=0);
+        mdpLineWaiter.start();
         startPllAndFence();
         startVsync();return true;
     }
@@ -723,6 +727,7 @@ public:
         }
         if(!gpuBypass && elden_gpu_rotate_present) {
             if(!gpuWrote(request,memory,allocation))return;
+            mdpLineWaiter.waitBeforePresent();
             uint64_t rotStart=0;__asm__ volatile("isb\n\tmrs %0, cntpct_el0":"=r"(rotStart));
             int rotRc=elden_gpu_rotate_present(memory,allocation,sourceStride,width,height,
                 video.v_baseAddr,bootMapping->getLength(),video.v_rowBytes,panelWidth,panelHeight,turn);

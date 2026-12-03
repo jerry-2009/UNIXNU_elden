@@ -1,0 +1,127 @@
+{
+  "wave": "wave26-tearwait",
+  "baseline_commit": "d6c3f3a",
+  "device": "HA2A1PT2",
+  "accepted_static": true,
+  "accepted_live": true,
+  "cold_boot_pass_rate": "2/2",
+  "image_name": "boot-signed-fullstack-13p822g-m2v-new-wave26-tearwait.img",
+  "image_sha256": "d79b4495f952abe28768bcb59c281d117595eabcca828f94e3db69ab3a8698f6",
+  "session": "15307dc79340992b",
+  "boot_args_bytes": 1011,
+  "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd",
+  "uefi_fd_sha256": "22f6d1dd69372c45a249e88ad90619fe43819bd6ae1376a7ac42276c6f37ebc5",
+  "avb": {
+    "rollback_index": 1738713600,
+    "footer_location": 0,
+    "parent_boot_chain_location": 3
+  },
+  "fixes": {
+    "mdp_line_waiter": {
+      "header": "profiles/v104-display-cache/sources/EldenMdpLineWaiter.h",
+      "display_cpp": "profiles/v104-display-cache/sources/NativeLegacyDisplay.cpp",
+      "intf1_phys_base": "0x0AE36000",
+      "map_size_bytes": 4096,
+      "read_only_zero_mmio_writes": true,
+      "safe_window": "line >= 2700 || line < 120",
+      "max_wait_ms": 4,
+      "stall_trip_us": 200,
+      "boot_arg": "elden-tear-wait=1",
+      "rebuilt_scalar_o": "2bc7ac07b6e4cc8e01e8b334055e9fa563488e01bbfb76d45b33a2c619371f8e",
+      "zero_fp_simd_regression": true,
+      "zero_new_mod_init_func": true
+    },
+    "live_hardware_finding": {
+      "intf1_ro_map_ok": true,
+      "zero_serror_zero_bus_fault": true,
+      "detected_mode": 0,
+      "interpretation": "Read-only 4 KiB mapping of 0x0AE36000 (INTF_1) succeeded with 0 SError / 0 Bus Fault; both Video TIMING_ENGINE_EN (+0x000) and CMD TEAR_CHECK_EN (+0x284) read 0 on 0x0AE36000, so EldenMdpLineWaiter cleanly engaged Mode::None safe bypass with 0 overhead. Follow-up wave can probe INTF_0 (0x0AE35000) / INTF_2 (0x0AE37000) or DPU 12.0 active INTF offset."
+    }
+  },
+  "pre_flash_gate": {
+    "verifiedbootstate": "green",
+    "battery_level": 44,
+    "battery_temp_c": 30.1,
+    "battery_mv_adb": 3885,
+    "battery_mv_fastboot": 3870,
+    "battery_soc_ok": "yes",
+    "owner_authorized_soc_floor": 40,
+    "full_readback_verified": true
+  },
+  "boots": [
+    {
+      "boot_index": 1,
+      "raw_log": "boot1/20261203-031917.bin",
+      "serial_bytes": 257981,
+      "tear_wait_init": "ELDEN_TEAR_WAIT init mode=0 vtotal=3400 phys=0xae36000",
+      "tear_wait_last_call": "ELDEN_TEAR_WAIT call=112 res=0 line=0->0 polls=0 ticks=0 waited=0 timeouts=0",
+      "tear_wait_stall_tripped": false,
+      "gpu_present": "ELDEN_DISPLAY gpu_present accepted=64 declined=0 early_retires=0 early_fail=0",
+      "gpu_copy_ticks": {
+        "count": 9,
+        "min": 18824,
+        "median": 20409,
+        "max": 176505,
+        "median_ms": 1.063
+      },
+      "motion_status": "ELDEN_MOTION_EMO2 status stage=4 err=0 ep=1 bind=1 list=1 pack=2(err=0,bytes=661117) rpc=7(err=0,calls=3776,opens=657,reads=1407,miss=9) motion=3(err=0,rerr=0,pkts=3912,samp=3890)",
+      "sensor_page_hid_stats": "ELDEN_MOTION_HID stats pub=1/1/1 bound=1/1/1 sent=1950/1949/31 err=0/0/0 drop=0/0/0 orient=5(face-up) cl=1/1/1",
+      "sensor_page_hid_stop": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=1955/1955/31 err=0/0/0 orient=5(face-up) samples=1955/1955",
+      "battery_refused_count": 0,
+      "battery_published_cycles": 28,
+      "battery_first_published": "ELDEN_BATTERY published cycle=4 percent=44 mv=3843 ma=-1455 temp-centi-C=3050 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5530 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "battery_last_published": "ELDEN_BATTERY published cycle=32 percent=43 mv=3834 ma=-1384 temp-centi-C=3150 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5526 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "bt_state": "Update Dynamic Store with state On value 1",
+      "p2_wifi_live": "ELDEN_WIFI_RUNTIME live stage=4 error=0 rounds=3547 irq=53 vectors=7 bss=32 repeats=35",
+      "touch": "ELDEN_TOUCH frames=2816 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=0,0,0,0",
+      "outside_ram": "memory outside the span: 216064 pages adopted, 0 refused",
+      "early_wdt": "ELDEN_EARLY_WDT handoff_disable rc=0; handoff_restore_time rc=0 bark=27000 bite=30000; autoreturn+REBOOT_FENCE active",
+      "smmu": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    {
+      "boot_index": 2,
+      "raw_log": "boot2/20261203-032312.bin",
+      "serial_bytes": 253954,
+      "tear_wait_init": "ELDEN_TEAR_WAIT init mode=0 vtotal=3400 phys=0xae36000",
+      "tear_wait_last_call": "ELDEN_TEAR_WAIT call=80 res=0 line=0->0 polls=0 ticks=0 waited=0 timeouts=0",
+      "tear_wait_stall_tripped": false,
+      "gpu_present": "ELDEN_DISPLAY gpu_present accepted=64 declined=0 early_retires=0 early_fail=0",
+      "gpu_copy_ticks": {
+        "count": 9,
+        "min": 18765,
+        "median": 20091,
+        "max": 170133,
+        "median_ms": 1.046
+      },
+      "motion_status": "ELDEN_MOTION_EMO2 status stage=4 err=0 ep=1 bind=1 list=1 pack=2(err=0,bytes=661117) rpc=7(err=0,calls=3776,opens=657,reads=1407,miss=9) motion=3(err=0,rerr=0,pkts=3662,samp=3640)",
+      "sensor_page_hid_stats": "ELDEN_MOTION_HID stats pub=1/1/1 bound=1/1/1 sent=1900/1899/31 err=0/0/0 drop=0/0/0 orient=5(face-up) cl=1/1/1",
+      "sensor_page_hid_stop": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=1928/1928/31 err=0/0/0 orient=5(face-up) samples=1928/1928",
+      "battery_refused_count": 0,
+      "battery_published_cycles": 29,
+      "battery_first_published": "ELDEN_BATTERY published cycle=4 percent=43 mv=3834 ma=-1145 temp-centi-C=3190 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5535 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "battery_last_published": "ELDEN_BATTERY published cycle=32 percent=42 mv=3828 ma=-1406 temp-centi-C=3270 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5521 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "bt_state": "Update Dynamic Store with state On value 1",
+      "p2_wifi_live": "ELDEN_WIFI_RUNTIME live stage=4 error=0 rounds=3487 irq=53 vectors=7 bss=32 repeats=34",
+      "touch": "ELDEN_TOUCH frames=2560 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=0,0,0,0",
+      "outside_ram": "memory outside the span: 216064 pages adopted, 0 refused",
+      "early_wdt": "ELDEN_EARLY_WDT handoff_disable rc=0; handoff_restore_time rc=0 bark=27000 bite=30000; autoreturn+REBOOT_FENCE active",
+      "smmu": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  ],
+  "stock_android_restore": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "full_readback_verified": true,
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_level": 42,
+    "battery_temp_c": 33.3,
+    "battery_mv": 3848,
+    "screen_off_keyevent_223": true
+  }
+}
