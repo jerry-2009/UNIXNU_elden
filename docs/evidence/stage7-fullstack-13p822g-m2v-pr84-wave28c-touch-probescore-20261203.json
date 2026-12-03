@@ -1,0 +1,98 @@
+{
+  "date": "2026-12-03",
+  "wave": "wave28c-touch-probescore",
+  "baseline_commit": "5f5ce829a49a79b2df0b709d99037f90166d6cc9",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "TB322FC",
+    "soc": "SM8750"
+  },
+  "root_cause": {
+    "summary": "Since Wave 24c removed the Generic Desktop/Keyboard (0x01/0x06) collection from NativeHidInput, DriverKit AppleUserHIDEventDriver (IOProbeScore=1) outscored kernel IOHIDEventDriver (IOProbeScore=0) on the separate NT36536 touch digitizer NativeHidInput and hung permanently at state=0 waiting for com.apple.driverkit.AppleUserHIDDrivers. As a result, edge::install() never hooked IOHIDEventDriver (edge=0,0,0,0), ELDEN_HID_EVENT remained 0, and lock-screen touch was unresponsive.",
+    "fix": "Following AG-11 (build_hid_personalities.py) and Switch-LMAO (SwitchHIDDevice.cpp L66, L1018-1064), set exact VendorID=0x17EF and ProductID=0x3653 on NativeHidInput touch digitizer and register a strictly scoped IOHIDEventDriver personality (IOProbeScore=10000, VendorID=0x17EF, ProductID=0x3653, DeviceUsagePairs=[{0x0D, 0x04}]) via gIOCatalogue->addDrivers() before IOHIDDevice::start(), plus eager hasEventDriverCached()/edge::install() in touchOnly tick(), without wildcarding or re-adding any keyboard collection."
+  },
+  "build": {
+    "script": "scripts/build_and_package_stage7_fullstack_13p822g_m2v_pr84_wave28c_touch_probescore.py",
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-13p822g-m2v-pr84-wave28c-touch-probescore-20261203\\boot-signed-fullstack-13p822g-m2v-pr84-wave28c-touch-probescore.img",
+    "image_sha256": "2430fe14aca78df5f98701b2f17da306e03fd8945fd7114ed88aaeea36ba5bfe",
+    "session": "184a8ef4c317aa5d",
+    "boot_args_bytes": 507,
+    "rtc_offset_boot_arg": "erto=1793707239",
+    "rebuilt_scalar_object": "NativeHidInput.late.o (4a81099e6a8d7814..., old=16cefb54b60b8f27...)",
+    "zero_fp_simd_regression": true,
+    "zero_new_mod_init_func": true,
+    "original_regions_preserved": 30,
+    "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd (22f6d1dd69372c45..., untouched)",
+    "zero_audio": true,
+    "max_gain": [0, 0]
+  },
+  "pre_flash_gate": {
+    "adb_verifiedbootstate": "green",
+    "adb_battery_level": 68,
+    "adb_battery_voltage_mv": 4123,
+    "adb_battery_temp_deci_c": 267,
+    "fastboot_boot1_voltage_mv": 4103,
+    "fastboot_boot1_soc_ok": "yes",
+    "fastboot_boot2_voltage_mv": 4084,
+    "fastboot_boot2_soc_ok": "yes"
+  },
+  "hardware_acceptance": {
+    "verdict": "2/2 PASS",
+    "boot1": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave28c-20261203\\boot1\\20261203-134727.bin",
+      "log_bytes": 323507,
+      "log_sha256": "fcc1f088c0b29d1cf049f9df760ce298d73f253b22e7721d49ca81d61fe0f680",
+      "touch_personality": "ELDEN_TOUCH_PERSONALITY add=1 score=10000 vid=0x17ef pid=0x3653 usage=0x0d,0x04",
+      "touch_tree_depth2": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "apple_user_hid_lines": 1,
+      "touch_frames_last": "ELDEN_TOUCH frames=4608 reports=253 contacts=0 hid=253 irq=0 ready=1 edge=1,24,2,0",
+      "elden_hid_event_lines": 48,
+      "rtc_seed": "ELDEN_RTC offset-seed off=1793707239 raw0=0x0027a60a unix=1796305649 lrc=0",
+      "rtc_stop": "ELDEN_RTC stop-probe raw0=0x0027a60a raw1=0x0027a698 delta=142 rrc=0 cmds=8 uncertain=0",
+      "battery_last": "ELDEN_BATTERY published cycle=42 percent=67 mv=4060 ma=-1322 temp-centi-C=2870 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5578 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "gpu_mounted_procs": ["CollectionsPoster", "SpringBoard", "WidgetRenderer_Defa", "adrenoprobed", "backboardd", "mediaserverd"],
+      "gpu_present_accepted": 128,
+      "gpu_present_declined": 0,
+      "motion_hid_stop": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=2755/2755/43 err=0/0/0 orient=5(face-up) samples=2755/2755",
+      "tear_wait_init": "ELDEN_TEAR_WAIT init mode=1 intf=1 vtotal=3400 phys=0xae36000",
+      "locationd_running": true,
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    "boot2": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave28c-20261203\\boot2\\20261203-135225.bin",
+      "log_bytes": 408085,
+      "log_sha256": "ded9497dca4174d8cd67880a5fe14371cd402c0b81b8ac5bbf1053bd7040e5da",
+      "touch_personality": "ELDEN_TOUCH_PERSONALITY add=1 score=10000 vid=0x17ef pid=0x3653 usage=0x0d,0x04",
+      "touch_tree_depth2": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "apple_user_hid_lines": 1,
+      "touch_frames_last": "ELDEN_TOUCH frames=4608 reports=117 contacts=0 hid=117 irq=0 ready=1 edge=1,37,2,0",
+      "elden_hid_event_lines": 48,
+      "rtc_stop": "ELDEN_RTC stop-probe raw0=0x0027a734 raw1=0x0027a7c1 delta=141 rrc=0 cmds=8 uncertain=0",
+      "battery_last": "ELDEN_BATTERY published cycle=45 percent=66 mv=4047 ma=-1515 temp-centi-C=3050 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5613 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "gpu_mounted_procs": ["CollectionsPoster", "InputUI", "Preferences", "SpringBoard", "WidgetRenderer_Defa", "adrenoprobed", "backboardd", "mediaserverd"],
+      "gpu_present_accepted": 128,
+      "gpu_present_declined": 0,
+      "motion_hid_stop": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=2738/2738/43 err=0/0/0 orient=5(face-up) samples=2738/2738",
+      "tear_wait_init": "ELDEN_TEAR_WAIT init mode=1 intf=1 vtotal=3400 phys=0xae36000",
+      "locationd_running": true,
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  },
+  "stock_restoration": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "ro_boot_verifiedbootstate": "green",
+    "battery_level_percent": 66,
+    "battery_voltage_mv": 4071,
+    "battery_temp_deci_c": 307,
+    "usb_powered": true,
+    "screen_off_keyevent_223": true
+  }
+}

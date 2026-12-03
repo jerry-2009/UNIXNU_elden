@@ -6,8 +6,14 @@
 #include <IOKit/IOBufferMemoryDescriptor.h>
 #include <IOKit/IOWorkLoop.h>
 #include <IOKit/IOTimerEventSource.h>
+#include <libkern/c++/OSArray.h>
+#include <libkern/c++/OSDictionary.h>
+#include <libkern/c++/OSNumber.h>
 #include <libkern/c++/OSString.h>
 #include <libkern/c++/OSIterator.h>
+class IOCatalogue;
+extern IOCatalogue *gIOCatalogue;
+extern "C" bool elden_touch_catalogue_add(IOCatalogue *,OSArray *,bool) __asm__("__ZN11IOCatalogue10addDriversEP7OSArrayb");
 extern "C" void native_hid_input_observed(unsigned,int);
 extern "C" void native_hid_live_checkpoint(IOService *);
 extern "C" bool native_hid_input_requested(void);
@@ -157,6 +163,51 @@ static void install(IORegistryEntry *driver) {
     native_touch_edge_stats[0]=1;
 }
 }  // namespace edge
+static constexpr uint32_t kEldenTouchVendorID=0x17efu;
+static constexpr uint32_t kEldenTouchProductID=0x3653u;
+static constexpr uint32_t kEldenTouchProbeScore=10000u;
+static bool registerTouchEventDriverPersonality() {
+    static bool registered=false;
+    if(registered)return true;
+    if(!gIOCatalogue)return false;
+    OSDictionary *dict=OSDictionary::withCapacity(8);
+    OSDictionary *pair=OSDictionary::withCapacity(2);
+    OSArray *pairs=OSArray::withCapacity(1);
+    OSArray *personalities=OSArray::withCapacity(1);
+    const OSNumber *page=OSNumber::withNumber(0x0du,32);
+    const OSNumber *usage=OSNumber::withNumber(0x04u,32);
+    const OSNumber *vendor=OSNumber::withNumber(kEldenTouchVendorID,32);
+    const OSNumber *product=OSNumber::withNumber(kEldenTouchProductID,32);
+    const OSNumber *score=OSNumber::withNumber(kEldenTouchProbeScore,32);
+    const OSString *ioClass=OSString::withCString("IOHIDEventDriver");
+    const OSString *provider=OSString::withCString("IOHIDInterface");
+    const OSString *bundle=OSString::withCString("com.apple.iokit.IOHIDFamily");
+    bool ok=dict && pair && pairs && personalities && page && usage &&
+            vendor && product && score && ioClass && provider && bundle;
+    if(ok) {
+        ok=pair->setObject("DeviceUsagePage",page) &&
+           pair->setObject("DeviceUsage",usage) &&
+           pairs->setObject(pair) &&
+           dict->setObject("IOClass",ioClass) &&
+           dict->setObject("IOProviderClass",provider) &&
+           dict->setObject("CFBundleIdentifier",bundle) &&
+           dict->setObject("IOProbeScore",score) &&
+           dict->setObject("VendorID",vendor) &&
+           dict->setObject("ProductID",product) &&
+           dict->setObject("DeviceUsagePairs",pairs) &&
+           personalities->setObject(dict) &&
+           elden_touch_catalogue_add(gIOCatalogue,personalities,false);
+    }
+    OSSafeReleaseNULL(personalities);OSSafeReleaseNULL(dict);OSSafeReleaseNULL(pair);OSSafeReleaseNULL(pairs);
+    OSSafeReleaseNULL(page);OSSafeReleaseNULL(usage);OSSafeReleaseNULL(vendor);OSSafeReleaseNULL(product);
+    OSSafeReleaseNULL(score);OSSafeReleaseNULL(ioClass);OSSafeReleaseNULL(provider);OSSafeReleaseNULL(bundle);
+    if(ok)registered=true;
+    char line[160];
+    int n=snprintf(line,sizeof(line),"\nELDEN_TOUCH_PERSONALITY add=%u score=%u vid=0x%04x pid=0x%04x usage=0x0d,0x04\n",
+        (unsigned)ok,(unsigned)kEldenTouchProbeScore,(unsigned)kEldenTouchVendorID,(unsigned)kEldenTouchProductID);
+    if(n>0 && (unsigned)n<sizeof(line))edge::elden_usb_preview_line(line,(unsigned)n);
+    return ok;
+}
 class NativeHidInput : public IOHIDDevice {
     OSDeclareDefaultStructors(NativeHidInput)
     IOWorkLoop *inputLoop=nullptr;
@@ -293,7 +344,7 @@ class NativeHidInput : public IOHIDDevice {
     static void tick(OSObject *owner,IOTimerEventSource *source) {
         NativeHidInput *self=OSDynamicCast(NativeHidInput,owner);if(!self)return;
         native_hid_live_checkpoint(self);
-        if(self->touchOnly){source->setTimeoutMS(1000);return;}
+        if(self->touchOnly){self->hasEventDriverCached();source->setTimeoutMS(1000);return;}
         if(!self->down && !hasEventDriver(self,4)) {
             native_hid_input_observed(3,0);
             source->setTimeoutMS(1000);
@@ -343,7 +394,14 @@ public:
         // report's fingers as one digitizer collection with a child per finger. Without it a touch screen gets one event per finger,
         // and backboardd takes each as the whole touch set, so no two fingers are ever down together for UIKit (no pinch, no
         // multi-finger or system gestures).
-        if(touchOnly||touchEnabled){setProperty("Built-In",true);setProperty("DisplayIntegrated",true);setProperty("DigitizerCollectionDispatch",true);}
+        if(touchOnly||touchEnabled){
+            setProperty("VendorID",(unsigned long long)kEldenTouchVendorID,32);
+            setProperty("ProductID",(unsigned long long)kEldenTouchProductID,32);
+            setProperty("Built-In",true);
+            setProperty("DisplayIntegrated",true);
+            setProperty("DigitizerCollectionDispatch",true);
+            registerTouchEventDriverPersonality();
+        }
         if(!IOHIDDevice::start(provider))return false;
         timer=IOTimerEventSource::timerEventSource(this,tick);
         if(!timer || inputLoop->addEventSource(timer)!=kIOReturnSuccess) {
