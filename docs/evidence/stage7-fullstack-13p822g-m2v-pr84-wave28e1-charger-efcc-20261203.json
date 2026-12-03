@@ -1,0 +1,98 @@
+{
+  "date": "2026-12-03",
+  "wave": "wave28e1-charger-efcc",
+  "baseline_commit": "28719fd93951982830ccf9e748fd03c9de235d7d",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "TB322FC",
+    "soc": "SM8750"
+  },
+  "summary": {
+    "changes": "Integrated AG-22 pure scalar C11 EldenChargerEfccFsm (drivers/EldenPmicGlink/EldenChargerEfccFsm.{h,c} + TestChargerEfccFsm.c), LinkSource.py (GLINK disconnect anti-sticky inhibit recovery), and PdHighIclSource.py with independent efcc=1 boot-arg gate into libEldenPmicClient.a. Champion default efcc=0 enforces 100% read-only charger SET=0 / writes=0.",
+    "short_edge_9v_pd_note": "During unattended verification, hardware telemetry showed usb2=0 wls-on=0 (only long-edge host USB 5V/900mA connected); the >=10 min single-port short-edge 9V PD net-positive charging capture remains pending short-edge 9V PD cable connection (grouped with Wave 28e-2)."
+  },
+  "build": {
+    "script": "scripts/build_and_package_stage7_fullstack_13p822g_m2v_pr84_wave28e1_charger_efcc.py",
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-13p822g-m2v-pr84-wave28e1-charger-efcc-20261203\\boot-signed-fullstack-13p822g-m2v-pr84-wave28e1-charger-efcc.img",
+    "image_sha256": "39fce9aec6912f2487e5d848ec67f5e6f855878766731660c17c3bc81e6f0963",
+    "session": "bafe15c4a0ee247f",
+    "boot_args_bytes": 507,
+    "default_efcc": 0,
+    "rebuilt_scalar_objects": [
+      "ChargePolicy.o (02521bb3fe4540ba...)",
+      "PdBootstrap.o (3dab0bceb1d86868...)",
+      "UsbIcl.o (4d9b73627fa359e6...)",
+      "EldenChargerEfccFsm.o (50332c4be6ec0bf2...)",
+      "PmicClient.o (c8bf3e4805f7d11f...)"
+    ],
+    "host_unit_test": "TestChargerEfccFsm.c PASSED (10k randomized efcc=0 zero-write fuzz + efcc=1 stepping/fault-13A-restore/hysteresis/anti-spoof)",
+    "zero_fp_simd_regression": true,
+    "zero_new_mod_init_func": true,
+    "original_regions_preserved": 30,
+    "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd (22f6d1dd69372c45..., untouched)",
+    "zero_audio": true,
+    "max_gain": [0, 0]
+  },
+  "pre_flash_gate": {
+    "adb_verifiedbootstate": "green",
+    "adb_battery_level": 69,
+    "adb_battery_voltage_mv": 4129,
+    "adb_battery_temp_deci_c": 279
+  },
+  "hardware_acceptance": {
+    "verdict": "2/2 PASS (efcc=0 read-only gate & zero regression)",
+    "boot1": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave28e1-20261203\\boot1\\20261203-150954.bin",
+      "log_bytes": 201709,
+      "log_sha256": "5f6cd2bc66fe912bdfa2c40e31867378938306e32330f4a5b506a99610792251",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "fcc_lim_lines": 0,
+      "battery_last": "ELDEN_BATTERY published cycle=18 percent=70 mv=4088 ma=-1301 temp-centi-C=2750 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5569 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "pd_high_icl": "ELDEN_PD_HIGH_ICL budget=500000 phase=0 restored=0 usb2=0 wls-on=0 wls-uv=0 wls-ua=0 icl-get=0",
+      "apple_user_hid_lines": 0,
+      "touch_tree_depth2": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "motion_stop": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=941/941/15 err=0/0/0 orient=5(face-up) samples=941/941",
+      "rtc_seed": "ELDEN_RTC offset-seed off=1793707239 raw0=0x0027b95b unix=1796310594 lrc=0",
+      "rtc_stop": "ELDEN_RTC stop-probe raw0=0x0027b95b raw1=0x0027b9a0 delta=69 rrc=0 cmds=8 uncertain=0",
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "tear_wait_init": "ELDEN_TEAR_WAIT init mode=1 intf=1 vtotal=3400 phys=0xae36000",
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    "boot2": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave28e1-20261203\\boot2\\20261203-151154.bin",
+      "log_bytes": 202655,
+      "log_sha256": "9d2671f893d22308ba57b3f079b47b9822627fa260d5af3ea9d3bae0e5f1100b",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "fcc_lim_lines": 0,
+      "battery_last": "ELDEN_BATTERY published cycle=19 percent=69 mv=4079 ma=-1551 temp-centi-C=2850 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5548 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "pd_high_icl": "ELDEN_PD_HIGH_ICL budget=500000 phase=0 restored=0 usb2=0 wls-on=0 wls-uv=0 wls-ua=0 icl-get=0",
+      "apple_user_hid_lines": 0,
+      "touch_tree_depth2": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "motion_stop": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=942/942/15 err=0/0/0 orient=5(face-up) samples=942/942",
+      "rtc_seed": "ELDEN_RTC offset-seed off=1793707239 raw0=0x0027b9d3 unix=1796310714 lrc=0",
+      "rtc_stop": "ELDEN_RTC stop-probe raw0=0x0027b9d3 raw1=0x0027ba19 delta=70 rrc=0 cmds=8 uncertain=0",
+      "gpu_present_accepted": 128,
+      "gpu_present_declined": 0,
+      "tear_wait_init": "ELDEN_TEAR_WAIT init mode=1 intf=1 vtotal=3400 phys=0xae36000",
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  },
+  "stock_restoration": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "ro_boot_verifiedbootstate": "green",
+    "battery_level_percent": 69,
+    "battery_voltage_mv": 4103,
+    "battery_temp_deci_c": 291,
+    "usb_powered": true,
+    "screen_off_keyevent_223": true
+  }
+}
