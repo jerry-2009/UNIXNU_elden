@@ -1,0 +1,97 @@
+{
+  "date": "2026-12-04",
+  "wave": "wave30c-vfs-seqlock-and-touch-fix",
+  "baseline_commit": "0519ef4",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "TB322FC",
+    "soc": "SM8750"
+  },
+  "summary": {
+    "changes": "1) Fixed Wave 30a touch route -16 (EBUSY) regression by rebuilding EldenNvtDmaRoute.o via drivers/EldenSmmu/TouchSource.py::route(), preserving BOTH AG-24 SMMU CR0 key-bit mask AND shared-SMMU expected_read() / elden_touch_route_expected(). 2) Integrated AG-7 lock-free VFS MNT_CPROTECT Seqlock cache (2048 slots / 16 shards, patches/xnu/EldenProtectionCache.{h,c} + TestEldenProtectionCache.c) into kpi_vfs.o (XNU unit 387) with bounded runtime milestone telemetry (ELDEN_VFS_PROTCACHE)."
+  },
+  "build": {
+    "script": "scripts/build_and_package_stage7_fullstack_13p822g_m2v_pr84_wave30c_vfs_seqlock.py",
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-13p822g-m2v-pr84-wave30c-vfs-seqlock-20261203\\boot-signed-fullstack-13p822g-m2v-pr84-wave30c-vfs-seqlock.img",
+    "image_sha256": "79e4715e3cd909d5d6ea48b28e0cdcde9332806e59408142139cfbb9b230b74f",
+    "session": "6d79f149319ae0d6",
+    "boot_args_bytes": 507,
+    "rebuilt_scalar_objects": [
+      "kpi_vfs.o (8d0e3b7ac26e50b1..., old=dd6ff154ff86af2f...)",
+      "EldenNvtDmaRoute.o (3180dff0db1b618c..., derived via drivers/EldenSmmu/TouchSource.py::route())"
+    ],
+    "host_unit_tests": [
+      "TestEldenProtectionCache.c PASSED"
+    ],
+    "zero_fp_simd_regression": true,
+    "zero_new_mod_init_func": true,
+    "original_regions_preserved": 30,
+    "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd (22f6d1dd69372c45..., untouched)",
+    "zero_audio": true,
+    "max_gain": [0, 0]
+  },
+  "pre_flash_gate": {
+    "adb_verifiedbootstate": "green",
+    "adb_battery_level": 69,
+    "adb_battery_voltage_mv": 4127,
+    "adb_battery_temp_deci_c": 285
+  },
+  "hardware_acceptance": {
+    "verdict": "2/2 PASS (Touch error=0 stage=8/5 restored + VFS Seqlock hits verified)",
+    "boot1": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave30c-fix-20261204\\boot1\\20261203-161602.bin",
+      "log_bytes": 218869,
+      "log_sha256": "a7a8ef828b37b3ceed9006097f75b8b583a0ccda43abcead28e5b07815773269",
+      "touch_stop": "ELDEN_TOUCH stop error=0 protocol-stage=8 platform-stage=5 released=0 quarantine=0 reports=0 invalid=0",
+      "touch_frames": 1761,
+      "vfs_protcache": [
+        "ELDEN_VFS_PROTCACHE hits=26 misses=38 stores=52 stale=0",
+        "ELDEN_VFS_PROTCACHE hits=116 misses=396 stores=76 stale=0",
+        "ELDEN_VFS_PROTCACHE hits=604 misses=1444 stores=141 stale=0"
+      ],
+      "sb_crashes_before_reboot": 0,
+      "smmu_late": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "apple_user_hid_lines": 0,
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    "boot2": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave30c-fix-20261204\\boot2\\20261203-162014.bin",
+      "log_bytes": 177941,
+      "log_sha256": "12d60067af4ad3ff878124d8e56e7b22353ebc650be12e6884f374cdd9cccd86",
+      "touch_stop": "ELDEN_TOUCH stop error=0 protocol-stage=8 platform-stage=5 released=0 quarantine=0 reports=0 invalid=0",
+      "touch_frames": 1758,
+      "vfs_protcache": [
+        "ELDEN_VFS_PROTCACHE hits=25 misses=39 stores=51 stale=0",
+        "ELDEN_VFS_PROTCACHE hits=121 misses=391 stores=72 stale=0",
+        "ELDEN_VFS_PROTCACHE hits=565 misses=1483 stores=132 stale=0"
+      ],
+      "sb_crashes_before_reboot": 0,
+      "smmu_late": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "apple_user_hid_lines": 0,
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  },
+  "stock_restoration": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "ro_boot_verifiedbootstate": "green",
+    "battery_level_percent": 67,
+    "battery_voltage_mv": 4089,
+    "battery_temp_deci_c": 303,
+    "usb_powered": true,
+    "screen_off_keyevent_223": true
+  }
+}
