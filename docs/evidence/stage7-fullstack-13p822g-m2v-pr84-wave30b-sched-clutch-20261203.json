@@ -1,0 +1,90 @@
+{
+  "date": "2026-12-03",
+  "wave": "wave30b-sched-clutch",
+  "baseline_commit": "7799a21",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "TB322FC",
+    "soc": "SM8750"
+  },
+  "summary": {
+    "changes": "Integrated AG-12 8-core SM8750 sched_clutch DF starvation cap (patches/xnu/EldenSchedClutchPolicy.h + TestSchedClutchPolicy.c) into osfmk/kern/sched_clutch.c (XNU unit 106), capping pending ageout bucket_load at 2 * 8 = 16 across both CONFIG_SCHED_EDGE and non-EDGE paths.",
+    "verification_scope_note": "2/2 cold boot verified 0 SpringBoard crashes before reboot, 0 Panic/SMMU/SError, and higher boot-window persist throughput (50496/34063 writes). Interactive Settings/Photos UI stress and remaining Wave 30 items (AG-7/24 VFS Seqlock, AG-10 monotonicclock, AG-13 bindfs, AG-3/8 UI/wallpaper) remain to be integrated and functionally verified in Wave 30c."
+  },
+  "build": {
+    "script": "scripts/build_and_package_stage7_fullstack_13p822g_m2v_pr84_wave30b_sched_clutch.py",
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-13p822g-m2v-pr84-wave30b-sched-clutch-20261203\\boot-signed-fullstack-13p822g-m2v-pr84-wave30b-sched-clutch.img",
+    "image_sha256": "2abc81972044407cfe889b2051ad9d4dc8e5d0d7fa8123347bac80580566cc0b",
+    "session": "8d924b6c10bb60dd",
+    "boot_args_bytes": 507,
+    "rebuilt_scalar_objects": [
+      "sched_clutch.o (508534cd71d8fe08..., old=793065af1057c750...)"
+    ],
+    "host_unit_tests": [
+      "TestSchedClutchPolicy.c PASSED"
+    ],
+    "full_drivers_guardrails_scan": {
+      "files_scanned": 831,
+      "charger_write_violations": 0,
+      "haptics_gain_violations": 0,
+      "hotpath_sleep_findings": 10,
+      "report_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave30b-20261203\\guardrails-drivers-full.json"
+    },
+    "zero_fp_simd_regression": true,
+    "zero_new_mod_init_func": true,
+    "original_regions_preserved": 30,
+    "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd (22f6d1dd69372c45..., untouched)",
+    "zero_audio": true,
+    "max_gain": [0, 0]
+  },
+  "pre_flash_gate": {
+    "adb_verifiedbootstate": "green",
+    "adb_battery_level": 69,
+    "adb_battery_voltage_mv": 4132,
+    "adb_battery_temp_deci_c": 283
+  },
+  "hardware_acceptance": {
+    "verdict": "2/2 COLD-BOOT PASS (UI interactive stress pending Wave 30c)",
+    "boot1": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave30b-20261203\\boot1\\20261203-153340.bin",
+      "log_bytes": 192610,
+      "log_sha256": "1ea22911fef818bea4ff73a9c6309f874db3c4778f3d53d2907a72190e71c8e2",
+      "sb_crashes_before_reboot": 0,
+      "persist_summary": "ELDEN_DATA_PERSIST_SUMMARY state=2 writes=50496 syncs=10953 present=523475 errors=0",
+      "smmu_late": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "apple_user_hid_lines": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    "boot2": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave30b-20261203\\boot2\\20261203-153533.bin",
+      "log_bytes": 186461,
+      "log_sha256": "ca464d86a9732a8884158d7b6e4589650c013e69944815698a1b4ae757848a51",
+      "sb_crashes_before_reboot": 0,
+      "persist_summary": "ELDEN_DATA_PERSIST_SUMMARY state=2 writes=34063 syncs=4640 present=523475 errors=0",
+      "smmu_late": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "apple_user_hid_lines": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  },
+  "stock_restoration": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "ro_boot_verifiedbootstate": "green",
+    "battery_level_percent": 68,
+    "battery_voltage_mv": 4118,
+    "battery_temp_deci_c": 293,
+    "usb_powered": true,
+    "screen_off_keyevent_223": true
+  }
+}
