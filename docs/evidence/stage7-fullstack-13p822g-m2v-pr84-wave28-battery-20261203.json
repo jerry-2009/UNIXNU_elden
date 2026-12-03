@@ -1,0 +1,140 @@
+{
+  "wave": "wave28-battery-builtin-bootargs",
+  "baseline_commit": "e8329d4",
+  "device": "HA2A1PT2",
+  "accepted_static": true,
+  "accepted_live": true,
+  "cold_boot_pass_rate": "2/2",
+  "summary": "Ported UniXNU-sheng PE_builtin_boot_args weak-fallback into pexpert/gen/bootargs.c (unit 968) and strong char PE_builtin_boot_args[] into EldenWatchdogPolicy.inc (unit 584, 28 kernel-only static board switches, 519 B), slashing DarwinBoot command-line boot_args from 1011 B to 491 B (saved 520 B under 1023 B ceiling) while preserving Wave 24d BatteryRuntime.cpp default contract (profile=1, multiplier=-1) + UniXNU-sheng PR #147 read-only AppleRawExternalConnected & non-PD adapter power validation (charger SET=0 / writes=0) and 100% of Wave 25c-4i champion capabilities.",
+  "image_name": "boot-signed-fullstack-13p822g-m2v-pr84-wave28-battery.img",
+  "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-13p822g-m2v-pr84-wave28-battery-20261203\\boot-signed-fullstack-13p822g-m2v-pr84-wave28-battery.img",
+  "image_sha256": "4578161759cb4374f24eef1e2f17e11e8eb4707f983fadc8a2ae5876063948f8",
+  "session": "4e78fbdf34048563",
+  "boot_args_bytes": 491,
+  "boot_args_saved_bytes_vs_1011": 520,
+  "pe_builtin_boot_args": {
+    "enabled": true,
+    "token_count": 28,
+    "bytes": 519,
+    "symbol_line": "fffffff007ed4f7c D _PE_builtin_boot_args"
+  },
+  "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd",
+  "uefi_fd_sha256": "22f6d1dd69372c45a249e88ad90619fe43819bd6ae1376a7ac42276c6f37ebc5",
+  "avb": {
+    "rollback_index": 1738713600,
+    "rollback_index_location": 0,
+    "parent_boot_chain_location": 3
+  },
+  "battery_contract": {
+    "default_profile": 1,
+    "default_current_multiplier": -1,
+    "apple_raw_external_connected": true,
+    "non_pd_power_validation": true,
+    "charger_set_writes": 0
+  },
+  "rebuilt_scalar_objects": {
+    "bootargs.o": "c7f1894dfe2f6590ed10bb97f5fd91defc35dc5eb9e3c04029317c02e381d894",
+    "bootargs.orig.o": "d322235cdd3a3c85",
+    "kern_exec.o": "b2199688de24f0f62f41fb9d40f8f92bb407ce38dce6e3c0477d3f4c417733a8",
+    "kern_exec.w25c4i.o": "d89d7efb92e9e29665bf153c34be0be6da2fe0cd2eaaa64bef7fa3e4fbabdc75",
+    "native.macho": "02f2068abd91f171371fa34fe4710e626892504f61aa5ff380376c769820c0d6",
+    "entry_kernel.macho": "ed7fd09d51020f98eb386927ef54e5897c240b1444e5478973ca1c1f2f686140",
+    "zero_fp_simd_regression": true,
+    "zero_new_mod_init_func": true,
+    "original_regions_preserved": 30
+  },
+  "hardware_redlines": {
+    "zero_audio": true,
+    "elden_haptics_has_limits": 0,
+    "max_gain": [
+      0,
+      0
+    ],
+    "charger_read_only": true
+  },
+  "pre_flash_gate": {
+    "verifiedbootstate": "green",
+    "battery_level": 61,
+    "battery_temp_c": 30.9,
+    "battery_mv_adb": 4049,
+    "battery_mv_fastboot_boot1": 4027,
+    "battery_mv_fastboot_boot2": 4015,
+    "battery_soc_ok": "yes",
+    "full_readback_verified": true
+  },
+  "boots": [
+    {
+      "boot_index": 1,
+      "raw_log": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave28-20261203\\boot1\\20261203-111009.bin",
+      "serial_bytes": 252101,
+      "watchdog_policy": "ELDEN_BOOT watchdog launch policy status=0 reused=1 unported-services=1 (nehelper+lite27+fairplaydA2+chronod+liveactivitiesd; locationd+bluetoothd=enabled)",
+      "dataprotect_first": "ELDEN_DATAPROTECT emulated first op=setattr class=4",
+      "apfs_is_valid_class_count": 0,
+      "locationd_started": true,
+      "battery_ready": "ELDEN_BATTERY ready; registration waits for complete qualified readings; charger SET=0",
+      "battery_refused_count": 0,
+      "battery_published_count": 28,
+      "battery_first": "ELDEN_BATTERY published cycle=4 percent=61 mv=4004 ma=-771 temp-centi-C=3130 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5559 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "battery_last": "ELDEN_BATTERY published cycle=32 percent=60 mv=3996 ma=-1412 temp-centi-C=3250 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5561 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "battery_writes_nonzero": 0,
+      "battery_raw_ext_one_count": 28,
+      "gpu_uc_mounts": [
+        "adrenoprobed",
+        "backboardd",
+        "mediaserverd",
+        "SpringBoard",
+        "WidgetRenderer_Defa",
+        "CollectionsPoster"
+      ],
+      "gpu_present": "ELDEN_DISPLAY gpu_present accepted=64 declined=0 early_retires=0 early_fail=0",
+      "gpu_copy_samples": 9,
+      "gpu_copy_median_ms": 1.059,
+      "motion_hid": "ELDEN_MOTION_HID stats pub=1/1/1 bound=1/1/1 sent=1950/1949/31 err=0/0/0 drop=0/0/0 orient=5(face-up) cl=1/1/1",
+      "tear_wait_init": "ELDEN_TEAR_WAIT init mode=1 intf=1 vtotal=3400 phys=0xae36000",
+      "tear_wait_tripped": 0,
+      "panic_smmu_serror": 0
+    },
+    {
+      "boot_index": 2,
+      "raw_log": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave28-20261203\\boot2\\20261203-111524.bin",
+      "serial_bytes": 222540,
+      "watchdog_policy": "ELDEN_BOOT watchdog launch policy status=0 reused=1 unported-services=1 (nehelper+lite27+fairplaydA2+chronod+liveactivitiesd; locationd+bluetoothd=enabled)",
+      "dataprotect_first": "ELDEN_DATAPROTECT emulated first op=setattr class=4",
+      "apfs_is_valid_class_count": 0,
+      "locationd_started": true,
+      "battery_ready": "ELDEN_BATTERY ready; registration waits for complete qualified readings; charger SET=0",
+      "battery_refused_count": 0,
+      "battery_published_count": 28,
+      "battery_first": "ELDEN_BATTERY published cycle=4 percent=60 mv=3995 ma=-1074 temp-centi-C=3270 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5556 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "battery_last": "ELDEN_BATTERY published cycle=31 percent=59 mv=3987 ma=-1352 temp-centi-C=3370 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5545 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "battery_writes_nonzero": 0,
+      "battery_raw_ext_one_count": 28,
+      "gpu_uc_mounts": [
+        "adrenoprobed",
+        "backboardd",
+        "mediaserverd",
+        "SpringBoard",
+        "WidgetRenderer_Defa",
+        "CollectionsPoster"
+      ],
+      "gpu_present": "ELDEN_DISPLAY gpu_present accepted=64 declined=0 early_retires=0 early_fail=0",
+      "gpu_copy_samples": 9,
+      "gpu_copy_median_ms": 1.063,
+      "motion_hid": "ELDEN_MOTION_HID stats pub=1/1/1 bound=1/1/1 sent=1950/1949/31 err=0/0/0 drop=0/0/0 orient=5(face-up) cl=1/1/1",
+      "tear_wait_init": "ELDEN_TEAR_WAIT init mode=1 intf=1 vtotal=3400 phys=0xae36000",
+      "tear_wait_tripped": 0,
+      "panic_smmu_serror": 0
+    }
+  ],
+  "post_test_stock_restore": {
+    "stock_image": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\signing\\phase5_resign\\boot_signed.img",
+    "stock_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "full_readback_verified": true,
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_level": 59,
+    "battery_voltage_mv": 4005,
+    "battery_temp_c": 33.9,
+    "screen_off_keyevent_223": true
+  }
+}
