@@ -452,25 +452,8 @@ static uint64_t gEmo2Owner = 0;
 static uint64_t gEmo2Epoch = 0;
 static uint64_t gEmo2CookieSeq = 0;
 static uint32_t gEmo2Adopted = 0;
-static EldenMotionNativeProducer gEmo2HidProducer = {};
-static uint32_t gEmo2HidStarted = 0;
-static uint32_t gEmo2HidBound = 0;
-static uint32_t gEmo2AccelSamples = 0;
-static uint32_t gEmo2GyroSamples = 0;
 static uint32_t gEmo2RpcQuiet = 0;
 static uint32_t gEmo2SuidEnumCount = 0;
-static EldenMotionRotation gEmo2Rotation = {};
-
-static uint32_t emo2_isqrt64(uint64_t x) {
-    uint64_t r = 0, bit = 1ULL << 62;
-    while (bit > x) bit >>= 2;
-    while (bit) {
-        if (x >= r + bit) { x -= r + bit; r = (r >> 1) + bit; }
-        else r >>= 1;
-        bit >>= 2;
-    }
-    return (uint32_t)r;
-}
 
 static int32_t emo2_f32_to_q16(uint32_t bits) {
     int exponent = (int)((bits >> 23) & 255u);
@@ -563,13 +546,23 @@ static int emo2_board_qualify(void *, uint64_t owner, uint64_t epoch, unsigned k
     }
     mlog("\nELDEN_MOTION_EMO2 mount kind=%u fb_rot=%u mount=%d,%d,%d\n",
          kind, (fb_rot == 1 || fb_rot == 3) ? fb_rot : 0U, (int)out->mount[0], (int)out->mount[1], (int)out->mount[2]);
-    int32_t lo = emo2_f32_to_q16(attrs->ranges[0][0]);
-    int32_t hi = emo2_f32_to_q16(attrs->ranges[0][1]);
-    if (lo == INT32_MIN || hi == INT32_MIN) return -84;
-    int64_t maxv = -(int64_t)lo;
-    if (hi > maxv) maxv = hi;
-    if (maxv <= 0 || maxv > 1000LL * 65536LL) return -22;
-    out->max_abs_q16 = (int32_t)maxv;
+    unsigned rcount = attrs->range_count;
+    if (rcount > EldenSscMaxRanges) rcount = EldenSscMaxRanges;
+    int64_t best_maxv = 0;
+    for (unsigned ri = 0; ri < rcount; ++ri) {
+        int32_t lo = emo2_f32_to_q16(attrs->ranges[ri][0]);
+        int32_t hi = emo2_f32_to_q16(attrs->ranges[ri][1]);
+        if (lo == INT32_MIN || hi == INT32_MIN) return -84;
+        int64_t maxv = -(int64_t)lo;
+        if (hi > maxv) maxv = hi;
+        if (maxv > best_maxv && maxv <= 1000LL * 65536LL) {
+            best_maxv = maxv;
+        }
+    }
+    if (best_maxv <= 0 || best_maxv > 1000LL * 65536LL) return -22;
+    out->max_abs_q16 = (int32_t)best_maxv;
+    mlog("\nELDEN_MOTION_EMO2 qualify-range kind=%u count=%u max_abs_q16=%d\n",
+         kind, rcount, out->max_abs_q16);
     return 0;
 }
 
@@ -789,61 +782,6 @@ extern "C" void elden_motion_emo2_log_pkt(const char *tag, int rc, unsigned conn
 }
 
 
-extern "C" int elden_motion_native_hid_start(const EldenMotionNativeProducer *p) {
-    if (!p || !p->demand) return -22;
-    gEmo2HidProducer = *p;
-    __atomic_store_n(&gEmo2HidStarted, 1u, __ATOMIC_RELEASE);
-    mlog("\nELDEN_MOTION_EMO2 hid-start accel_suid=%016llx:%016llx gyro_suid=%016llx:%016llx\n",
-         (unsigned long long)p->suid[0].high, (unsigned long long)p->suid[0].low,
-         (unsigned long long)p->suid[1].high, (unsigned long long)p->suid[1].low);
-    return 0;
-}
-
-extern "C" int elden_motion_native_hid_bind(uint64_t owner, uint64_t epoch) {
-    if (!__atomic_load_n(&gEmo2HidStarted, __ATOMIC_ACQUIRE)) return -19;
-    if (owner != gEmo2HidProducer.owner || epoch != gEmo2HidProducer.epoch) return -116;
-    uint32_t expected = 0;
-    if (__atomic_compare_exchange_n(&gEmo2HidBound, &expected, 1u, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-        int rc1 = gEmo2HidProducer.demand(gEmo2HidProducer.context, owner, epoch, EldenMotionAccel, 10u);
-        int rc2 = gEmo2HidProducer.demand(gEmo2HidProducer.context, owner, epoch, EldenMotionGyro, 10u);
-        mlog("\nELDEN_MOTION_EMO2 hid-bind demand10hz accel_rc=%d gyro_rc=%d\n", rc1, rc2);
-    }
-    return 1;
-}
-
-extern "C" int elden_motion_native_hid_packet(const EldenMotionSample *s) {
-    if (!s) return -22;
-    if (s->kind == EldenMotionAccel) {
-        uint32_t cnt = __atomic_add_fetch(&gEmo2AccelSamples, 1u, __ATOMIC_ACQ_REL);
-        int32_t axis = 0;
-        (void)elden_motion_rotation(&gEmo2Rotation, s, 300000u, &axis);
-        if (cnt <= 8u || (cnt % 50u == 0u)) {
-            int64_t x = s->q16[0], y = s->q16[1], z = s->q16[2];
-            uint64_t mag_q16 = emo2_isqrt64((uint64_t)(x * x + y * y + z * z));
-            uint32_t mag_mms2 = (uint32_t)((mag_q16 * 1000ULL) >> 16);
-            mlog("\nELDEN_MOTION_EMO2 sample kind=accel n=%u q16=%d,%d,%d mag_mms2=%u ts=%llu rot=%d\n",
-                 cnt, s->q16[0], s->q16[1], s->q16[2], mag_mms2,
-                 (unsigned long long)s->timestamp_ticks, axis);
-        }
-    } else if (s->kind == EldenMotionGyro) {
-        uint32_t cnt = __atomic_add_fetch(&gEmo2GyroSamples, 1u, __ATOMIC_ACQ_REL);
-        if (cnt <= 8u || (cnt % 50u == 0u)) {
-            mlog("\nELDEN_MOTION_EMO2 sample kind=gyro n=%u q16=%d,%d,%d ts=%llu\n",
-                 cnt, s->q16[0], s->q16[1], s->q16[2],
-                 (unsigned long long)s->timestamp_ticks);
-        }
-    }
-    return 0;
-}
-
-extern "C" int elden_motion_native_hid_stop(uint64_t owner, uint64_t epoch) {
-    if (__atomic_load_n(&gEmo2HidStarted, __ATOMIC_ACQUIRE) &&
-        owner == gEmo2HidProducer.owner && epoch == gEmo2HidProducer.epoch && gEmo2HidProducer.demand) {
-        (void)gEmo2HidProducer.demand(gEmo2HidProducer.context, owner, epoch, EldenMotionAccel, 0u);
-        (void)gEmo2HidProducer.demand(gEmo2HidProducer.context, owner, epoch, EldenMotionGyro, 0u);
-    }
-    return 0;
-}
 
 extern "C" void elden_motion_w2_prepare(void) {
     unsigned emo = 0;
@@ -920,8 +858,7 @@ extern "C" int elden_motion_stop_for_reboot(void) {
                 IOSleep(50);
             }
         }
-        mlog("\nELDEN_MOTION_EMO2 stopped ok=%d accel=%u gyro=%u; maps retained\n",
-             ok, __atomic_load_n(&gEmo2AccelSamples, __ATOMIC_ACQUIRE), __atomic_load_n(&gEmo2GyroSamples, __ATOMIC_ACQUIRE));
+        mlog("\nELDEN_MOTION_EMO2 stopped ok=%d; maps retained\n", ok);
         return 0;
     }
     if (gSscPort && __atomic_load_n(&gSscServerUp, __ATOMIC_ACQUIRE)) {

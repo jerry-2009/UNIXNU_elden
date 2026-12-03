@@ -178,7 +178,7 @@ static int report(EldenSsc *s,unsigned conn,const uint8_t *p,size_t n,uint64_t n
         sensor->attrs=attrs;sensor->spec=spec;sensor->attribute_seen=1;sensor->described=1;sensor->qualified=1;readiness(s);
     }
     if(!sensor->qualified||!sensor->active_rate)return 0;
-    EldenMotionSample samples[16];int n_samples=elden_motion_samples(p,n,c->client,&sensor->spec,samples,16);if(n_samples<0)return held(s,n_samples);
+    EldenMotionSample samples[16];int n_samples=elden_motion_samples(p,n,c->client,&sensor->spec,samples,16);if(n_samples<0)return n_samples==EldenMotionMalformed?n_samples:held(s,n_samples);
     uint64_t previous_ssc=sensor->last_ssc,previous_mach=sensor->last_mach;
     uint64_t original[16];
     for(int i=0;i<n_samples;i++){

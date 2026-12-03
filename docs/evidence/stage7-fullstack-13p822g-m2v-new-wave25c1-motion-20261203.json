@@ -1,0 +1,165 @@
+{
+  "wave": "wave25c1-motion",
+  "baseline_commit": "65841ccfff812cead90142216567a2ad8cbb550a",
+  "device": "HA2A1PT2",
+  "accepted_static": true,
+  "accepted_live": true,
+  "cold_boot_pass_rate": "2/2",
+  "image_name": "boot-signed-fullstack-13p822g-m2v-new-wave25c1-motion.img",
+  "image_sha256": "d63a8c32603a7c213a5a3a475747ff3b2479021ba2d7b943d8145c8bc8524a44",
+  "session": "f6c49018298b5554",
+  "boot_args_bytes": 993,
+  "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd",
+  "uefi_fd_sha256": "22f6d1dd69372c45a249e88ad90619fe43819bd6ae1376a7ac42276c6f37ebc5",
+  "avb": {
+    "rollback_index": 1738713600,
+    "footer_location": 0,
+    "parent_boot_chain_location": 3
+  },
+  "fixes": {
+    "w2_motion_probe_max_range": {
+      "file": "drivers/EldenMotion/W2MotionProbe.cpp",
+      "summary": "Select maximum maxv across 0..min(range_count, EldenSscMaxRanges)-1 instead of ranges[0]",
+      "sha256": "ac3be39c95540efa2ae8c768b1159e7c6fcbb17f88ac05d562ceed4b1d3ba73a"
+    },
+    "ssc_malformed_exemption": {
+      "file": "drivers/EldenMotion/Ssc.c",
+      "summary": "Return EldenMotionMalformed (-84) on sample decode without entering permanent EldenSscHeld (motion=6)",
+      "sha256": "85288e55d9030aa55102f8bd1f06987f877b8efcab31c246e41fdea46f0d9df0"
+    },
+    "sensor_page_hid": {
+      "accel": "0x20/0x73 (report 4, 7B, int16 mg, stamped 0xff00/3 + 0x20/0x73)",
+      "gyro": "0x20/0x7a (report 6, 7B, int16 mrad/s, stamped 0xff00/9 + 0x20/0x7a)",
+      "orient": "0x20/0x8a (report 5, 10B, 0xff0c/0x64..0x6a + 0xff00/0x23->0xff15/0x02 64-bit mach_absolute_time())",
+      "host_unit_test_passed": true
+    },
+    "wave24d_preserved": {
+      "elden_battery_default_and_pr147": true,
+      "charger_set_writes": 0,
+      "pure_consumer_control_hid": true,
+      "adt_product_bluetooth_le": 1,
+      "mobilegestalt_cache_unlink_enabled": true,
+      "locationd_disabled": true,
+      "elden_haptics_has_limits": 0,
+      "max_gain": [0, 0],
+      "zero_audio": true,
+      "display_rotation": 0
+    }
+  },
+  "pre_flash_gates": {
+    "boot1": {
+      "date_utc": "2026-12-02",
+      "battery_mv_fastboot": 3958,
+      "battery_soc_ok": "yes",
+      "full_readback_verified": true
+    },
+    "boot2": {
+      "date_utc": "2026-12-03",
+      "verifiedbootstate": "green",
+      "battery_level": 42,
+      "battery_temp_c": 27.1,
+      "battery_mv_adb": 3879,
+      "battery_mv_fastboot": 3859,
+      "battery_mv_flash_write": 3850,
+      "battery_soc_ok": "yes",
+      "owner_authorized_soc_floor": 40,
+      "full_readback_verified": true
+    }
+  },
+  "boots": [
+    {
+      "boot_index": 1,
+      "raw_log": "boot1/20261202-233139.bin",
+      "serial_bytes": 189281,
+      "motion_qualify_accel": "ELDEN_MOTION_EMO2 qualify kind=1 name=icm4x6xa vendor=TDK-Invensense type=accel rates=5 ranges=4 avail=1 phys=1",
+      "motion_qualify_gyro": "ELDEN_MOTION_EMO2 qualify kind=2 name=icm4x6xa vendor=TDK-Invensense type=gyro rates=5 ranges=4 avail=1 phys=1",
+      "motion_status": "ELDEN_MOTION_EMO2 status stage=4 err=0 ep=1 bind=1 list=1 pack=2(err=0,bytes=661117) rpc=7(err=0,calls=3776,opens=657,reads=1407,miss=9) motion=3(err=0,rerr=0,pkts=3912,samp=3890)",
+      "motion_err84_or_held_count": 0,
+      "motion_sample_accel": "ELDEN_MOTION_EMO2 sample kind=accel n=1950 q16=91,-1250,-65273 mag_mms2=996 ts=2362209414 rot=0",
+      "motion_sample_gyro": "ELDEN_MOTION_EMO2 sample kind=gyro n=1950 q16=-1324,59,216 ts=2362209414",
+      "sensor_page_hid_stats": "ELDEN_MOTION_HID stats pub=1/1/1 bound=1/1/1 sent=1950/1949/31 err=0/0/0 drop=0/0/0 orient=5(face-up) cl=1/1/1",
+      "sensor_page_hid_stop": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=1979/1979/31 err=0/0/0 orient=5(face-up) samples=1979/1979",
+      "battery_ready": "ELDEN_BATTERY ready; registration waits for complete qualified readings; charger SET=0",
+      "battery_refused_count": 0,
+      "battery_published_cycles": 29,
+      "battery_first_published": "ELDEN_BATTERY published cycle=4 percent=24 mv=3742 ma=-923 temp-centi-C=3130 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5559 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "battery_last_published": "ELDEN_BATTERY published cycle=32 percent=23 mv=3739 ma=-1373 temp-centi-C=3190 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5513 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "mobilegestalt_cleanup": "ELDEN_BOOT mobilegestalt cache cleanup unlink=2 (absent)",
+      "watchdog_policy": "ELDEN_BOOT watchdog launch policy status=0 reused=1 unported-services=1 (nehelper; locationd=disabled)",
+      "p2_bt_cache": "ELDEN_BT_CACHE stage=5 status=0 bytes=898409 signed-cache=1",
+      "p2_bt_runtime": "ELDEN_BT_RUNTIME prepared=1 error=0 mount-stage=5 job-cache-required=1",
+      "bt_state": "Update Dynamic Store with state On value 1",
+      "p2_wifi_owner": "ELDEN_WIFI_OWNER_LAUNCH accepted pid=39 exact-cdhash=1 RAM-overlay=1 category6-volume-only",
+      "hid_family": "ELDEN_HID family=0 matching=0 original-size=208",
+      "hid_driver": "ELDEN_HID event-driver=1 virtual-source=1",
+      "touch": "ELDEN_TOUCH frames=2816 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=0,0,0,0",
+      "display_rotate": "ELDEN_DISPLAY fb_rotate mode=0 logical=1904x3040 panel=1904x3040 v_rotate=0",
+      "gpu_present": "ELDEN_DISPLAY gpu_present accepted=64 declined=0 early_retires=0 early_fail=0",
+      "gpu_copy_ticks": {
+        "count": 9,
+        "min": 19182,
+        "median": 20987,
+        "max": 139996,
+        "median_ms": 1.093
+      },
+      "outside_ram": "memory outside the span: 216064 pages adopted, 0 refused",
+      "early_wdt": "ELDEN_EARLY_WDT handoff_disable rc=0; handoff_restore_time rc=0 bark=27000 bite=30000; autoreturn+REBOOT_FENCE active",
+      "smmu": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    {
+      "boot_index": 2,
+      "raw_log": "boot2/20261203-023337.bin",
+      "serial_bytes": 236746,
+      "motion_qualify_accel": "ELDEN_MOTION_EMO2 qualify kind=1 name=icm4x6xa vendor=TDK-Invensense type=accel rates=5 ranges=4 avail=1 phys=1",
+      "motion_qualify_gyro": "ELDEN_MOTION_EMO2 qualify kind=2 name=icm4x6xa vendor=TDK-Invensense type=gyro rates=5 ranges=4 avail=1 phys=1",
+      "motion_status": "ELDEN_MOTION_EMO2 status stage=4 err=0 ep=1 bind=1 list=1 pack=2(err=0,bytes=661117) rpc=7(err=0,calls=3776,opens=657,reads=1407,miss=9) motion=3(err=0,rerr=0,pkts=3912,samp=3890)",
+      "motion_err84_or_held_count": 0,
+      "motion_sample_accel": "ELDEN_MOTION_EMO2 sample kind=accel n=1950 q16=-35,-1122,-65401 mag_mms2=998 ts=2363256298 rot=0",
+      "motion_sample_gyro": "ELDEN_MOTION_EMO2 sample kind=gyro n=1950 q16=-1324,129,216 ts=2363256298",
+      "sensor_page_hid_stats": "ELDEN_MOTION_HID stats pub=1/1/1 bound=1/1/1 sent=1950/1950/31 err=0/0/0 drop=0/0/0 orient=5(face-up) cl=1/1/1",
+      "sensor_page_hid_stop": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=1970/1970/31 err=0/0/0 orient=5(face-up) samples=1970/1970",
+      "battery_ready": "ELDEN_BATTERY ready; registration waits for complete qualified readings; charger SET=0",
+      "battery_refused_count": 0,
+      "battery_published_cycles": 29,
+      "battery_first_published": "ELDEN_BATTERY published cycle=4 percent=42 mv=3829 ma=-1226 temp-centi-C=2810 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5517 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "battery_last_published": "ELDEN_BATTERY published cycle=32 percent=41 mv=3822 ma=-1380 temp-centi-C=2910 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5548 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "mobilegestalt_cleanup": "ELDEN_BOOT mobilegestalt cache cleanup unlink=2 (absent)",
+      "watchdog_policy": "ELDEN_BOOT watchdog launch policy status=0 reused=1 unported-services=1 (nehelper; locationd=disabled)",
+      "p2_bt_cache": "ELDEN_BT_CACHE stage=5 status=0 bytes=898409 signed-cache=1",
+      "p2_bt_runtime": "ELDEN_BT_RUNTIME prepared=1 error=0 mount-stage=5 job-cache-required=1",
+      "bt_state": "Update Dynamic Store with state On value 1",
+      "p2_wifi_live": "ELDEN_WIFI_RUNTIME live stage=4 error=0 rounds=3542 irq=53 vectors=7 bss=32 repeats=37",
+      "hid_family": "ELDEN_HID family=0 matching=0 original-size=208",
+      "hid_driver": "ELDEN_HID event-driver=1 virtual-source=1",
+      "touch": "ELDEN_TOUCH frames=2816 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=0,0,0,0",
+      "display_rotate": "ELDEN_DISPLAY fb_rotate mode=0 logical=1904x3040 panel=1904x3040 v_rotate=0",
+      "gpu_present": "ELDEN_DISPLAY gpu_present accepted=64 declined=0 early_retires=0 early_fail=0",
+      "gpu_copy_ticks": {
+        "count": 9,
+        "min": 18403,
+        "median": 20460,
+        "max": 171077,
+        "median_ms": 1.066
+      },
+      "outside_ram": "memory outside the span: 216064 pages adopted, 0 refused",
+      "early_wdt": "ELDEN_EARLY_WDT handoff_disable rc=0; handoff_restore_time rc=0 bark=27000 bite=30000; autoreturn+REBOOT_FENCE active",
+      "smmu": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  ],
+  "stock_android_restore": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "full_readback_verified": true,
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_level": 41,
+    "battery_temp_c": 30.3,
+    "battery_mv": 3844,
+    "screen_off_keyevent_223": true
+  }
+}
