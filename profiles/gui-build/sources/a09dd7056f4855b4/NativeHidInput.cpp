@@ -166,19 +166,23 @@ static void install(IORegistryEntry *driver) {
 static constexpr uint32_t kEldenTouchVendorID=0x17efu;
 static constexpr uint32_t kEldenTouchProductID=0x3653u;
 static constexpr uint32_t kEldenTouchProbeScore=10000u;
-static bool registerTouchEventDriverPersonality() {
-    static bool registered=false;
+static constexpr uint32_t kEldenButtonVendorID=0x17efu;
+static constexpr uint32_t kEldenButtonProductID=0x5102u;
+static constexpr uint32_t kEldenButtonProbeScore=10000u;
+static bool registerScopedEventDriverPersonality(
+    bool &registered,uint32_t vid,uint32_t pid,uint32_t usagePage,uint32_t usageVal,uint32_t probeScore,const char *tag
+) {
     if(registered)return true;
     if(!gIOCatalogue)return false;
     OSDictionary *dict=OSDictionary::withCapacity(8);
     OSDictionary *pair=OSDictionary::withCapacity(2);
     OSArray *pairs=OSArray::withCapacity(1);
     OSArray *personalities=OSArray::withCapacity(1);
-    const OSNumber *page=OSNumber::withNumber(0x0du,32);
-    const OSNumber *usage=OSNumber::withNumber(0x04u,32);
-    const OSNumber *vendor=OSNumber::withNumber(kEldenTouchVendorID,32);
-    const OSNumber *product=OSNumber::withNumber(kEldenTouchProductID,32);
-    const OSNumber *score=OSNumber::withNumber(kEldenTouchProbeScore,32);
+    const OSNumber *page=OSNumber::withNumber(usagePage,32);
+    const OSNumber *usage=OSNumber::withNumber(usageVal,32);
+    const OSNumber *vendor=OSNumber::withNumber(vid,32);
+    const OSNumber *product=OSNumber::withNumber(pid,32);
+    const OSNumber *score=OSNumber::withNumber(probeScore,32);
     const OSString *ioClass=OSString::withCString("IOHIDEventDriver");
     const OSString *provider=OSString::withCString("IOHIDInterface");
     const OSString *bundle=OSString::withCString("com.apple.iokit.IOHIDFamily");
@@ -203,10 +207,18 @@ static bool registerTouchEventDriverPersonality() {
     OSSafeReleaseNULL(score);OSSafeReleaseNULL(ioClass);OSSafeReleaseNULL(provider);OSSafeReleaseNULL(bundle);
     if(ok)registered=true;
     char line[160];
-    int n=snprintf(line,sizeof(line),"\nELDEN_TOUCH_PERSONALITY add=%u score=%u vid=0x%04x pid=0x%04x usage=0x0d,0x04\n",
-        (unsigned)ok,(unsigned)kEldenTouchProbeScore,(unsigned)kEldenTouchVendorID,(unsigned)kEldenTouchProductID);
+    int n=snprintf(line,sizeof(line),"\n%s add=%u score=%u vid=0x%04x pid=0x%04x usage=0x%02x,0x%02x\n",
+        tag,(unsigned)ok,(unsigned)probeScore,(unsigned)vid,(unsigned)pid,(unsigned)usagePage,(unsigned)usageVal);
     if(n>0 && (unsigned)n<sizeof(line))edge::elden_usb_preview_line(line,(unsigned)n);
     return ok;
+}
+static bool registerTouchEventDriverPersonality() {
+    static bool registered=false;
+    return registerScopedEventDriverPersonality(registered,kEldenTouchVendorID,kEldenTouchProductID,0x0du,0x04u,kEldenTouchProbeScore,"ELDEN_TOUCH_PERSONALITY");
+}
+static bool registerButtonEventDriverPersonality() {
+    static bool registered=false;
+    return registerScopedEventDriverPersonality(registered,kEldenButtonVendorID,kEldenButtonProductID,0x0cu,0x01u,kEldenButtonProbeScore,"ELDEN_BUTTON_PERSONALITY");
 }
 class NativeHidInput : public IOHIDDevice {
     OSDeclareDefaultStructors(NativeHidInput)
@@ -366,7 +378,7 @@ public:
     void setTouchOnly() {touchOnly=true;}
     bool secondaryHelper() const {unsigned enabled=0;return touchOnly && PE_parse_boot_argn("elden-touch-helper",&enabled,sizeof(enabled)) && enabled==1;}
     IOWorkLoop *getWorkLoop() const override {return inputLoop;}
-    OSString *newTransportString() const override {return OSString::withCString(touchOnly&&!secondaryHelper()?"SPI":"Virtual");}
+    OSString *newTransportString() const override {return OSString::withCString(touchOnly&&!secondaryHelper()?"SPI":"GPIO");}
     OSString *newProductString() const override {return OSString::withCString(touchOnly?"Lenovo Y700 Touch Screen":"Offline HID input probe");}
     IOReturn newReportDescriptor(IOMemoryDescriptor **out) const override {
         if(!out)return kIOReturnBadArgument;
@@ -390,6 +402,11 @@ public:
         setProperty("Built-In",true);
         unsigned touch=0;
         touchEnabled=PE_parse_boot_argn("sheng-touch-hid",&touch,sizeof(touch)) && touch==1;
+        if(!touchOnly){
+            setProperty("VendorID",(unsigned long long)kEldenButtonVendorID,32);
+            setProperty("ProductID",(unsigned long long)kEldenButtonProductID,32);
+            registerButtonEventDriverPersonality();
+        }
         // DigitizerCollectionDispatch: IOHIDEventDriver (setDigitizerProperties) reads it up the service plane and then sends each
         // report's fingers as one digitizer collection with a child per finger. Without it a touch screen gets one event per finger,
         // and backboardd takes each as the whole touch set, so no two fingers are ever down together for UIKit (no pinch, no

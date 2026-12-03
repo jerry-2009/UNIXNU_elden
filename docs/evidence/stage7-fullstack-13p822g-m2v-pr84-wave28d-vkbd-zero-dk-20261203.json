@@ -1,0 +1,117 @@
+{
+  "date": "2026-12-03",
+  "wave": "wave28d-vkbd-zero-dk",
+  "baseline_commit": "8eea8eb841a1769c309014093376e81590bff02e",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "TB322FC",
+    "soc": "SM8750"
+  },
+  "root_cause": {
+    "summary": "After Wave 28c restored touch via IOProbeScore=10000, two HID gaps remained: (1) all 3 EldenMotion sensors in SensorPageNativeHid.cpp still passed with_kbd_prefix=1, prepending a Generic Desktop/Keyboard (0x01/0x06) collection that caused iPadOS to suppress the on-screen virtual keyboard; (2) the Consumer Control button instance (touchOnly == false, 0x0C/0x01) in NativeHidInput.cpp lacked a scoped IOProbeScore=10000 personality, leaving 1 DriverKit AppleUserHIDEventDriver instance active.",
+    "fix": "In drivers/EldenMotion/SensorPageNativeHid.cpp, set with_kbd_prefix=0, assign VendorID=0x17EF and ProductID=0x5105/0x5106/0x5107 to Accelerometer/Gyroscope/Orientation, and inject strictly scoped IOProbeScore=10000 IOHIDEventDriver personalities via gIOCatalogue->addDrivers() before IOHIDDevice::start(). In profiles/gui-build/sources/a09dd7056f4855b4/NativeHidInput.cpp, assign VendorID=0x17EF, ProductID=0x5102, Transport=GPIO, and a scoped IOProbeScore=10000 IOHIDEventDriver personality for the Consumer Control button instance (0x0C/0x01), reducing system-wide AppleUserHIDEventDriver to 0 with zero keyboard collections."
+  },
+  "build": {
+    "script": "scripts/build_and_package_stage7_fullstack_13p822g_m2v_pr84_wave28d_vkbd_zero_dk.py",
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-13p822g-m2v-pr84-wave28d-vkbd-zero-dk-20261203\\boot-signed-fullstack-13p822g-m2v-pr84-wave28d-vkbd-zero-dk.img",
+    "image_sha256": "cc6bcb8df9b64803ce1ae1870c76e528892f05b9bffd44811e5470fdc0f3d78d",
+    "session": "f39db93e24a2909b",
+    "boot_args_bytes": 507,
+    "rtc_offset_boot_arg": "erto=1793707239",
+    "rebuilt_scalar_objects": [
+      "NativeHidInput.late.o (0243db722ed2c2cd..., old=b234317c02ed90b6...)",
+      "mot_SensorPageNativeHid.o (6c353a793e78d0c2..., old=3c2ae7a774aae349...)"
+    ],
+    "zero_fp_simd_regression": true,
+    "zero_new_mod_init_func": true,
+    "original_regions_preserved": 30,
+    "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd (22f6d1dd69372c45..., untouched)",
+    "zero_audio": true,
+    "max_gain": [0, 0]
+  },
+  "pre_flash_gate": {
+    "adb_verifiedbootstate": "green",
+    "adb_battery_level": 70,
+    "adb_battery_voltage_mv": 4144,
+    "adb_battery_temp_deci_c": 261,
+    "fastboot_boot1_voltage_mv": 4127,
+    "fastboot_boot1_soc_ok": "yes",
+    "fastboot_boot2_voltage_mv": 4101,
+    "fastboot_boot2_soc_ok": "yes"
+  },
+  "hardware_acceptance": {
+    "verdict": "2/2 PASS",
+    "timezone_observation": "User observed lock-screen time 6:40 at 22:40 HKT (14:40 UTC), confirming kernel RTC erto aligns accurately with UTC while iPadOS default timezone remains PST (UTC-8); tracked for future timezone configuration.",
+    "boot1": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave28d-20261203\\boot1\\20261203-143829.bin",
+      "log_bytes": 309935,
+      "log_sha256": "d5161ad326e69616aea4d81754dc25589004c97ec9db5c40bbb2d41ee6588463",
+      "personalities": [
+        "ELDEN_BUTTON_PERSONALITY add=1 score=10000 vid=0x17ef pid=0x5102 usage=0x0c,0x01",
+        "ELDEN_TOUCH_PERSONALITY add=1 score=10000 vid=0x17ef pid=0x3653 usage=0x0d,0x04",
+        "ELDEN_MOTION_PERSONALITY kind=0(accel) add=1 score=10000 vid=0x17ef pid=0x5105 usage=0x20,0x73",
+        "ELDEN_MOTION_PERSONALITY kind=1(gyro) add=1 score=10000 vid=0x17ef pid=0x5106 usage=0x20,0x7a",
+        "ELDEN_MOTION_PERSONALITY kind=2(orient) add=1 score=10000 vid=0x17ef pid=0x5107 usage=0x20,0x8a"
+      ],
+      "apple_user_hid_lines": 0,
+      "touch_tree_depth2": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "touch_frames_last": "ELDEN_TOUCH frames=4608 reports=28 contacts=0 hid=28 irq=0 ready=1 edge=1,6,1,0",
+      "elden_hid_event_lines": 40,
+      "motion_stats_last": "ELDEN_MOTION_HID stats pub=1/1/1 bound=1/1/1 sent=2700/2700/43 err=0/0/0 drop=0/0/0 orient=5(face-up) cl=1/1/1",
+      "motion_stop": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=2741/2741/43 err=0/0/0 orient=5(face-up) samples=2741/2741",
+      "rtc_seed": "ELDEN_RTC offset-seed off=1793707239 raw0=0x0027b1fe unix=1796308709 lrc=0",
+      "rtc_stop": "ELDEN_RTC stop-probe raw0=0x0027b1fe raw1=0x0027b28b delta=141 rrc=0 cmds=8 uncertain=0",
+      "battery_last": "ELDEN_BATTERY published cycle=43 percent=69 mv=4076 ma=-1616 temp-centi-C=2870 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5542 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "gpu_mounted_procs": ["CollectionsPoster", "SpringBoard", "WidgetRenderer_Defa", "adrenoprobed", "backboardd", "mediaserverd"],
+      "gpu_present_accepted": 128,
+      "gpu_present_declined": 0,
+      "tear_wait_init": "ELDEN_TEAR_WAIT init mode=1 intf=1 vtotal=3400 phys=0xae36000",
+      "locationd_running": true,
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    "boot2": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave28d-20261203\\boot2\\20261203-144306.bin",
+      "log_bytes": 320877,
+      "log_sha256": "0d5b44726bfe257e9071ac584b43aff9722f8355fae6177497000b4c0634e0d3",
+      "personalities": [
+        "ELDEN_BUTTON_PERSONALITY add=1 score=10000 vid=0x17ef pid=0x5102 usage=0x0c,0x01",
+        "ELDEN_TOUCH_PERSONALITY add=1 score=10000 vid=0x17ef pid=0x3653 usage=0x0d,0x04",
+        "ELDEN_MOTION_PERSONALITY kind=0(accel) add=1 score=10000 vid=0x17ef pid=0x5105 usage=0x20,0x73",
+        "ELDEN_MOTION_PERSONALITY kind=1(gyro) add=1 score=10000 vid=0x17ef pid=0x5106 usage=0x20,0x7a",
+        "ELDEN_MOTION_PERSONALITY kind=2(orient) add=1 score=10000 vid=0x17ef pid=0x5107 usage=0x20,0x8a"
+      ],
+      "apple_user_hid_lines": 0,
+      "touch_tree_depth2": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "touch_frames_last": "ELDEN_TOUCH frames=4608 reports=73 contacts=0 hid=73 irq=0 ready=1 edge=1,14,4,0",
+      "elden_hid_event_lines": 48,
+      "motion_stats_last": "ELDEN_MOTION_HID stats pub=1/1/1 bound=1/1/1 sent=2700/2699/43 err=0/0/0 drop=0/0/0 orient=5(face-up) cl=1/1/1",
+      "motion_stop": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=2744/2744/43 err=0/0/0 orient=5(face-up) samples=2744/2744",
+      "rtc_seed": "ELDEN_RTC offset-seed off=1793707239 raw0=0x0027b313 unix=1796308986 lrc=0",
+      "rtc_stop": "ELDEN_RTC stop-probe raw0=0x0027b313 raw1=0x0027b3a1 delta=142 rrc=0 cmds=8 uncertain=0",
+      "battery_last": "ELDEN_BATTERY published cycle=41 percent=68 mv=4071 ma=-1319 temp-centi-C=3010 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5603 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "gpu_mounted_procs": ["CollectionsPoster", "SpringBoard", "WidgetRenderer_Defa", "adrenoprobed", "backboardd", "mediaserverd"],
+      "gpu_present_accepted": 128,
+      "gpu_present_declined": 0,
+      "tear_wait_init": "ELDEN_TEAR_WAIT init mode=1 intf=1 vtotal=3400 phys=0xae36000",
+      "locationd_running": true,
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  },
+  "stock_restoration": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "ro_boot_verifiedbootstate": "green",
+    "battery_level_percent": 68,
+    "battery_voltage_mv": 4093,
+    "battery_temp_deci_c": 305,
+    "usb_powered": true,
+    "screen_off_keyevent_223": true
+  }
+}
