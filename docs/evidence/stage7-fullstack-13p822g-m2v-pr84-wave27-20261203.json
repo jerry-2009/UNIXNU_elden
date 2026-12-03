@@ -1,0 +1,135 @@
+{
+  "wave": "wave27-m2v-pr84",
+  "baseline_commit": "4543f6e",
+  "device": "HA2A1PT2",
+  "accepted_static": true,
+  "accepted_live": true,
+  "cold_boot_pass_rate": "2/2",
+  "image_name": "boot-signed-fullstack-13p822g-m2v-pr84-wave27.img",
+  "image_sha256": "fc5e5ddd5ad95b48241c4a9a57a151026a555d3e71d4f2e2c30f951f90bda859",
+  "session": "3344fb0b33afa7ff",
+  "boot_args_bytes": 1011,
+  "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd",
+  "uefi_fd_sha256": "22f6d1dd69372c45a249e88ad90619fe43819bd6ae1376a7ac42276c6f37ebc5",
+  "avb": {
+    "rollback_index": 1738713600,
+    "rollback_index_location": 0,
+    "parent_boot_chain_location": 3
+  },
+  "pr84_artifacts": {
+    "NativeAdrenoMetal": {
+      "sha256": "9cd165af713eebe55f4692803b3115d9bf17997fe258abe255b467cc36e0c6f3",
+      "cdhash": "a6a3d094cf12aa8c648d50ff893f27d14476dce4"
+    },
+    "libvulkan_freedreno.dylib": {
+      "sha256": "a58533d61bcb0fef05aa8724cc3195d135b2dc900910cda004ca966ee6bb37d2",
+      "cdhash": "f6f5b1bf97f8c777df8481cc54efb5c70980c042"
+    },
+    "adrenoprobed": {
+      "sha256": "646cc8484e251a7c5b287c71b5d81dcfc479f825b5d94cbada15ac26e0b1b9ce",
+      "cdhash": "20b6ecc79b11401c77d3f7cf7c8362f9d5e7b42e"
+    }
+  },
+  "pre_flash_gate": {
+    "verifiedbootstate": "green",
+    "battery_level": 50,
+    "battery_temp_c": 30.5,
+    "battery_mv_adb": 3929,
+    "battery_mv_fastboot": 3911,
+    "battery_soc_ok": "yes",
+    "owner_authorized_soc_floor": 40,
+    "full_readback_verified": true
+  },
+  "boots": [
+    {
+      "boot_index": 1,
+      "raw_log": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave27-20261203\\boot1\\20261203-051616.bin",
+      "serial_bytes": 256597,
+      "gpu_owner_launch": "ELDEN_GPU_OWNER_LAUNCH accepted pid=58 exact-cdhash=1 fs=bindfs category6-volume-only",
+      "gpu_uc_mounts": [
+        "adrenoprobed",
+        "backboardd",
+        "mediaserverd",
+        "SpringBoard",
+        "WidgetRenderer_Defa",
+        "CollectionsPoster"
+      ],
+      "gpu_uc_submit_count": 8,
+      "gpu_uc_submit_all_rc0": true,
+      "gpu_present": "ELDEN_DISPLAY gpu_present accepted=32 declined=0 early_retires=0 early_fail=0",
+      "gpu_copy_ticks": {
+        "count": 8,
+        "min": 18661,
+        "median": 32065,
+        "max": 202118,
+        "median_ms": 1.67
+      },
+      "tear_wait_init": "ELDEN_TEAR_WAIT init mode=1 intf=1 vtotal=3400 phys=0xae36000",
+      "tear_wait_last": "ELDEN_TEAR_WAIT call=50 res=3 line=572->2212 polls=122 ticks=77173 waited=47 timeouts=8",
+      "tear_wait_stall_tripped": false,
+      "motion_status": "ELDEN_MOTION_EMO2 status stage=4 err=0 ep=1 bind=1 list=1 pack=2(err=0,bytes=661117) rpc=7(err=0,calls=3776,opens=657,reads=1407,miss=9) motion=3(err=0,rerr=0,pkts=3662,samp=3640)",
+      "sensor_page_hid_stop": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=1942/1942/31 err=0/0/0 orient=5(face-up) samples=1942/1942",
+      "battery_published_cycles": 28,
+      "battery_last_published": "ELDEN_BATTERY published cycle=31 percent=49 mv=3872 ma=-1385 temp-centi-C=3250 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5552 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "bt_state": "Update Dynamic Store with state On value 1",
+      "p2_wifi_live": "ELDEN_WIFI_RUNTIME live stage=4 error=0 rounds=3493 irq=53 vectors=7 bss=32 repeats=35",
+      "touch": "ELDEN_TOUCH frames=2816 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=0,0,0,0",
+      "outside_ram": "memory outside the span: 216064 pages adopted, 0 refused",
+      "early_wdt": "ELDEN_EARLY_WDT handoff_disable rc=0; handoff_restore_time rc=0 bark=27000 bite=30000; autoreturn+REBOOT_FENCE active",
+      "smmu": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    {
+      "boot_index": 2,
+      "raw_log": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave27-20261203\\boot2\\20261203-052035.bin",
+      "serial_bytes": 262896,
+      "gpu_owner_launch": "ELDEN_GPU_OWNER_LAUNCH accepted pid=58 exact-cdhash=1 fs=bindfs category6-volume-only",
+      "gpu_uc_mounts": [
+        "adrenoprobed",
+        "backboardd",
+        "mediaserverd",
+        "SpringBoard",
+        "WidgetRenderer_Defa",
+        "CollectionsPoster"
+      ],
+      "gpu_uc_submit_count": 8,
+      "gpu_uc_submit_all_rc0": true,
+      "gpu_present": "ELDEN_DISPLAY gpu_present accepted=64 declined=0 early_retires=0 early_fail=0",
+      "gpu_copy_ticks": {
+        "count": 9,
+        "min": 18746,
+        "median": 19795,
+        "max": 193498,
+        "median_ms": 1.031
+      },
+      "tear_wait_init": "ELDEN_TEAR_WAIT init mode=1 intf=1 vtotal=3400 phys=0xae36000",
+      "tear_wait_last": "ELDEN_TEAR_WAIT call=80 res=2 line=1731->2712 polls=74 ticks=46138 waited=75 timeouts=44",
+      "tear_wait_stall_tripped": false,
+      "motion_status": "ELDEN_MOTION_EMO2 status stage=4 err=0 ep=1 bind=1 list=1 pack=2(err=0,bytes=661117) rpc=7(err=0,calls=3776,opens=657,reads=1407,miss=9) motion=3(err=0,rerr=0,pkts=3912,samp=3890)",
+      "sensor_page_hid_stop": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=1987/1987/31 err=0/0/0 orient=5(face-up) samples=1987/1987",
+      "battery_published_cycles": 29,
+      "battery_last_published": "ELDEN_BATTERY published cycle=33 percent=48 mv=3864 ma=-1416 temp-centi-C=3430 external=1 raw-ext=1 net-charging=0 usb-type=1 usb-mv=5520 usb-ma=900 usb-w=5 pd=0 writes=0",
+      "bt_state": "Update Dynamic Store with state On value 1",
+      "p2_wifi_live": "ELDEN_WIFI_RUNTIME live stage=4 error=0 rounds=3597 irq=53 vectors=7 bss=32 repeats=34",
+      "touch": "ELDEN_TOUCH frames=2816 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=0,0,0,0",
+      "outside_ram": "memory outside the span: 216064 pages adopted, 0 refused",
+      "early_wdt": "ELDEN_EARLY_WDT handoff_disable rc=0; handoff_restore_time rc=0 bark=27000 bite=30000; autoreturn+REBOOT_FENCE active",
+      "smmu": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  ],
+  "stock_android_restore": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "full_readback_verified": true,
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_level": 48,
+    "battery_temp_c": 34.9,
+    "battery_mv": 3891,
+    "screen_off_keyevent_223": true
+  }
+}

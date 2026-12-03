@@ -5,9 +5,10 @@ import copy, hashlib, plistlib, struct
 
 ADRENOPROBED_JOB_KEY = "/System/Library/LaunchDaemons/org.blu-sharky.adrenoprobed.plist"
 ADRENOPROBED_PATH = "/usr/libexec/adrenoprobed"
-ADRENOPROBED_CDHASH = "ec3715eca7debc48bc8e5805e1b4e5775b62b4f9"
+ADRENOPROBED_CDHASH = "20b6ecc79b11401c77d3f7cf7c8362f9d5e7b42e"
 ADRENOPROBED_COMPAT_CDHASHES = (
-    ADRENOPROBED_CDHASH,  # m2v-new 7494126 wave13
+    ADRENOPROBED_CDHASH,  # m2v-pr84 wave27 (PR #77/#79/#84)
+    "ec3715eca7debc48bc8e5805e1b4e5775b62b4f9",  # m2v-new 7494126 wave13-26b
     "caebbe1c673a1a0435eb94fdb3ac7b6b8744fe6d",  # m2v-new 7494126 wave12
     "d129b4ab5c4c4af3e77db0d63abdf3e7e87026d0",  # m2v-new 7494126 wave10/11
     "ed96a1042a199f3498f969958061e33c9ec78887",  # m2v-new 7494126 wave9
