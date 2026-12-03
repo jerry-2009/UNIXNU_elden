@@ -1,0 +1,87 @@
+{
+  "date": "2026-12-03",
+  "wave": "wave30a-smmu-cr0",
+  "baseline_commit": "c69c965",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "TB322FC",
+    "soc": "SM8750"
+  },
+  "summary": {
+    "changes": "Integrated AG-24 cross-SKU (12GB/16GB) ARM SMMU-500 sCR0 key-bit mask validator (drivers/EldenSmmu/EldenSmmuCr0Mask.h + TestSmmuCr0Mask.c) into drivers/EldenNvt36536/DmaRoute.c and drivers/EldenSmmu/Select.c, replacing hardcoded CR0==0x00230406u equality checks. Also integrated AG-26 repo guardrails tooling (tools/guardrails/elden_guardrails_scan.py, jetsam_overlay.py, sbreload.mm) with 0 findings across 43 scanned files."
+  },
+  "build": {
+    "script": "scripts/build_and_package_stage7_fullstack_13p822g_m2v_pr84_wave30a_smmu_cr0.py",
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-13p822g-m2v-pr84-wave30a-smmu-cr0-20261203\\boot-signed-fullstack-13p822g-m2v-pr84-wave30a-smmu-cr0.img",
+    "image_sha256": "cff4dd800649a5d5c942b14123ba9ce99dfd44786fde98479b88c2f24c6944cb",
+    "session": "207cac9d0c6a32a2",
+    "boot_args_bytes": 507,
+    "rebuilt_scalar_objects": [
+      "EldenNvtDmaRoute.o (7b5c261661350066...)",
+      "smmu_Select.o (a37581eb2d4b9557...)"
+    ],
+    "host_unit_tests": [
+      "TestSmmuCr0Mask.c PASSED",
+      "elden_guardrails_scan.py unittest & --scan (43 files, 0 findings) PASSED",
+      "jetsam_overlay.py unittest PASSED"
+    ],
+    "zero_fp_simd_regression": true,
+    "zero_new_mod_init_func": true,
+    "original_regions_preserved": 30,
+    "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd (22f6d1dd69372c45..., untouched)",
+    "zero_audio": true,
+    "max_gain": [0, 0]
+  },
+  "pre_flash_gate": {
+    "adb_verifiedbootstate": "green",
+    "adb_battery_level": 70,
+    "adb_battery_voltage_mv": 4137,
+    "adb_battery_temp_deci_c": 279
+  },
+  "hardware_acceptance": {
+    "verdict": "2/2 PASS",
+    "boot1": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave30a-20261203\\boot1\\20261203-152230.bin",
+      "log_bytes": 183767,
+      "log_sha256": "176107374c66c60029e21d13155da39231b30cefed6d792b3f91bc572e122f8e",
+      "smmu_late": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "smmu_shared": "ELDEN_SMMU_SHARED ready=1 groups=7 routes=6 wifi=bank7/slot8/asid1 sensor=bank9/slots10..13/asid3/pa=8dd282000/iova=40000000 camera=bank8/slot9/asid2/sid=0x1c00/bufs=4/iova=20000000 fault=0/0",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "touch_tree_depth2": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "motion_stop": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=952/952/15 err=0/0/0 orient=5(face-up) samples=952/952",
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "apple_user_hid_lines": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    "boot2": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave30a-20261203\\boot2\\20261203-152450.bin",
+      "log_bytes": 190963,
+      "log_sha256": "9b6fbf3326ea0c0afe6a23bf30c7134a69094ac1945823ea6f5b52328c9254de",
+      "smmu_late": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "smmu_shared": "ELDEN_SMMU_SHARED ready=1 groups=7 routes=6 wifi=bank7/slot8/asid1 sensor=bank9/slots10..13/asid3/pa=8dd282000/iova=40000000 camera=bank8/slot9/asid2/sid=0x1c00/bufs=4/iova=20000000 fault=0/0",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "touch_tree_depth2": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "motion_stop": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=946/946/15 err=0/0/0 orient=5(face-up) samples=946/946",
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "apple_user_hid_lines": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  },
+  "stock_restoration": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "ro_boot_verifiedbootstate": "green",
+    "battery_level_percent": 69,
+    "battery_voltage_mv": 4071,
+    "battery_temp_deci_c": 295,
+    "usb_powered": true,
+    "screen_off_keyevent_223": true
+  }
+}
