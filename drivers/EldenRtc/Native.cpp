@@ -27,7 +27,7 @@ struct Window {
     }
 };
 static Window maps[3];static EldenRtcSpmi spmi;static EldenRtc rtc;
-static uint32_t owned,initialized,attempted,stopping,raw0;
+static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged;
 static int lastResult;
 static int result(int rc){__atomic_store_n(&lastResult,rc,__ATOMIC_RELEASE);return rc;}
 static bool enter(){
@@ -70,12 +70,24 @@ static int prepare(){
     if(rc){IOLog("ELDEN_RTC core_init failed rc=%d apid=0x%x owner=%u cmds=%u uncertain=%u\n",rc,spmi.apid,spmi.owner,spmi.commands,(unsigned)spmi.uncertain);return result(rc);}
     uint8_t rawb[4]={0,0,0,0};int rrc=elden_rtc_spmi_read(&spmi,0x6148,rawb,sizeof(rawb));
     if(!rrc)raw0=(uint32_t)rawb[0]|((uint32_t)rawb[1]<<8)|((uint32_t)rawb[2]<<16)|((uint32_t)rawb[3]<<24);
+    uint32_t bootOffset=0;
+    if(!rrc&&(PE_parse_boot_argn("elden-rtc-offset",&bootOffset,sizeof(bootOffset))||
+              PE_parse_boot_argn("erto",&bootOffset,sizeof(bootOffset)))&&bootOffset){
+        uint64_t seeded=(uint64_t)raw0+(uint64_t)bootOffset;
+        int lrc=elden_rtc_core_learn(&rtc,seeded);
+        IOLog("ELDEN_RTC offset-seed off=%u raw0=0x%08x unix=%llu lrc=%d\n",
+              bootOffset,raw0,(unsigned long long)seeded,lrc);
+    }
     IOLog("ELDEN_RTC ready apid=0x%x owner=%u ppid=0x061 raw0=0x%08x rrc=%d cmds=%u uncertain=%u\n",
           spmi.apid,spmi.owner,raw0,rrc,spmi.commands,(unsigned)spmi.uncertain);
     initialized=1;return 0;
 }
 static int clockRead(uint64_t *seconds){
     if(!seconds||!enter())return -16;int rc=prepare();if(!rc)rc=elden_rtc_core_read(&rtc,seconds);
+    if(!rc&&!firstReadLogged){
+        firstReadLogged=1;
+        IOLog("ELDEN_RTC wall-clock unix=%llu\n",(unsigned long long)*seconds);
+    }
     __atomic_store_n(&lastResult,rc,__ATOMIC_RELEASE);leave();return rc;
 }
 static void clockSet(uint64_t seconds){

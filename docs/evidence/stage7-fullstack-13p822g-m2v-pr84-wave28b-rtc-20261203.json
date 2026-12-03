@@ -1,0 +1,97 @@
+{
+  "date": "2026-12-03",
+  "wave": "wave28b-rtc-wallclock",
+  "baseline_commit": "ba15986d33753db54741781dbc5ba31f87e08895",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "TB322FC",
+    "soc": "SM8750"
+  },
+  "root_cause": {
+    "summary": "EldenRtc/Native.cpp never initialized rtc.offset (has_offset=0), causing elden_rtc_core_read() (CorePublic.inc:19) to always return EldenRtcNoOffset (-61) at boot. ArmDTPlatform::getGMTTimeOfDay() (ArmDTPlatform.cpp:113-124) therefore always fell back to kernel build floor built=versionSeconds('Wed Nov 11 12:14:53 HKT 2026')-86400 = 2026-11-10 12:14:53 UTC (04:14:53 PST), while stock DTS rtc@6100 defines no nvmem-cells. PMK8550 0x6148 1-Hz counter runs continuously across reboots with constant offset unix_utc - raw0 = 1793707239 (+/-2s across 4 days).",
+    "fix": "Opt-in erto=<u32>/elden-rtc-offset=<u32> boot-arg seed in drivers/EldenRtc/Native.cpp prepare() calling elden_rtc_core_learn(&rtc, raw0 + bootOffset) with zero PMIC/SDAM writes."
+  },
+  "build": {
+    "script": "scripts/build_and_package_stage7_fullstack_13p822g_m2v_pr84_wave28b_rtc.py",
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-13p822g-m2v-pr84-wave28b-rtc-20261203\\boot-signed-fullstack-13p822g-m2v-pr84-wave28b-rtc.img",
+    "image_sha256": "44eab9e233fedab1004ca9476a1d677da5b1185fe6bed02ab8e3d04601f27191",
+    "session": "a60a0d61d4a82302",
+    "boot_args_bytes": 507,
+    "rtc_offset_boot_arg": "erto=1793707239",
+    "rebuilt_scalar_object": "EldenRtc/Native.o (58c0b74e4e338854...)",
+    "zero_fp_simd_regression": true,
+    "zero_new_mod_init_func": true,
+    "original_regions_preserved": 30,
+    "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd (22f6d1dd69372c45..., untouched)",
+    "zero_audio": true,
+    "max_gain": [0, 0]
+  },
+  "pre_flash_gate": {
+    "adb_verifiedbootstate": "green",
+    "adb_battery_level": 64,
+    "adb_battery_voltage_mv": 4075,
+    "adb_battery_temp_deci_c": 273,
+    "fastboot_boot1_voltage_mv": 4055,
+    "fastboot_boot1_soc_ok": "yes",
+    "fastboot_boot2_voltage_mv": 4042,
+    "fastboot_boot2_soc_ok": "yes"
+  },
+  "hardware_acceptance": {
+    "verdict": "2/2 PASS",
+    "boot1": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave28b-rtc-20261203\\boot1\\20261203-122549.bin",
+      "log_bytes": 244770,
+      "log_sha256": "1f14f9c220e524b85a30c6237cc00bd4ef9543ab6a8e400f4e6835d51df367f7",
+      "rtc_seed": "L157: ELDEN_RTC offset-seed off=1793707239 raw0=0x002792e7 unix=1796300750 lrc=0",
+      "rtc_wall_clock": "L159: ELDEN_RTC wall-clock unix=1796300750",
+      "rtc_stop": "L4540: ELDEN_RTC stop-probe raw0=0x002792e7 raw1=0x00279356 delta=111 rrc=0 cmds=8 uncertain=0",
+      "launchd_first_ts": "L1773: 2026-12-03 04:26:28.473105 (PST = 12:26:28 UTC = 20:26:28 HKT)",
+      "gpu_probe": "L1980: adrenopro s34 e0 v4/4 a256/0",
+      "gpu_addon": "files=10 written=2 same=8 failed=0 err=0 ext=5/0 daemons=5/0 bin=5/0",
+      "gpu_present_accepted": 64,
+      "battery_published_cycles": 29,
+      "battery_writes": 0,
+      "motion_hid": "pub=1/1/1 bound=1/1/1 cl=1/1/1 sent=1979/1979/31 err=0/0/0",
+      "tear_wait": "mode=1 intf=1 vtotal=3400",
+      "locationd_running": true,
+      "apfs_is_valid_class_errors": 0,
+      "reboot_fence": "durable=1 closed=1",
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    "boot2": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave28b-rtc-20261203\\boot2\\20261203-123026.bin",
+      "log_bytes": 268257,
+      "log_sha256": "59de8b4f2a42604f1a598dedfe93602eb542c203e4ed1dd76131a981f7f5d1c6",
+      "rtc_seed": "L157: ELDEN_RTC offset-seed off=1793707239 raw0=0x002793fc unix=1796301027 lrc=0",
+      "rtc_wall_clock": "L159: ELDEN_RTC wall-clock unix=1796301027",
+      "rtc_stop": "L4858: ELDEN_RTC stop-probe raw0=0x002793fc raw1=0x0027946c delta=112 rrc=0 cmds=8 uncertain=0",
+      "launchd_first_ts": "L1753: 2026-12-03 04:31:05.526863 (PST = 12:31:05 UTC = 20:31:05 HKT)",
+      "gpu_probe": "L1979: adrenopro s34 e0 v4/4 a256/0",
+      "gpu_addon": "files=10 written=2 same=8 failed=0 err=0 ext=5/0 daemons=5/0 bin=5/0",
+      "gpu_present_accepted": 64,
+      "battery_published_cycles": 31,
+      "battery_writes": 0,
+      "motion_hid": "pub=1/1/1 bound=1/1/1 cl=1/1/1 sent=1980/1980/31 err=0/0/0",
+      "tear_wait": "mode=1 intf=1 vtotal=3400",
+      "locationd_running": true,
+      "apfs_is_valid_class_errors": 0,
+      "reboot_fence": "durable=1 closed=1",
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  },
+  "stock_restoration": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "ro_boot_verifiedbootstate": "green",
+    "battery_level_percent": 62,
+    "battery_voltage_mv": 4032,
+    "battery_temp_deci_c": 307,
+    "usb_powered": true,
+    "screen_off_keyevent_223": true
+  }
+}
