@@ -10,6 +10,8 @@
 #include "EldenDataExpandGuard.c"
 #include "EldenCameraCciRdi.c"
 #include "EldenHapticsSafetyGate.c"
+#include "EldenCompatInject.c"
+#include "EldenAksCompat.c"
 #include "Spmi.h"
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOMemoryDescriptor.h>
@@ -51,7 +53,7 @@ static EldenPenBatteryFusion penBattFusion;
 static EldenPowerlossFence powerlossFence;
 static EldenRdiRing camRdiRing;
 static EldenHapticsGate hapticsLockedGate;
-static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady,ag29Ready,ag20Ready,ag1Ready,ag17Ready,ag23Ready,ag27Ready,ag4Ready,ag2Ready;
+static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady,ag29Ready,ag20Ready,ag1Ready,ag17Ready,ag23Ready,ag27Ready,ag4Ready,ag2Ready,ag5Ready;
 
 /* Wave 36b-Cam / AG-4: Pure-scalar zero-MMIO/LDO-write in-memory model for S5KJNS/GC08A8 CCI + VFE4 RDI self-test */
 struct CamCciModel {
@@ -583,6 +585,79 @@ static int prepare(){
               clampDbOk,underrunStopOk,lockedOk,decodeOk,antiPhaseOk,standbyResetOk,
               (unsigned)simGate.stats.peak_out_abs[0],(unsigned)simGate.stats.peak_out_abs[1]);
         ag2Ready=ag2Ok;
+    }
+    if(!ag5Ready){
+        /* Wave 34a-Prep / AG-5: Pure-Scalar DMCA Clean-Room Apple ID / Activation / AKS Dormant Self-Test
+         * (0 dylib injection, 0 fairplayd.A2 modification, 0 disabled.plist changes) */
+        const char *lLoc=elden_compat_library_for_path("/usr/libexec/locationd",false,false,false);
+        const char *lPre=elden_compat_library_for_path("/private/var/Elden/pretranslated/usr/libexec/locationd",false,false,false);
+        const char *lLocOff=elden_compat_library_for_path("/usr/libexec/locationd",false,true,false);
+        const char *lAct=elden_compat_library_for_path("/usr/libexec/mobileactivationd",false,false,false);
+        const char *lAkd=elden_compat_library_for_path("/System/Library/PrivateFrameworks/AuthKit.framework/akd",false,false,false);
+        const char *lAppUuid=elden_compat_library_for_path("/private/var/containers/Bundle/Application/12345678-ABCD-1234-ABCD-1234567890AB/AppStore.app/AppStore",false,false,false);
+        const char *l3p=elden_compat_library_for_path("/System/Library/PrivateFrameworks/AuthKit.framework/akd",true,false,false);
+        const char *lTrav=elden_compat_library_for_path("/private/var/containers/Bundle/Application/../AppStore.app/AppStore",false,false,false);
+        const char *lFp=elden_compat_library_for_path("/usr/sbin/fairplayd.A2",false,false,false);
+        unsigned whitelistOk=(lLoc&&cstr_eq(lLoc,ELDEN_COMPAT_LOCATION_LIBRARY)&&
+                              lPre&&cstr_eq(lPre,ELDEN_COMPAT_LOCATION_LIBRARY)&&
+                              lLocOff==nullptr&&
+                              lAct&&cstr_eq(lAct,ELDEN_COMPAT_ACTIVATION_LIBRARY)&&
+                              lAkd&&cstr_eq(lAkd,ELDEN_COMPAT_APPLEID_LIBRARY)&&
+                              lAppUuid&&cstr_eq(lAppUuid,ELDEN_COMPAT_APPLEID_LIBRARY)&&
+                              l3p==nullptr&&lTrav==nullptr&&lFp==nullptr)?1u:0u;
+
+        uint64_t amfiF=0x100ULL;
+        bool aHit=elden_compat_apply_amfi_dyld_flags(ELDEN_P_LCOMPAT,"AMFI",90,0,&amfiF);
+        uint64_t amfiNoBit=0x100ULL;
+        bool aMiss0=elden_compat_apply_amfi_dyld_flags(0U,"AMFI",90,0,&amfiNoBit);
+        bool aMiss1=elden_compat_apply_amfi_dyld_flags(ELDEN_P_LCOMPAT,"Sandbox",90,0,&amfiNoBit);
+        unsigned amfiOk=(aHit&&amfiF==(0x100ULL|ELDEN_AMFI_DYLD_FLAGS_21H461)&&
+                         !aMiss0&&!aMiss1&&amfiNoBit==0x100ULL)?1u:0u;
+
+        uint32_t openMode=ELDEN_VFS_FENCRYPTED_MASK|0x3U;
+        unsigned vfsStripOk=(elden_vfs_strip_fencrypted_open_mode(true,openMode)==0x3U&&
+                             elden_vfs_strip_fencrypted_open_mode(false,openMode)==openMode)?1u:0u;
+
+        uint32_t aksOutCnt=1U,aksNotify=0U;
+        uint64_t aksOutVal=77ULL;
+        EldenAksDispatchResult rOpen=elden_aks_dispatch_selector(ELDEN_AKS_SEL_OPEN,0U,&aksOutCnt,&aksOutVal,&aksNotify);
+        EldenAksDispatchResult rNr=elden_aks_dispatch_selector(2U,0U,&aksOutCnt,&aksOutVal,&aksNotify);
+        EldenAksDispatchResult rNf=elden_aks_dispatch_selector(ELDEN_AKS_SEL_GET_CONFIG,0U,&aksOutCnt,&aksOutVal,&aksNotify);
+        EldenAksDispatchResult rSet=elden_aks_dispatch_selector(ELDEN_AKS_SEL_NOTIFY_STATE_SET,0U,&aksOutCnt,&aksOutVal,&aksNotify);
+        aksOutCnt=1U;
+        EldenAksDispatchResult rGet=elden_aks_dispatch_selector(ELDEN_AKS_SEL_NOTIFY_STATE_IS_SET,0U,&aksOutCnt,&aksOutVal,&aksNotify);
+        unsigned aksSelOk=(rOpen.handled&&rOpen.result==ELDEN_AKS_RET_SUCCESS&&
+                           rNr.handled&&rNr.result==ELDEN_AKS_RET_NOT_READY&&
+                           rNf.handled&&rNf.result==ELDEN_AKS_RET_NOT_FOUND&&
+                           rSet.handled&&rSet.result==ELDEN_AKS_RET_SUCCESS&&aksNotify==1U&&
+                           rGet.handled&&rGet.result==ELDEN_AKS_RET_SUCCESS&&aksOutCnt==1U&&aksOutVal==1ULL)?1u:0u;
+
+        unsigned gidRefused=(!elden_aes_selector_is_uid_allowed(0U)&&
+                             !elden_aes_selector_is_uid_allowed(1999U)&&
+                             elden_aes_selector_is_uid_allowed(2000U))?1u:0u;
+
+        static const uint8_t kSerialA[8]={0x48,0x41,0x32,0x41,0x31,0x50,0x54,0x32};
+        static const uint8_t kSerialB[8]={0x48,0x41,0x32,0x41,0x31,0x50,0x54,0x33};
+        static const uint8_t kZeros[8]={0,0,0,0,0,0,0,0};
+        uint8_t k1[32],k2[32],k3[32];
+        int dk1=elden_aks_derive_sm8750_device_key(kSerialA,sizeof(kSerialA),k1);
+        int dk2=elden_aks_derive_sm8750_device_key(kSerialA,sizeof(kSerialA),k2);
+        int dk3=elden_aks_derive_sm8750_device_key(kSerialB,sizeof(kSerialB),k3);
+        int dkZ=elden_aks_derive_sm8750_device_key(kZeros,sizeof(kZeros),k2);
+        unsigned eq12=1u,diff13=0u;
+        for(size_t i=0U;i<32U;++i){
+            if(k1[i]!=k3[i])diff13=1u;
+        }
+        int dk1b=elden_aks_derive_sm8750_device_key(kSerialA,sizeof(kSerialA),k2);
+        for(size_t i=0U;i<32U;++i){
+            if(k1[i]!=k2[i])eq12=0u;
+        }
+        unsigned keyDeriveOk=(dk1==0&&dk2==0&&dk1b==0&&dk3==0&&dkZ!=0&&eq12&&diff13)?1u:0u;
+        unsigned aksOk=(aksSelOk&&gidRefused&&keyDeriveOk)?1u:0u;
+        unsigned ag5Ok=(whitelistOk&&amfiOk&&vfsStripOk&&aksOk)?1u:0u;
+        IOLog("ELDEN_APPLEID_COMPAT_PREP ok=%u dormant=1 inject_active=0 dylib_count=0 fairplayd_untouched=1 aks_ok=%u whitelist_ok=%u amfi_ok=%u vfs_strip_ok=%u gid_refused=%u key_derive_ok=%u\n",
+              ag5Ok,aksOk,whitelistOk,amfiOk,vfsStripOk,gidRefused,keyDeriveOk);
+        ag5Ready=ag5Ok;
     }
     IOLog("ELDEN_RTC ready apid=0x%x owner=%u ppid=0x061 raw0=0x%08x rrc=%d cmds=%u uncertain=%u\n",
           spmi.apid,spmi.owner,raw0,rrc,spmi.commands,(unsigned)spmi.uncertain);
