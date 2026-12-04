@@ -10,11 +10,45 @@ import argparse,hashlib,json,os,subprocess,sys,time
 ROOT=Path(__file__).resolve().parents[1]
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def read(p):return json.loads(p.read_text())
+def check_repro_closure():
+    manifest_path=ROOT/'config/stage7-repro-closure.json'
+    manifest=read(manifest_path)
+    forbidden='/root/'+'elden-r86-work/'
+    for checked in (Path(__file__).resolve(),manifest_path):
+        if forbidden in checked.read_text(encoding='utf-8'):
+            raise ValueError('Forbidden WSL cache path hardcode in '+str(checked.relative_to(ROOT)))
+    checked_files={}
+    objs=manifest['source_closed_objects']
+    ubc=objs['ubc_subr.o']
+    patch_path=ROOT/ubc['patch_file']
+    patch_text=patch_path.read_text(encoding='utf-8')
+    if sha(patch_path)!=ubc['patch_sha256']:raise ValueError('ubc_subr patch digest mismatch')
+    for marker in ('--- a/bsd/kern/ubc_subr.c','+++ b/bsd/kern/ubc_subr.c','+#define CS_TEXT_FIXUP_MAX 64','+#include "EldenBtTextGuard.h"'):
+        if marker not in patch_text:raise ValueError('ubc_subr patch missing marker: '+marker)
+    checked_files[ubc['patch_file']]=ubc['patch_sha256']
+    for obj_name in ('TransactionGate.o','linux-runtime-support.o'):
+        entry=objs[obj_name]
+        assert entry.get('scalar_required') is True and entry.get('no_mod_init_func') is True
+        for rel,expected_sha in entry['sources'].items():
+            src=ROOT/rel
+            actual=sha(src)
+            if actual!=expected_sha:raise ValueError(f'Source digest mismatch for {rel}: {actual} != {expected_sha}')
+            checked_files[rel]=actual
+    archives=manifest['cross_repo_upstream_archives']
+    for ar_name in ('libArmDTPlatform.a','libArmCpu.a','libRamBlock.a'):
+        row=archives[ar_name]
+        if len(row['sha256'])!=64 or not row.get('build_recipe') or not row.get('members'):
+            raise ValueError('Incomplete cross-repo archive record: '+ar_name)
+    summary={'ok':True,'wave':manifest['wave'],'zero_wsl_cache_hardcode':True,
+             'checked_source_files':len(checked_files),'cross_repo_archives_locked':len(archives),
+             'live_champion_commit':manifest['live_champion_baseline']['commit']}
+    print(json.dumps(summary,indent=2))
 def main():
     if sys.flags.optimize:raise ValueError('Assertions must remain enabled')
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--inputs',type=Path,required=True,help='JSON with original inputs/toolchains; paths relative to JSON')
-    p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--inputs',type=Path,help='JSON with original inputs/toolchains; paths relative to JSON')
+    p.add_argument('--output',type=Path)
+    p.add_argument('--check-repro-closure',action='store_true',help='Offline check of Wave 37b source-repro closure manifest, patches, and zero WSL cache hardcodes')
     p.add_argument('--target',choices=('kernel','boot'),default='boot')
     p.add_argument('--variant',choices=('bluetooth','gui'),default='bluetooth',help='Frozen v121 Bluetooth diagnostics or v109 8GiB GUI')
     p.add_argument('--bt-exit-stack',action='store_true',help='Bluetooth only: bounded native first-exit call-stack diagnostic')
@@ -54,6 +88,10 @@ def main():
     p.add_argument('--jobs',type=int,choices=range(1,9),default=4)
     p.add_argument('--resume',action='store_true',help='Resume completed stages of this exact source/input run')
     a=p.parse_args()
+    if a.check_repro_closure:
+        check_repro_closure()
+        return
+    if a.inputs is None or a.output is None:p.error('--inputs and --output are required unless --check-repro-closure is set')
     if a.bt_exit_stack and a.variant!='bluetooth':raise ValueError('--bt-exit-stack requires the Bluetooth variant')
     if a.software_keystore and not a.bt_exit_stack:raise ValueError('--software-keystore requires --bt-exit-stack')
     if a.bluetool_launch and not a.software_keystore:raise ValueError('--bluetool-launch requires --software-keystore')

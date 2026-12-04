@@ -1,0 +1,65 @@
+# Wave 37b explicit source patch for Stage 7 active ubc_subr.o
+#
+# Base source:
+#   bsd/kern/ubc_subr.c reconstructed from upstream apple-oss-distributions/xnu
+#   (commit d8b80295118ef25ac3a784134bcf95cd8e88109f) +
+#   profiles/v91/reconstruction/xnu-working-tree.patch
+#   Base SHA256:   484882286fa438f52eeabf38af199538201152b5d067746fd0d44cd6509945d8
+#   Patched SHA256: 5d95dbae93c5261a19ca60037c4ad78c71f8272ac333cd27876a7648f9e86bc6
+#
+# Summary of changes (2 hunks, 0 new locks, pure-scalar ARM64):
+#   1. Raise CS_TEXT_FIXUP_MAX from 32 to 64 (matches
+#      drivers/EldenBluetooth/AddressWaitCapacitySource.py) so the 59-entry
+#      Bluetooth address-wait fixup table fits without truncation.
+#   2. Include "EldenBtTextGuard.h" (55-rule table generated from original
+#      bluetoothd by tools/prepare_bt_address17.py) and gate bluetoothd
+#      text fixups in cs_text_fixup_page() against exact rule bytes +
+#      lockless cs_blob CDHash/CPU identity checks.
+#
+# Reproduction & verification notes:
+#   - Apply with: patch -p1 < patches/xnu/elden-ubc-subr-bt-guard-64.patch
+#   - Active Stage 7 object: ubc_subr.o (282,968 B)
+#     SHA256: d6ae8e77585aaef511bbac3c4579527a8ae71193fa164e96d8b9588d122ea3dc
+#   - Intentionally NOT added to patches/xnu/series so legacy v91 reconstruction
+#     and existing build_and_package_* scripts remain 100% unchanged.
+--- a/bsd/kern/ubc_subr.c
++++ b/bsd/kern/ubc_subr.c
+@@ -6075,7 +6075,7 @@
+  * the original bytes match, so a different file or build is left alone.
+  */
+ #include <pexpert/device_tree.h>
+-#define CS_TEXT_FIXUP_MAX 32
++#define CS_TEXT_FIXUP_MAX 64
+ #define CS_TEXT_FIXUP_BYTES 16
+ struct cs_text_fixup {
+ 	char            name[64];
+@@ -6209,6 +6209,7 @@
+  * Applies the fixups that fall in this validated page of vp. kva is a writable kernel address of the page. Returns the
+  * number of fixups written, so the caller makes the instruction cache coherent.
+  */
++#include "EldenBtTextGuard.h"
+ uint32_t
+ cs_text_fixup_page(struct vnode *vp, memory_object_offset_t page_offset, void *kva)
+ {
+@@ -6220,6 +6221,21 @@
+ 		}
+ 		if (vp == NULLVP || vp->v_name == NULL || strcmp(vp->v_name, f->name) != 0) {
+ 			continue;
++		}
++		if (!strcmp(f->name, "bluetoothd")) {
++			if (!elden_bt_stream_rule(f->offset, f->length, f->original, f->replacement)) continue;
++			bool found = false, rejected = false;
++			/* Same lockless blob lifetime as cs_validate_range: the caller's
++			 * paging_in_progress reference protects this vnode/pager. No new lock. */
++			for (struct cs_blob *blob = ubc_get_cs_blobs(vp); blob; blob = blob->csb_next) {
++				if (blob->csb_base_offset < 0 || blob->csb_start_offset < 0 || blob->csb_end_offset <= blob->csb_start_offset) { rejected = true; break; }
++				if ((uint64_t)blob->csb_base_offset > f->offset) continue;
++				off_t relative = (off_t)f->offset - blob->csb_base_offset;
++				if (relative < blob->csb_start_offset || relative >= blob->csb_end_offset) continue;
++				found = true;
++				if (blob->csb_end_offset - relative < f->length || !elden_bt_stream_identity(blob->csb_cpu_type, blob->csb_cpu_subtype, blob->csb_base_offset, blob->csb_cdhash)) rejected = true;
++			}
++			if (!found || rejected) continue;
+ 		}
+ 		uint8_t *at = (uint8_t *)kva + (f->offset - page_offset);
+ 		if (memcmp(at, f->original, f->length) != 0) {

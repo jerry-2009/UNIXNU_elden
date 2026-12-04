@@ -1,0 +1,110 @@
+{
+  "schema": "elden-stage7-repro-closure-v1",
+  "wave": "37b",
+  "live_champion_baseline": {
+    "wave": "28g",
+    "commit": "15a9d02",
+    "boot_image_sha256": "111c7b22664c285222d41f59d83a2dd6281d334003bd4aa89ed1dc812c9e53cb",
+    "notes": "Wave 37b is pure-offline source-reproducibility closure and merge preparation; Wave 28g (15a9d02) remains the latest 2/2 hardware-verified champion."
+  },
+  "source_closed_objects": {
+    "ubc_subr.o": {
+      "status": "source_patch_archived",
+      "patch_file": "patches/xnu/elden-ubc-subr-bt-guard-64.patch",
+      "patch_sha256": "093cd5de7134d6a8d3670cf99626091d98867d9bb8534f3f877bb2aa1e024753",
+      "upstream_repo": "https://github.com/apple-oss-distributions/xnu.git",
+      "upstream_commit": "d8b80295118ef25ac3a784134bcf95cd8e88109f",
+      "base_source_path": "bsd/kern/ubc_subr.c",
+      "base_source_sha256": "484882286fa438f52eeabf38af199538201152b5d067746fd0d44cd6509945d8",
+      "patched_source_sha256": "5d95dbae93c5261a19ca60037c4ad78c71f8272ac333cd27876a7648f9e86bc6",
+      "active_object_bytes": 282968,
+      "active_object_sha256": "d6ae8e77585aaef511bbac3c4579527a8ae71193fa164e96d8b9588d122ea3dc",
+      "generated_header_recipe": "tools/prepare_bt_address17.py generates the 55-rule EldenBtTextGuard.h from original usr/sbin/bluetoothd (55 BT rules + 4 baseline fixups = 59 total).",
+      "scalar_required": true,
+      "no_mod_init_func": true
+    },
+    "TransactionGate.o": {
+      "status": "source_verified_in_repo",
+      "sources": {
+        "drivers/EldenSpmi/TransactionGate.c": "9d21c94c6e9ef271cc0d9c9e9e047f09771ff84d279b2a8943fdef085fbad918",
+        "drivers/EldenSpmi/TransactionGate.h": "24609c737a58a1fe3705137b2742aae3c4cfed1f8515460ca7a7c7c0c8cc1d6b"
+      },
+      "active_object_bytes": 968,
+      "active_object_sha256": "57e2b51b54d0678b2fdb278917ed8f18da601254ba6998f1a8cbd3b6d5eea970",
+      "exports": [
+        "_elden_spmi_transaction_acquire",
+        "_elden_spmi_transaction_release",
+        "_elden_spmi_transaction_state"
+      ],
+      "compile_recipe": "clang -target arm64-apple-ios17.0 -std=c11 -O2 -ffreestanding -fno-builtin -fno-stack-protector -mgeneral-regs-only -nostdinc -isystem <clang-resource-dir>/include -Wall -Wextra -Werror -I drivers/EldenSpmi -c drivers/EldenSpmi/TransactionGate.c -o TransactionGate.o",
+      "host_unit_test": "tools/test_spmi_transaction_gate.py",
+      "scalar_required": true,
+      "no_mod_init_func": true
+    },
+    "linux-runtime-support.o": {
+      "status": "source_verified_in_repo",
+      "sources": {
+        "tools/linux_runtime_support.c": "5f1b7bdc2bbc567cc23a9bc8334b2a31316e09689a0791bb380004f40fd2d543"
+      },
+      "active_object_bytes": 504,
+      "active_object_sha256": "f9b82c7a9484d06e6f7f010097457dd1a9d1fb19376b71a4d680db3677a77cd3",
+      "exports": [
+        "___cxa_atexit",
+        "___llvm_profile_get_size_for_buffer_internal",
+        "___llvm_profile_write_buffer_internal"
+      ],
+      "compile_recipe": "clang -target arm64-apple-ios17.0 -std=c11 -O2 -ffreestanding -fno-builtin -fno-stack-protector -mgeneral-regs-only -nostdinc -isystem <clang-resource-dir>/include -Wall -Wextra -Werror -c tools/linux_runtime_support.c -o linux-runtime-support.o",
+      "platform_scope": "Linux/WSL LLVM cross-link only; omitted on native macOS Xcode builds.",
+      "scalar_required": true,
+      "no_mod_init_func": true
+    }
+  },
+  "cross_repo_upstream_archives": {
+    "libArmDTPlatform.a": {
+      "bytes": 203864,
+      "sha256": "2239d8a8caaaf95403b0ae91c7c3f482759468cd652fab43e463002a8a024c1f",
+      "members": [
+        {
+          "name": "ArmDTPlatform.o",
+          "bytes": 202336
+        }
+      ],
+      "upstream_source": "UniXNU ArmDTPlatform.cpp + Stage 7 outside-RAM & EldenRtc owner hooks",
+      "build_recipe": "tools/build_elden_rtc.py (with tools/build_current_units.py platform unit overlay) using -mgeneral-regs-only -target-feature -neon -target-feature -fp-armv8"
+    },
+    "libArmCpu.a": {
+      "bytes": 261152,
+      "sha256": "27311ef001626b5eeeb551bb2093c9154730b1708f91f2fb278993e8dbf38ce3",
+      "members": [
+        {
+          "name": "ArmCpu.o",
+          "bytes": 258536
+        }
+      ],
+      "upstream_source": "UniXNU ArmCpu + drivers/EldenCpuActivation/ + drivers/EldenCpuPower/",
+      "build_recipe": "tools/build_current_units.py SM8750 8-core (2 Prime + 6 Perf) scalar compilation with -mgeneral-regs-only"
+    },
+    "libRamBlock.a": {
+      "bytes": 303216,
+      "sha256": "f12f48382eea721c0af2831b7240b8e06f2f347cab2c57b9ea6b5fdd00f2ad0f",
+      "members": [
+        {
+          "name": "NativeRamBlock.o",
+          "bytes": 301304
+        }
+      ],
+      "upstream_source": "UniXNU NativeRamBlock + drivers/EldenDataCapacity/ + drivers/EldenPersistentData/ (ELDEN_DATA_STORE PersistOverlay)",
+      "build_recipe": "tools/build_current_units.py scalar compilation with persistent Data overlay hooks and -mgeneral-regs-only"
+    }
+  },
+  "immutable_external_inputs": {
+    "UEFI-mem16g-outside-earlywdt.fd": {
+      "bytes": 4194304,
+      "sha256": "22f6d1dd69372c45a249e88ad90619fe43819bd6ae1376a7ac42276c6f37ebc5"
+    },
+    "BootShim.bin": {
+      "bytes": 128,
+      "sha256": "34a99858ec2073071553af5b338bec6cd0a048d895f38828ddcbf8a4a7d42e99"
+    }
+  }
+}
