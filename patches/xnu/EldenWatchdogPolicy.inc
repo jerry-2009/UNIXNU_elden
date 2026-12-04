@@ -87,6 +87,31 @@ done:
     printf("ELDEN_BOOT mobilegestalt cache cleanup unlink=%d (%s)\n",
         mg_unlink_err,
         mg_unlink_err == 0 ? "removed" : (mg_unlink_err == ENOENT ? "absent" : "err"));
+    static const char tz_dir[] = "/private/var/db/timezone";
+    static const char tz_link[] = "/private/var/db/timezone/localtime";
+    static const char tz_target[] = "/private/var/db/timezone/zoneinfo/Asia/Hong_Kong";
+    int tz_err = copyout(tz_dir, scratch, sizeof(tz_dir));
+    if (!tz_err) {
+        struct mkdir_args tz_md = {.path = scratch, .mode = 0755};
+        tz_err = mkdir(p, &tz_md, &result);
+        if (tz_err == EEXIST) tz_err = 0;
+    }
+    if (!tz_err) {
+        tz_err = copyout(tz_link, scratch, sizeof(tz_link));
+        if (!tz_err) {
+            struct unlink_args tz_ul = {.path = scratch};
+            int ul_e = unlink(p, &tz_ul, &result);
+            if (ul_e && ul_e != ENOENT) tz_err = ul_e;
+        }
+    }
+    if (!tz_err) {
+        tz_err = copyout(tz_target, scratch + 0x100, sizeof(tz_target));
+        if (!tz_err) {
+            struct symlink_args tz_sl = {.path = scratch + 0x100, .link = scratch};
+            tz_err = symlink(p, &tz_sl, &result);
+        }
+    }
+    printf("ELDEN_BOOT timezone=Asia/Hong_Kong ok=%d err=%d\n", tz_err == 0 ? 1 : 0, tz_err);
     elden_watchdog_policy_status=error;
     printf("ELDEN_BOOT watchdog launch policy status=%d reused=%d unported-services=%d (nehelper; locationd=disabled)\n",error,reused,unported);
     return error;

@@ -1,0 +1,145 @@
+{
+  "date": "2026-12-04",
+  "wave": "wave30e-ui-wallpaper-chronod-tz",
+  "baseline_commit": "75c2873",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "TB322FC",
+    "soc": "SM8750"
+  },
+  "summary": {
+    "changes": "Wave 30e (pure-scalar kern_exec.o incremental update on top of Wave 36b-Cam 75c2873): (1) Default timezone Asia/Hong_Kong symlink injection in patches/xnu/EldenWatchdogPolicy.inc (/private/var/db/timezone/localtime -> /private/var/db/timezone/zoneinfo/Asia/Hong_Kong, fixing 06:40 PST); (2) Widget unban: reduced LITE_DISABLED_SERVICES from 32 to 31 (removing com.apple.chronod while keeping com.apple.liveactivitiesd etc.); (3) Three read-only bindfs static plist overlays in patches/xnu/EldenWave30eUiOverlays.inc extracted from real 21H461 IPSW rootfs: AG-3 Wallpaper.plist (screenClass/logicalScreenClass='any', 466 B), AG-8 Part 2 empty AVCaptureSession.plist on CMCapture.framework/J317/ (42 B), and AG-26 Part 3 merged jetsamproperties.J317.plist (45,059 B, SpringBoard=1536/2048 MB, backboardd=1024/1536 MB, org.blu-sharky.adrenoprobed=1024/1536 MB) on LaunchDaemons bindfs union. Preserved 100% of Wave 36b-Cam objects including TouchSource.py::route()-derived EldenNvtDmaRoute.o, AG-4 camera CCI+VFE4 RDI, AG-27 data expand guard, and NativeHidInput 5x IOProbeScore=10000.",
+    "runtime_note": "2/2 cold-boot verification (125s capture windows) passed all Wave 30e and inherited Wave 36b-Cam hard assertions: ELDEN_BOOT timezone=Asia/Hong_Kong ok=1 err=0, chronod=enabled with zero SpringBoard deadlock and gpu_present accepted=64 declined=0 on both boots, all 3 read-only bindfs overlays (wallpaper_any 466 B, avcapture_empty 42 B, jetsam_j317 45059 B) stage=5 error=0 on both boots, full Touch DMA attach=0 stage=5 / stop error=0 protocol-stage=8 platform-stage=5 / edge=1,0,0,0 / IOHIDEventDriver state=1e / AppleUserHIDEventDriver=0, ELDEN_CAMERA_CCI_RDI ok=1, ELDEN_DATA_EXPAND_GUARD ok=1, ELDEN_VFS_PROTCACHE hits=495/543 stale=0, efcc=0 writes=0, audio_out=0, write_back_pmic=0, and 0 Panic / 0 SMMU fault / 0 SError."
+  },
+  "build": {
+    "script": "scripts/build_and_package_stage7_fullstack_13p822g_m2v_pr84_wave30e_ui_wallpaper_chronod_tz.py",
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-13p822g-m2v-pr84-wave30e-ui-wallpaper-chronod-tz-20261204\\boot-signed-fullstack-13p822g-m2v-pr84-wave30e-ui-wallpaper-chronod-tz.img",
+    "image_sha256": "c6649851c462aedc9a326d6923d93b1938d6f444f5008aed4214c8a4f485b1fb",
+    "session": "c3bcfb352bbad27d",
+    "boot_args_bytes": 507,
+    "chronod_enabled": true,
+    "disabled_service_count": 31,
+    "timezone_default": "Asia/Hong_Kong",
+    "rebuilt_scalar_objects": [
+      "kern_exec.o (52a2fd3ef30feb79..., 0 FP/SIMD, 0 new __mod_init_func)"
+    ],
+    "ui_bindfs_overlays": {
+      "wallpaper_any": {
+        "mount_point": "/Library/Wallpaper/Collections/iPadOS_17~ipad.wallpaperCollection/Wallpapers/7570.iPadOS_17-834w-1112h@2x~ipad.wallpaper",
+        "target_path": "/Library/Wallpaper/Collections/iPadOS_17~ipad.wallpaperCollection/Wallpapers/7570.iPadOS_17-834w-1112h@2x~ipad.wallpaper/Wallpaper.plist",
+        "bytes": 466,
+        "sha256": "163fd99ee2299a0c056efa1455a427fbcd7cfa06ea3d0c08bc6766182a2cce29"
+      },
+      "avcapture_empty": {
+        "mount_point": "/System/Library/PrivateFrameworks/CMCapture.framework",
+        "target_path": "/System/Library/PrivateFrameworks/CMCapture.framework/J317/AVCaptureSession.plist",
+        "bytes": 42,
+        "sha256": "9261ecceda608ef174256e5fdc774c1e6e3dcf533409c1bc393d490d01c713f1"
+      },
+      "jetsam_j317": {
+        "target_path": "/System/Library/LaunchDaemons/com.apple.jetsamproperties.J317.plist",
+        "backing_path": "/private/var/ngpu/daemons/com.apple.jetsamproperties.J317.plist",
+        "bytes": 45059,
+        "sha256": "0067a9582997b1cba137613c53353288bb13d08ddfb29cfd3969fa5b05e75708"
+      }
+    },
+    "host_unit_tests": [
+      "wallpaper_any_overlay.py PASSED",
+      "avcapture_empty_overlay.py PASSED",
+      "jetsam_overlay.py PASSED",
+      "elden_guardrails_scan.py --scan drivers (869 files, 0 findings) PASSED"
+    ],
+    "zero_fp_simd_regression": true,
+    "zero_new_mod_init_func": true,
+    "original_regions_preserved": 30,
+    "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd (22f6d1dd69372c45..., untouched)",
+    "zero_audio": true,
+    "speaker_writes": 0,
+    "max_gain": [0, 0],
+    "no_hid_keyboard_collection": true,
+    "shared_bus_source_untouched": true,
+    "touch_source_untouched": true
+  },
+  "pre_flash_gate": {
+    "adb_verifiedbootstate": "green",
+    "adb_battery_level": 100,
+    "adb_battery_voltage_mv": 4484,
+    "adb_battery_temp_deci_c": 271,
+    "fastboot_battery_voltage_mv": 4442,
+    "fastboot_battery_soc_ok": "yes"
+  },
+  "hardware_acceptance": {
+    "verdict": "2/2 PASS (Wave 30e Wallpaper 'any' + chronod enabled + Asia/Hong_Kong timezone + empty AVCaptureSession + jetsam J317 + full Wave 36b-Cam & Touch DMA zero-regression)",
+    "boot1": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave30e-20261204\\boot1\\20261204-063549.bin",
+      "log_bytes": 277831,
+      "log_sha256": "f97711268ff3fc12a45d4a6deefb8ad2be9eb925b48339fd08f4bfcac0eeaca6",
+      "timezone": "ELDEN_BOOT timezone=Asia/Hong_Kong ok=1 err=0",
+      "watchdog_policy": "ELDEN_BOOT watchdog launch policy status=0 reused=1 unported-services=1 (nehelper+lite27+fairplaydA2+liveactivitiesd; locationd+bluetoothd+chronod=enabled)",
+      "overlays": [
+        "ELDEN_W30E_OVERLAY name=wallpaper_any stage=5 error=0 bytes=466",
+        "ELDEN_W30E_OVERLAY name=avcapture_empty stage=5 error=0 bytes=42",
+        "ELDEN_W30E_OVERLAY name=jetsam_j317 stage=5 error=0 bytes=45059"
+      ],
+      "camera_cci_rdi_ok": true,
+      "data_expand_guard_ok": true,
+      "touch_dma_ok": true,
+      "touch_stop_ok": true,
+      "touch_edge1_ok": true,
+      "touch_tree": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "apple_user_hid_lines": 0,
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "vfs_protcache": "ELDEN_VFS_PROTCACHE hits=495 misses=1553 stores=104 stale=0",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "audio_out_zero": true,
+      "write_back_pmic_zero": true,
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    "boot2": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave30e-20261204\\boot2\\20261204-064456.bin",
+      "log_bytes": 285001,
+      "log_sha256": "21ba4e56fe6c7ea1d97f286cacb4403b801e29160eb95ee8545ebf37e4ac5944",
+      "timezone": "ELDEN_BOOT timezone=Asia/Hong_Kong ok=1 err=0",
+      "watchdog_policy": "ELDEN_BOOT watchdog launch policy status=0 reused=1 unported-services=1 (nehelper+lite27+fairplaydA2+liveactivitiesd; locationd+bluetoothd+chronod=enabled)",
+      "overlays": [
+        "ELDEN_W30E_OVERLAY name=wallpaper_any stage=5 error=0 bytes=466",
+        "ELDEN_W30E_OVERLAY name=avcapture_empty stage=5 error=0 bytes=42",
+        "ELDEN_W30E_OVERLAY name=jetsam_j317 stage=5 error=0 bytes=45059"
+      ],
+      "camera_cci_rdi_ok": true,
+      "data_expand_guard_ok": true,
+      "touch_dma": "ELDEN_TOUCH_DMA attach=0 stage=5 writes=2 held=1 poison=0 slot=7 bank=0 tx=8e7c06000 rx=8e7c0a000 bytes=16384",
+      "touch_stop": "ELDEN_TOUCH stop error=0 protocol-stage=8 platform-stage=5 released=0 quarantine=0 reports=0 invalid=0",
+      "touch_edge1": "ELDEN_TOUCH frames=3840 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=1,0,0,0",
+      "touch_tree": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "apple_user_hid_lines": 0,
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "display_pacing": "ELDEN_DISPLAY_PACING present hz=120 est_ns=8333333 nom_ns=8333333 err_ns=0 samples=0 flips=64 committed=0 latchup_resets=0 wdog_rec=0 suspend_flush=0 relbuf=0/0",
+      "vfs_protcache": "ELDEN_VFS_PROTCACHE hits=543 misses=1505 stores=108 stale=0",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "wcd9395_mic_ro": "ELDEN_WCD9395_MIC_RO ok=1 mode=0 speaker_tx_isolated=1 speaker_writes=0 audio_out=0 no_votes_rej=1 rx_rej=1 forbid_reg_rej=1 fifo_reads=7 var=WCD9395 ver=WCD939X_2_0 trimmed=1",
+      "rtc_monotonic_sysctl": "ELDEN_RTC monotonic-sysctl ok=1 usecs=18542568 ticks=356017318 rate_us=1000000 write_back_pmic=0",
+      "smmu_late": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  },
+  "stock_restore": {
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\signing\\phase5_resign\\boot_signed.img",
+    "image_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_level": 96,
+    "battery_voltage_mv": 4409,
+    "battery_temp_deci_c": 313,
+    "screen_off_keyevent_223": true
+  }
+}
