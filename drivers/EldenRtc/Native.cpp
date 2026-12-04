@@ -8,6 +8,7 @@
 #include "EldenTouchFilter165Hz.c"
 #include "EldenStylusPalmBle.c"
 #include "EldenDataExpandGuard.c"
+#include "EldenCameraCciRdi.c"
 #include "Spmi.h"
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOMemoryDescriptor.h>
@@ -47,7 +48,45 @@ static EldenPalmState palmState;
 static EldenBleBtnDedup bleBtnDedup;
 static EldenPenBatteryFusion penBattFusion;
 static EldenPowerlossFence powerlossFence;
-static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady,ag29Ready,ag20Ready,ag1Ready,ag17Ready,ag23Ready,ag27Ready;
+static EldenRdiRing camRdiRing;
+static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady,ag29Ready,ag20Ready,ag1Ready,ag17Ready,ag23Ready,ag27Ready,ag4Ready;
+
+/* Wave 36b-Cam / AG-4: Pure-scalar zero-MMIO/LDO-write in-memory model for S5KJNS/GC08A8 CCI + VFE4 RDI self-test */
+struct CamCciModel {
+    bool     rails[2][5];
+    uint16_t chip_id[2];
+    unsigned indirect_6f12_writes;
+    unsigned indirect_autoinc_violations;
+    unsigned total_writes;
+    uint16_t last_reg;
+    uint16_t last_val;
+};
+static int cam_model_set_rail(void *v,EldenCamSensorId s,EldenCamPowerRail r,bool en){
+    CamCciModel *m=(CamCciModel *)v;
+    if((unsigned)s<2U&&(unsigned)r<5U)m->rails[s][r]=en;
+    return 0;
+}
+static int cam_model_cci_read(void *v,uint8_t bus,uint8_t addr,uint16_t reg,uint8_t width,uint16_t *out){
+    CamCciModel *m=(CamCciModel *)v;
+    if(width!=2U||out==nullptr)return -22;
+    if(bus==S5KJNS_CCI_BUS&&addr==S5KJNS_I2C_ADDR&&reg==S5KJNS_REG_CHIP_ID){*out=m->chip_id[0];return 0;}
+    if(bus==GC08A8_CCI_BUS&&addr==GC08A8_I2C_ADDR&&reg==GC08A8_REG_CHIP_ID){*out=m->chip_id[1];return 0;}
+    return -22;
+}
+static int cam_model_cci_write(void *v,uint8_t bus,uint8_t addr,uint16_t reg,uint8_t width,uint16_t val,bool no_auto_inc){
+    CamCciModel *m=(CamCciModel *)v;
+    (void)bus;(void)addr;
+    if(width!=1U&&width!=2U)return -22;
+    if(reg==S5KJNS_REG_INDIRECT_PORT){
+        if(no_auto_inc)m->indirect_6f12_writes++;
+        else m->indirect_autoinc_violations++;
+    }
+    m->total_writes++;
+    m->last_reg=reg;
+    m->last_val=val;
+    return 0;
+}
+static void cam_model_delay(void *,uint32_t){}
 
 /* Wave 36a / AG-1: Pure-scalar zero-MMIO-write in-memory model for WCD9395 mic safety gate self-test */
 struct MicRoModel {
@@ -399,6 +438,76 @@ static int prepare(){
               fsmOk,(unsigned)powerlossFence.state,powerlossFence.epoch,powerlossFence.dirty_recoveries,
               flushRej,roDegrOk,replayOk,commitOk);
         ag27Ready=(guardOk&&fsmOk)?1u:0u;
+    }
+    if(!ag4Ready){
+        /* Wave 36b-Cam / AG-4: S5KJNS/GC08A8 CCI + VFE4 RDI Pure-Scalar Safe Kernel Base Self-Test (0 MMIO/LDO writes) */
+        CamCciModel cm={{ {false,false,false,false,false},{false,false,false,false,false} },
+                        {S5KJNS_EXPECTED_CHIP_ID,GC08A8_EXPECTED_CHIP_ID},0U,0U,0U,0U,0U};
+        EldenCamCciIo cio={&cm,cam_model_set_rail,cam_model_cci_read,cam_model_cci_write,cam_model_delay};
+        EldenCamSensorCtx rear,front;
+        int r0=elden_cam_sensor_init(&rear,EldenCamSensorRearS5kjns);
+        int r1=(r0==EldenCamOk)?elden_cam_sensor_power_and_probe(&rear,&cio):r0;
+        int r2=(r1==EldenCamOk)?elden_cam_sensor_apply_init_seq(&rear,&cio):r1;
+        int r3=(r2==EldenCamOk)?elden_cam_sensor_set_exposure_gain(&rear,&cio,99999U,9999U):r2;
+        int r4=(r3==EldenCamOk)?elden_cam_sensor_set_stream(&rear,&cio,true):r3;
+        int r5=(r4==EldenCamOk)?elden_cam_sensor_power_down(&rear,&cio):r4;
+        bool rearRailsOff=true;
+        for(int i=0;i<5;++i)if(cm.rails[0][i])rearRailsOff=false;
+        unsigned rearOk=(r5==EldenCamOk&&rear.observed_chip_id==S5KJNS_EXPECTED_CHIP_ID&&
+                         rear.exposure==S5KJNS_EXPOSURE_MAX&&rear.analog_gain==512U&&
+                         cm.indirect_6f12_writes==4U&&cm.indirect_autoinc_violations==0U&&
+                         !rear.powered&&!rear.streaming&&rearRailsOff)?1u:0u;
+
+        int f0=elden_cam_sensor_init(&front,EldenCamSensorFrontGc08a8);
+        int f1=(f0==EldenCamOk)?elden_cam_sensor_power_and_probe(&front,&cio):f0;
+        int f2=(f1==EldenCamOk)?elden_cam_sensor_apply_init_seq(&front,&cio):f1;
+        int f3=(f2==EldenCamOk)?elden_cam_sensor_set_stream(&front,&cio,true):f2;
+        int f4=(f3==EldenCamOk)?elden_cam_sensor_power_down(&front,&cio):f3;
+        bool frontRailsOff=true;
+        for(int i=0;i<5;++i)if(cm.rails[1][i])frontRailsOff=false;
+        unsigned frontOk=(f4==EldenCamOk&&front.observed_chip_id==GC08A8_EXPECTED_CHIP_ID&&
+                          !front.powered&&!front.streaming&&frontRailsOff)?1u:0u;
+
+        cm.chip_id[0]=0xDEADU;
+        EldenCamSensorCtx badRear;
+        int b0=elden_cam_sensor_init(&badRear,EldenCamSensorRearS5kjns);
+        int b1=(b0==EldenCamOk)?elden_cam_sensor_power_and_probe(&badRear,&cio):b0;
+        bool rbRailsOff=true;
+        for(int i=0;i<5;++i)if(cm.rails[0][i])rbRailsOff=false;
+        unsigned rbOk=(b1==EldenCamErrWrongId&&!badRear.powered&&!badRear.probed&&rbRailsOff)?1u:0u;
+
+        EldenVfe4RdiWmPlan planFull,planLite,planBad;
+        int pFull=elden_cam_plan_vfe4_rdi_wm(&rear.profile,false,0U,0x80000000ULL,rear.profile.raw10_frame_bytes,ELDEN_CAM_SMMU_SID,&planFull);
+        int pLite=elden_cam_plan_vfe4_rdi_wm(&front.profile,true,1U,0x40000000ULL,front.profile.raw10_frame_bytes,ELDEN_CAM_SMMU_SID,&planLite);
+        unsigned smmuRej=(elden_cam_plan_vfe4_rdi_wm(&rear.profile,false,0U,0x80000000ULL,rear.profile.raw10_frame_bytes,0x1234U,&planBad)==EldenCamErrSmmuGuard&&
+                          elden_cam_plan_vfe4_rdi_wm(&rear.profile,false,0U,0x80000008ULL,rear.profile.raw10_frame_bytes,ELDEN_CAM_SMMU_SID,&planBad)==EldenCamErrSmmuGuard&&
+                          elden_cam_plan_vfe4_rdi_wm(&rear.profile,false,0U,0xFFF00000ULL,rear.profile.raw10_frame_bytes,ELDEN_CAM_SMMU_SID,&planBad)==EldenCamErrSmmuGuard)?1u:0u;
+        unsigned planOk=(pFull==EldenCamOk&&planFull.wm_index==0x17U&&planFull.reg_cfg==0x2400U&&planFull.val_image_cfg2==5104U&&
+                         pLite==EldenCamOk&&planLite.wm_index==1U&&planLite.reg_cfg==0x0800U&&planLite.val_image_cfg2==4080U&&
+                         smmuRej==1u)?1u:0u;
+
+        uint32_t fsz=rear.profile.raw10_frame_bytes;
+        int g0=elden_cam_rdi_ring_init(&camRdiRing,EldenCamSensorRearS5kjns,false,0U);
+        int g1=(g0==EldenCamOk)?elden_cam_rdi_ring_queue(&camRdiRing,101ULL,0x20000000ULL,fsz,ELDEN_CAM_SMMU_SID):g0;
+        int g2=(g1==EldenCamOk)?elden_cam_rdi_ring_queue(&camRdiRing,102ULL,0x22000000ULL,fsz,ELDEN_CAM_SMMU_SID):g1;
+        uint64_t armedId=0ULL;
+        EldenVfe4RdiWmPlan armedPlan;
+        int g3=(g2==EldenCamOk)?elden_cam_rdi_ring_arm_next(&camRdiRing,&armedPlan,&armedId):g2;
+        unsigned activeDrainRej=(g3==EldenCamOk&&armedId==101ULL&&
+                                 elden_cam_rdi_ring_stop_and_drain(&camRdiRing,false)==EldenCamErrState)?1u:0u;
+        int g4=(activeDrainRej==1u)?elden_cam_rdi_ring_on_frame_done(&camRdiRing,123456789ULL):-1;
+        EldenRdiSlot doneSlot;
+        int g5=(g4==EldenCamOk)?elden_cam_rdi_ring_dequeue(&camRdiRing,&doneSlot):-1;
+        int g6=(g5==EldenCamOk&&doneSlot.buffer_id==101ULL&&doneSlot.sequence==0ULL)?
+               elden_cam_rdi_ring_arm_next(&camRdiRing,&armedPlan,&armedId):-1;
+        int g7=(g6==EldenCamOk&&armedId==102ULL)?elden_cam_rdi_ring_stop_and_drain(&camRdiRing,true):-1;
+        unsigned ringOk=(g7==EldenCamOk&&camRdiRing.drained&&camRdiRing.active_count==0U&&camRdiRing.queued_count==0U)?1u:0u;
+
+        unsigned ag4Ok=(rearOk&&frontOk&&rbOk&&planOk&&activeDrainRej&&ringOk)?1u:0u;
+        IOLog("ELDEN_CAMERA_CCI_RDI ok=%u mmio_writes=0 ldo_writes=0 rear_id=0x%04x front_id=0x%04x s5k_6f12=%u rollback_ok=%u smmu_sid=0x%x smmu_rej=%u wm_full=0x%x wm_lite=0x%x active_drain_rej=%u ring_ok=%u\n",
+              ag4Ok,(unsigned)rear.observed_chip_id,(unsigned)front.observed_chip_id,cm.indirect_6f12_writes,
+              rbOk,(unsigned)ELDEN_CAM_SMMU_SID,smmuRej,planFull.wm_index,planLite.wm_index,activeDrainRej,ringOk);
+        ag4Ready=ag4Ok;
     }
     IOLog("ELDEN_RTC ready apid=0x%x owner=%u ppid=0x061 raw0=0x%08x rrc=%d cmds=%u uncertain=%u\n",
           spmi.apid,spmi.owner,raw0,rrc,spmi.commands,(unsigned)spmi.uncertain);
