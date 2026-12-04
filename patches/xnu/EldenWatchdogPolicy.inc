@@ -88,13 +88,39 @@ done:
         mg_unlink_err,
         mg_unlink_err == 0 ? "removed" : (mg_unlink_err == ENOENT ? "absent" : "err"));
     static const char tz_dir[] = "/private/var/db/timezone";
+    static const char tz_zi_link[] = "/private/var/db/timezone/zoneinfo";
+    static const char tz_zi_target[] = "/usr/share/zoneinfo.default";
+    static const char tz_def_hk[] = "/usr/share/zoneinfo.default/Asia/Hong_Kong";
     static const char tz_link[] = "/private/var/db/timezone/localtime";
     static const char tz_target[] = "/private/var/db/timezone/zoneinfo/Asia/Hong_Kong";
     int tz_err = copyout(tz_dir, scratch, sizeof(tz_dir));
+    int tz_zi_err = 0;
+    int tz_def_ok = 0;
     if (!tz_err) {
         struct mkdir_args tz_md = {.path = scratch, .mode = 0755};
         tz_err = mkdir(p, &tz_md, &result);
         if (tz_err == EEXIST) tz_err = 0;
+    }
+    if (!tz_err) {
+        int def_e = copyout(tz_def_hk, scratch, sizeof(tz_def_hk));
+        if (!def_e) {
+            struct open_args def_op = {.path = scratch, .flags = O_RDONLY, .mode = 0};
+            def_e = open(p, &def_op, &result);
+            if (!def_e) {
+                tz_def_ok = 1;
+                struct close_args cl = {.fd = result};
+                (void)sys_close(p, &cl, &result);
+            }
+        }
+        tz_zi_err = copyout(tz_zi_link, scratch, sizeof(tz_zi_link));
+        if (!tz_zi_err) {
+            tz_zi_err = copyout(tz_zi_target, scratch + 0x100, sizeof(tz_zi_target));
+            if (!tz_zi_err) {
+                struct symlink_args zi_sl = {.path = scratch + 0x100, .link = scratch};
+                tz_zi_err = symlink(p, &zi_sl, &result);
+                if (tz_zi_err == EEXIST) tz_zi_err = 0;
+            }
+        }
     }
     if (!tz_err) {
         tz_err = copyout(tz_link, scratch, sizeof(tz_link));
@@ -111,7 +137,8 @@ done:
             tz_err = symlink(p, &tz_sl, &result);
         }
     }
-    printf("ELDEN_BOOT timezone=Asia/Hong_Kong ok=%d err=%d\n", tz_err == 0 ? 1 : 0, tz_err);
+    printf("ELDEN_BOOT timezone=Asia/Hong_Kong ok=%d err=%d zi_err=%d def_ok=%d\n",
+        (tz_err == 0 && tz_zi_err == 0) ? 1 : 0, tz_err, tz_zi_err, tz_def_ok);
     elden_watchdog_policy_status=error;
     printf("ELDEN_BOOT watchdog launch policy status=%d reused=%d unported-services=%d (nehelper; locationd=disabled)\n",error,reused,unported);
     return error;

@@ -38,7 +38,7 @@ static inline uint32_t eldenA2dRegXy(uint32_t x, uint32_t y) {
 }
 
 struct EldenGpuRotatePresentState {
-    static constexpr unsigned kSrcSlots = 6;
+    static constexpr unsigned kSrcSlots = 16;
     static constexpr uint64_t kIbIova  = 0x100000000ULL;
     static constexpr uint64_t kDstIova = 0x104000000ULL;
     static constexpr uint64_t kSrcBase = 0x108000000ULL;

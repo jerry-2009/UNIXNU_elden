@@ -7,6 +7,7 @@
 #include <IOKit/IOWorkLoop.h>
 #include <IOKit/IOTimerEventSource.h>
 #include <libkern/c++/OSArray.h>
+#include <libkern/c++/OSBoolean.h>
 #include <libkern/c++/OSDictionary.h>
 #include <libkern/c++/OSNumber.h>
 #include <libkern/c++/OSString.h>
@@ -170,11 +171,11 @@ static constexpr uint32_t kEldenButtonVendorID=0x17efu;
 static constexpr uint32_t kEldenButtonProductID=0x5102u;
 static constexpr uint32_t kEldenButtonProbeScore=10000u;
 static bool registerScopedEventDriverPersonality(
-    bool &registered,uint32_t vid,uint32_t pid,uint32_t usagePage,uint32_t usageVal,uint32_t probeScore,const char *tag
+    bool &registered,uint32_t vid,uint32_t pid,uint32_t usagePage,uint32_t usageVal,uint32_t probeScore,const char *tag,bool builtIn
 ) {
     if(registered)return true;
     if(!gIOCatalogue)return false;
-    OSDictionary *dict=OSDictionary::withCapacity(8);
+    OSDictionary *dict=OSDictionary::withCapacity(9);
     OSDictionary *pair=OSDictionary::withCapacity(2);
     OSArray *pairs=OSArray::withCapacity(1);
     OSArray *personalities=OSArray::withCapacity(1);
@@ -199,6 +200,7 @@ static bool registerScopedEventDriverPersonality(
            dict->setObject("VendorID",vendor) &&
            dict->setObject("ProductID",product) &&
            dict->setObject("DeviceUsagePairs",pairs) &&
+           (!builtIn || dict->setObject("Built-In",kOSBooleanTrue)) &&
            personalities->setObject(dict) &&
            elden_touch_catalogue_add(gIOCatalogue,personalities,false);
     }
@@ -207,18 +209,18 @@ static bool registerScopedEventDriverPersonality(
     OSSafeReleaseNULL(score);OSSafeReleaseNULL(ioClass);OSSafeReleaseNULL(provider);OSSafeReleaseNULL(bundle);
     if(ok)registered=true;
     char line[160];
-    int n=snprintf(line,sizeof(line),"\n%s add=%u score=%u vid=0x%04x pid=0x%04x usage=0x%02x,0x%02x\n",
-        tag,(unsigned)ok,(unsigned)probeScore,(unsigned)vid,(unsigned)pid,(unsigned)usagePage,(unsigned)usageVal);
+    int n=snprintf(line,sizeof(line),"\n%s add=%u score=%u vid=0x%04x pid=0x%04x usage=0x%02x,0x%02x built-in=%u\n",
+        tag,(unsigned)ok,(unsigned)probeScore,(unsigned)vid,(unsigned)pid,(unsigned)usagePage,(unsigned)usageVal,(unsigned)builtIn);
     if(n>0 && (unsigned)n<sizeof(line))edge::elden_usb_preview_line(line,(unsigned)n);
     return ok;
 }
 static bool registerTouchEventDriverPersonality() {
     static bool registered=false;
-    return registerScopedEventDriverPersonality(registered,kEldenTouchVendorID,kEldenTouchProductID,0x0du,0x04u,kEldenTouchProbeScore,"ELDEN_TOUCH_PERSONALITY");
+    return registerScopedEventDriverPersonality(registered,kEldenTouchVendorID,kEldenTouchProductID,0x0du,0x04u,kEldenTouchProbeScore,"ELDEN_TOUCH_PERSONALITY",false);
 }
 static bool registerButtonEventDriverPersonality() {
     static bool registered=false;
-    return registerScopedEventDriverPersonality(registered,kEldenButtonVendorID,kEldenButtonProductID,0x0cu,0x01u,kEldenButtonProbeScore,"ELDEN_BUTTON_PERSONALITY");
+    return registerScopedEventDriverPersonality(registered,kEldenButtonVendorID,kEldenButtonProductID,0x0cu,0x01u,kEldenButtonProbeScore,"ELDEN_BUTTON_PERSONALITY",true);
 }
 class NativeHidInput : public IOHIDDevice {
     OSDeclareDefaultStructors(NativeHidInput)

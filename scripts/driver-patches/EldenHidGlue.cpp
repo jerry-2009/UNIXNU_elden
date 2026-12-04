@@ -37,6 +37,7 @@ static unsigned touchReady;
 static OSObject *touchObject;
 static unsigned touchSinkGeneration;
 static unsigned digitizerPublished;
+static unsigned buttonBuiltInPublished;
 static unsigned hidStopRequested,guardRunning,tapPending,tapAttempted,swipeAttempted;
 #endif
 static IOLock *sinkLock;
@@ -116,6 +117,41 @@ static bool publishDigitizer(IORegistryEntry *driver){
     if(changed){char line[180];snprintf(line,sizeof(line),"\nELDEN_TOUCH_HID service-publish=%u before=%u,%u usage=13,4 built-in=1 integrated=1\n",ok,oldPage,oldUsage);say(line);}
     return ok;
 }
+static bool ensureButtonBuiltIn(IORegistryEntry *entry){
+    if(trueProperty(entry,"Built-In"))return true;
+    return entry->setProperty("Built-In",kOSBooleanTrue)&&trueProperty(entry,"Built-In");
+}
+static bool publishButtonBuiltIn(IORegistryEntry *driver){
+    bool changed=!trueProperty(driver,"Built-In");
+    bool ok=ensureButtonBuiltIn(driver);
+    OSIterator *parents=driver->getParentIterator(gIOServicePlane);IORegistryEntry *parent=nullptr;
+    if(parents){parent=OSDynamicCast(IORegistryEntry,parents->getNextObject());if(parent)parent->retain();parents->release();}
+    if(parent){changed|=!trueProperty(parent,"Built-In");ok=ensureButtonBuiltIn(parent)&&ok;parent->release();}
+    else ok=false;
+    __atomic_store_n(&buttonBuiltInPublished,(unsigned)ok,__ATOMIC_RELEASE);
+    if(changed){char line[160];snprintf(line,sizeof(line),"\nELDEN_HID button-built-in=%u driver=%u\n",ok,trueProperty(driver,"Built-In"));say(line);}
+    return ok;
+}
+static void buttonGuard(void *context,wait_result_t){
+    IOService *device=static_cast<IOService *>(context);unsigned stopAt=180000;
+    for(unsigned ms=0;ms<stopAt&&!__atomic_load_n(&hidStopRequested,__ATOMIC_ACQUIRE);ms+=2){
+        IORegistryEntry *driver=copyEventDriver(device,4);
+        if(driver){
+            publishButtonBuiltIn(driver);IOService *service=OSDynamicCast(IOService,driver);
+            if(stopAt==180000&&service&&(service->getState()&kIOServiceRegisteredState)&&ms+10000<stopAt)stopAt=ms+10000;
+            driver->release();
+        }
+        IOSleep(2);
+    }
+    device->release();__atomic_sub_fetch(&guardRunning,1u,__ATOMIC_RELEASE);thread_terminate(current_thread());
+}
+static void startButtonGuard(IOService *device){
+    if(__atomic_load_n(&hidStopRequested,__ATOMIC_ACQUIRE))return;
+    __atomic_add_fetch(&guardRunning,1u,__ATOMIC_ACQ_REL);
+    device->retain();thread_t t=nullptr;
+    if(kernel_thread_start(buttonGuard,device,&t)==KERN_SUCCESS)thread_deallocate(t);
+    else{device->release();__atomic_sub_fetch(&guardRunning,1u,__ATOMIC_RELEASE);say("\nELDEN_HID button built-in guard unavailable\n");}
+}
 static void digitizerGuard(void *context,wait_result_t){
     IOService *device=static_cast<IOService *>(context);unsigned stopAt=180000;
     for(unsigned ms=0;ms<stopAt&&!__atomic_load_n(&hidStopRequested,__ATOMIC_ACQUIRE);ms+=2){
@@ -161,6 +197,10 @@ extern "C" void native_hid_live_checkpoint(IOService *device){
             unsigned remaining=16;describeTouchBranch(device,0,remaining);
         }
         if(device!=active)return;
+    } else if(device==active&&!__atomic_load_n(&hidStopRequested,__ATOMIC_ACQUIRE)){
+        IORegistryEntry *driver=copyEventDriver(device,4);
+        if(driver){publishButtonBuiltIn(driver);driver->release();}
+        else __atomic_store_n(&buttonBuiltInPublished,0u,__ATOMIC_RELEASE);
     }
 #endif
     if(found!=lastDriver){lastDriver=found;char line[100];snprintf(line,sizeof(line),"\nELDEN_HID event-driver=%u virtual-source=1\n",found);say(line);}
@@ -208,6 +248,9 @@ static void worker(void *,wait_result_t){
     if(device && device->metaCast("IOHIDDevice") && device->init() &&
        (attached=device->attach(resource)) && device->start(resource)){
         active=device;say("\nELDEN_HID started virtual keyboard/consumer source; physical-touch=unqualified\n");
+#if defined(ELDEN_TOUCH_HID_BUILD) && ELDEN_TOUCH_HID_BUILD
+        startButtonGuard(active);
+#endif
     }else{if(attached)device->detach(resource);OSSafeReleaseNULL(device);say("\nELDEN_HID start failed\n");}
 #if defined(ELDEN_TOUCH_HID_BUILD) && ELDEN_TOUCH_HID_BUILD
     unsigned enableTouch=0,combined=0;PE_parse_boot_argn("elden-touch-hid",&enableTouch,sizeof(enableTouch));
