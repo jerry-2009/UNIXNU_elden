@@ -5,6 +5,8 @@
 #include "EldenSleepDtwRtc.c"
 #include "EldenThermalShutdown.c"
 #include "Wcd9395MicProbe.c"
+#include "EldenTouchFilter165Hz.c"
+#include "EldenStylusPalmBle.c"
 #include "Spmi.h"
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOMemoryDescriptor.h>
@@ -39,7 +41,11 @@ static EldenRtcNvramPersist rtcNvramPersist;
 static EldenPmDepGraph pmDepGraph;
 static EldenDtwFilter dtwFilter;
 static EldenShutdownTrace shutdownTrace;
-static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady,ag29Ready,ag20Ready,ag1Ready;
+static EldenTouchFilter touchFilter165;
+static EldenPalmState palmState;
+static EldenBleBtnDedup bleBtnDedup;
+static EldenPenBatteryFusion penBattFusion;
+static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady,ag29Ready,ag20Ready,ag1Ready,ag17Ready,ag23Ready;
 
 /* Wave 36a / AG-1: Pure-scalar zero-MMIO-write in-memory model for WCD9395 mic safety gate self-test */
 struct MicRoModel {
@@ -308,6 +314,61 @@ static int prepare(){
               elden_wcd_variant_name(repFull.wcd.variant),elden_wcd_version_name(repFull.wcd.version),
               repFull.wcd.trimmed?1u:0u);
         ag1Ready=micOk;
+    }
+    if(!ag17Ready){
+        /* Wave 29c-Prep / AG-17: 1904x3040 @ 165Hz Pure-Scalar Touch Filter, Anti-Flick & Ghost-Touch Watchdog */
+        EldenTouchFilteredOut tfOut;
+        elden_touch_filter_init(&touchFilter165);
+        unsigned oobFb=(elden_touch_filter_verify_event(&touchFilter165,952,1520)&&
+                        !elden_touch_filter_verify_event(&touchFilter165,2000,1520)&&
+                        touchFilter165.fallback_standard_report)?1u:0u;
+        elden_touch_filter_init(&touchFilter165);
+        bool d0=elden_touch_filter_step(&touchFilter165,0U,true,500,1000,1000ULL,&tfOut)&&tfOut.x==500&&tfOut.y==1000;
+        bool d1=d0&&elden_touch_filter_step(&touchFilter165,0U,true,510,1010,7060ULL,&tfOut)&&tfOut.x==500&&tfOut.y==1000&&!touchFilter165.slots[0].panning;
+        bool d2=d1&&elden_touch_filter_step(&touchFilter165,0U,true,530,1000,13120ULL,&tfOut)&&tfOut.x==530&&tfOut.y==1000&&touchFilter165.slots[0].panning;
+        unsigned panOk=d2?1u:0u;
+        bool h0=d2&&elden_touch_filter_step(&touchFilter165,0U,true,532,1002,19180ULL,&tfOut)&&tfOut.x==530&&tfOut.y==1000;
+        bool h1=h0&&elden_touch_filter_step(&touchFilter165,0U,true,540,1000,25240ULL,&tfOut)&&tfOut.x==540&&tfOut.y==1000;
+        unsigned hystOk=h1?1u:0u;
+        bool liftC=h1&&elden_touch_filter_step(&touchFilter165,0U,false,580,1040,25240ULL+50000ULL,&tfOut)&&!tfOut.touching&&tfOut.x==540&&tfOut.y==1000;
+        bool edgeHit=elden_touch_filter_step(&touchFilter165,1U,true,10,500,200000ULL,&tfOut)&&tfOut.flags==ELDEN_TOUCH_EDGE_FLAG;
+        uint32_t edgeFlags=tfOut.flags;
+        uint32_t ghostPurged=elden_touch_filter_sweep_ghosts(&touchFilter165,200000ULL+ELDEN_TOUCH_GHOST_TIMEOUT_US);
+        unsigned tfOk=(oobFb==1u&&panOk==1u&&hystOk==1u&&liftC&&edgeHit&&ghostPurged==1U)?1u:0u;
+        elden_touch_filter_init(&touchFilter165);
+        IOLog("ELDEN_TOUCH_FILTER_165HZ ok=%u w=%d h=%d pan_px=%d hyst_px=%d pause_us=%u oob_fb=%u pan_ok=%u hyst_ok=%u lift_clamp=%u edge_flag=0x%x ghost_purge=%u\n",
+              tfOk,ELDEN_TOUCH_WIDTH_PX,ELDEN_TOUCH_HEIGHT_PX,ELDEN_TOUCH_PAN_GATE_PX,ELDEN_TOUCH_HYSTERESIS_PX,
+              (unsigned)ELDEN_TOUCH_PAUSE_LIFT_US,oobFb,panOk,hystOk,liftC?1u:0u,edgeFlags,ghostPurged);
+        ag17Ready=tfOk;
+    }
+    if(!ag23Ready){
+        /* Wave 29c-Prep / AG-23: AP501U Palm Rejection + BLE 17EF:617F Side-Button Dedup & Battery Fusion */
+        elden_palm_init(&palmState);
+        elden_palm_update_pen(&palmState,true,true,500,1000,30,30,100000ULL);
+        unsigned coneRej=elden_palm_should_suppress_touch(&palmState,740,1240,40U,106000ULL)?1u:0u;
+        unsigned majorRej=elden_palm_should_suppress_touch(&palmState,100,100,120U,106000ULL)?1u:0u;
+        unsigned fingerAllow=!elden_palm_should_suppress_touch(&palmState,100,100,30U,106000ULL)?1u:0u;
+        elden_palm_update_pen(&palmState,true,false,500,1000,-30,30,110000ULL);
+        unsigned leftConeRej=elden_palm_should_suppress_touch(&palmState,260,1240,40U,116000ULL)?1u:0u;
+        elden_palm_update_pen(&palmState,false,false,500,1000,-30,30,120000ULL);
+        unsigned tailOk=(elden_palm_should_suppress_touch(&palmState,260,1240,40U,250000ULL)&&
+                         !elden_palm_should_suppress_touch(&palmState,260,1240,40U,350000ULL))?1u:0u;
+        elden_ble_btn_init(&bleBtnDedup);
+        bool b0=elden_ble_btn_feed(&bleBtnDedup,1U,true,1000ULL);
+        bool b1=!elden_ble_btn_feed(&bleBtnDedup,1U,true,3000ULL);
+        bool b2=!elden_ble_btn_feed(&bleBtnDedup,2U,true,5000ULL);
+        bool bRel=elden_ble_btn_on_disconnect(&bleBtnDedup)&&!bleBtnDedup.pressed;
+        elden_pen_batt_init(&penBattFusion);
+        uint8_t bt0=elden_pen_batt_update(&penBattFusion,true,85U);
+        uint8_t bt1=elden_pen_batt_update(&penBattFusion,true,ELDEN_PEN_BATT_UNKNOWN);
+        uint8_t bt2=elden_pen_batt_update(&penBattFusion,false,0U);
+        uint8_t bt3=elden_pen_batt_update(&penBattFusion,true,84U);
+        unsigned ag23Ok=(coneRej&&majorRej&&fingerAllow&&leftConeRej&&tailOk&&b0&&b1&&b2&&bRel&&
+                         bleBtnDedup.dedup_dropped==2U&&bleBtnDedup.forced_releases==1U&&
+                         bt0==85U&&bt1==85U&&bt2==85U&&bt3==84U)?1u:0u;
+        IOLog("ELDEN_STYLUS_PALM_BLE ok=%u vid_pid=17ef:617f cone_rej=%u major_rej=%u finger_ok=%u left_rej=%u tail_ok=%u ble_dedup=%u ble_rel=%u batt_pct=%u\n",
+              ag23Ok,coneRej,majorRej,fingerAllow,leftConeRej,tailOk,bleBtnDedup.dedup_dropped,bleBtnDedup.forced_releases,(unsigned)bt3);
+        ag23Ready=ag23Ok;
     }
     IOLog("ELDEN_RTC ready apid=0x%x owner=%u ppid=0x061 raw0=0x%08x rrc=%d cmds=%u uncertain=%u\n",
           spmi.apid,spmi.owner,raw0,rrc,spmi.commands,(unsigned)spmi.uncertain);
