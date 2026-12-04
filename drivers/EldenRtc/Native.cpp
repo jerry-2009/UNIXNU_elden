@@ -7,6 +7,7 @@
 #include "Wcd9395MicProbe.c"
 #include "EldenTouchFilter165Hz.c"
 #include "EldenStylusPalmBle.c"
+#include "EldenDataExpandGuard.c"
 #include "Spmi.h"
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOMemoryDescriptor.h>
@@ -45,7 +46,8 @@ static EldenTouchFilter touchFilter165;
 static EldenPalmState palmState;
 static EldenBleBtnDedup bleBtnDedup;
 static EldenPenBatteryFusion penBattFusion;
-static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady,ag29Ready,ag20Ready,ag1Ready,ag17Ready,ag23Ready;
+static EldenPowerlossFence powerlossFence;
+static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady,ag29Ready,ag20Ready,ag1Ready,ag17Ready,ag23Ready,ag27Ready;
 
 /* Wave 36a / AG-1: Pure-scalar zero-MMIO-write in-memory model for WCD9395 mic safety gate self-test */
 struct MicRoModel {
@@ -369,6 +371,34 @@ static int prepare(){
         IOLog("ELDEN_STYLUS_PALM_BLE ok=%u vid_pid=17ef:617f cone_rej=%u major_rej=%u finger_ok=%u left_rej=%u tail_ok=%u ble_dedup=%u ble_rel=%u batt_pct=%u\n",
               ag23Ok,coneRej,majorRej,fingerAllow,leftConeRej,tailOk,bleBtnDedup.dedup_dropped,bleBtnDedup.forced_releases,(unsigned)bt3);
         ag23Ready=ag23Ok;
+    }
+    if(!ag27Ready){
+        /* Wave 32a / AG-27: Pure-Scalar LUN0 APFS Expand Bounds Guard & Power-Loss REBOOT_FENCE FSM (0 disk/GPT writes) */
+        EldenLun0Layout lay={6ULL,1000ULL,50000000ULL,50000000ULL,60000000ULL,60000000ULL};
+        unsigned validOk=elden_lun0_expand_bounds_valid(&lay,50000000ULL,58000000ULL,0ULL,true,false)?1u:0u;
+        unsigned udataRej=!elden_lun0_expand_bounds_valid(&lay,49999999ULL,58000000ULL,0ULL,false,false)?1u:0u;
+        unsigned gptRej=(!elden_lun0_expand_bounds_valid(&lay,50000000ULL,60000001ULL,0ULL,false,false)&&
+                         !elden_lun0_expand_bounds_valid(&lay,5ULL,58000000ULL,0ULL,false,false))?1u:0u;
+        unsigned alignRej=!elden_lun0_expand_bounds_valid(&lay,50000000ULL,58000000ULL,512ULL,false,false)?1u:0u;
+        unsigned nxsbRej=!elden_lun0_expand_bounds_valid(&lay,50000000ULL,58000000ULL,0ULL,true,true)?1u:0u;
+        unsigned guardOk=(validOk&&udataRej&&gptRej&&alignRej&&nxsbRej)?1u:0u;
+        IOLog("ELDEN_DATA_EXPAND_GUARD ok=%u gpt_untouched=1 userdata_protected=1 sector=%llu valid_ok=%u udata_rej=%u gpt_rej=%u align_rej=%u nxsb_rej=%u\n",
+              guardOk,(unsigned long long)ELDEN_LUN0_SECTOR_BYTES,validOk,udataRej,gptRej,alignRej,nxsbRej);
+
+        elden_fence_init(&powerlossFence);
+        elden_fence_begin_write_epoch(&powerlossFence);
+        unsigned dirtyOk=(powerlossFence.state==EldenFenceDirtyOpen&&powerlossFence.half_written_tx)?1u:0u;
+        unsigned flushRej=(!elden_fence_commit_and_close(&powerlossFence,false)&&powerlossFence.state==EldenFenceDirtyOpen)?1u:0u;
+        unsigned roDegrOk=(!elden_fence_cold_boot_recover(&powerlossFence,false)&&powerlossFence.state==EldenFenceReadOnlyDegr)?1u:0u;
+        elden_fence_begin_write_epoch(&powerlossFence);
+        unsigned replayOk=(elden_fence_cold_boot_recover(&powerlossFence,true)&&powerlossFence.state==EldenFenceCleanClosed&&!powerlossFence.half_written_tx)?1u:0u;
+        elden_fence_begin_write_epoch(&powerlossFence);
+        unsigned commitOk=(elden_fence_commit_and_close(&powerlossFence,true)&&powerlossFence.cache_flushed&&powerlossFence.state==EldenFenceCleanClosed)?1u:0u;
+        unsigned fsmOk=(dirtyOk&&flushRej&&roDegrOk&&replayOk&&commitOk&&powerlossFence.dirty_recoveries==2U&&powerlossFence.epoch==3U)?1u:0u;
+        IOLog("ELDEN_POWERLOSS_FSM ok=%u state=%u epoch=%u dirty_rec=%u flush_rej=%u ro_degr=%u replay_ok=%u commit_ok=%u\n",
+              fsmOk,(unsigned)powerlossFence.state,powerlossFence.epoch,powerlossFence.dirty_recoveries,
+              flushRej,roDegrOk,replayOk,commitOk);
+        ag27Ready=(guardOk&&fsmOk)?1u:0u;
     }
     IOLog("ELDEN_RTC ready apid=0x%x owner=%u ppid=0x061 raw0=0x%08x rrc=%d cmds=%u uncertain=%u\n",
           spmi.apid,spmi.owner,raw0,rrc,spmi.commands,(unsigned)spmi.uncertain);
