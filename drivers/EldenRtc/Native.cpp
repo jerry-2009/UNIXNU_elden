@@ -10,6 +10,7 @@
 #include "EldenDataExpandGuard.c"
 #include "EldenCameraCciRdi.c"
 #include "EldenHapticsSafetyGate.c"
+#include "EldenAudioSafetyGate.c"
 #include "EldenCompatInject.c"
 #include "EldenAksCompat.c"
 #include "Spmi.h"
@@ -53,7 +54,8 @@ static EldenPenBatteryFusion penBattFusion;
 static EldenPowerlossFence powerlossFence;
 static EldenRdiRing camRdiRing;
 static EldenHapticsGate hapticsLockedGate;
-static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady,ag29Ready,ag20Ready,ag1Ready,ag17Ready,ag23Ready,ag27Ready,ag4Ready,ag2Ready,ag5Ready;
+static EldenAudioGate audioLockedGate;
+static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady,ag29Ready,ag20Ready,ag1Ready,ag17Ready,ag23Ready,ag27Ready,ag4Ready,ag2Ready,agAudioReady,ag5Ready;
 
 /* Wave 36b-Cam / AG-4: Pure-scalar zero-MMIO/LDO-write in-memory model for S5KJNS/GC08A8 CCI + VFE4 RDI self-test */
 struct CamCciModel {
@@ -577,7 +579,24 @@ static int prepare(){
         unsigned standbyResetOk=(elden_haptics_gate_is_armed(&simGate)&&r0==EldenHapticsOk&&
                                  postRst[0]==4&&postRst[1]==4)?1u:0u;
 
-        unsigned ag2Ok=(lockedOk&&decodeOk&&clampDbOk&&antiPhaseOk&&underrunStopOk&&standbyResetOk)?1u:0u;
+        uint32_t hapticsOptIn=0U;
+        (void)PE_parse_boot_argn("elden-haptics-attended",&hapticsOptIn,sizeof(hapticsOptIn));
+        if(hapticsOptIn==1U){
+            EldenHapticsGatePolicy optPol=elden_haptics_default_locked_policy();
+            optPol.has_limits=1U;
+            optPol.attended_unlock=true;
+            optPol.enforce_minus30db=true;
+            optPol.max_gain[0]=ELDEN_HAPTICS_MAX_GAIN_HW;
+            optPol.max_gain[1]=ELDEN_HAPTICS_MAX_GAIN_HW;
+            optPol.max_sum_gain=256U;
+            optPol.max_duty_permille=ELDEN_HAPTICS_DEFAULT_DUTY_PERMILLE;
+            (void)elden_haptics_gate_init(&hapticsLockedGate,&optPol);
+        }
+        int16_t hQ15Max=elden_haptics_clamp_q15_minus30db(32767);
+        int16_t hQ15Min=elden_haptics_clamp_q15_minus30db((int16_t)-32768);
+        unsigned q15ClampOk=(hQ15Max==ELDEN_HAPTICS_MINUS30DB_Q15_MAX&&hQ15Min==-ELDEN_HAPTICS_MINUS30DB_Q15_MAX)?1u:0u;
+
+        unsigned ag2Ok=(lockedOk&&decodeOk&&clampDbOk&&antiPhaseOk&&underrunStopOk&&standbyResetOk&&q15ClampOk)?1u:0u;
         IOLog("ELDEN_HAPTICS_SAFETY_GATE ok=%u has_limits=%u max_gain=%u/%u attended_unlock=%u starts=0/0 hw_writes=0 clamp_db_minus30=%u underrun_stop=%u locked_ok=%u decode_ok=%u antiphase_ok=%u standby_reset_ok=%u peak_abs=%u/%u\n",
               ag2Ok,(unsigned)hapticsLockedGate.policy.has_limits,
               (unsigned)hapticsLockedGate.policy.max_gain[0],(unsigned)hapticsLockedGate.policy.max_gain[1],
@@ -585,6 +604,69 @@ static int prepare(){
               clampDbOk,underrunStopOk,lockedOk,decodeOk,antiPhaseOk,standbyResetOk,
               (unsigned)simGate.stats.peak_out_abs[0],(unsigned)simGate.stats.peak_out_abs[1]);
         ag2Ready=ag2Ok;
+    }
+    if(!agAudioReady){
+        /* Wave 36d-Prep: Pure-Scalar Dual AW88461 -30 dB Speaker Safety Gate (default audio_out=0, 0 HW writes) */
+        int a0=elden_audio_gate_init(&audioLockedGate,nullptr);
+        int16_t lockIn[2]={32767,(int16_t)-32768};
+        int16_t lockOut[2]={77,77};
+        size_t lockCnt=99U;
+        int a1=elden_audio_gate_process_frame(&audioLockedGate,lockIn,2U,lockOut,&lockCnt);
+        unsigned aLockedOk=(a0==EldenAudioOk&&audioLockedGate.policy.audio_out_enabled==0U&&
+                            !audioLockedGate.policy.attended_unlock&&audioLockedGate.policy.enforce_minus30db&&
+                            !elden_audio_gate_is_armed(&audioLockedGate)&&
+                            a1==EldenAudioErrLocked&&lockCnt==0U&&lockOut[0]==0&&lockOut[1]==0)?1u:0u;
+
+        EldenAudioGatePolicy ap=elden_audio_default_locked_policy();
+        ap.audio_out_enabled=1U;
+        ap.attended_unlock=true;
+        ap.enforce_minus30db=false; /* MUST be forced true */
+        ap.requested_pa_gain_mb=600; /* +6 dB illegal -> MUST clamp to -3000 mB */
+        ap.max_dc_run_samples=8U;
+        EldenAudioGate simAudio;
+        int s0=elden_audio_gate_init(&simAudio,&ap);
+        int16_t acIn[4]={32767,(int16_t)-32768,32767,(int16_t)-32768};
+        int16_t acOut[4]={0,0,0,0};
+        size_t acCnt=0U;
+        int s1=(s0==EldenAudioOk)?elden_audio_gate_process_frame(&simAudio,acIn,4U,acOut,&acCnt):s0;
+        unsigned aClampOk=(s1==EldenAudioOk&&simAudio.policy.enforce_minus30db&&
+                           simAudio.policy.effective_pa_gain_mb==ELDEN_AUDIO_PA_MAX_GAIN_MB&&
+                           simAudio.policy.effective_pa_atten_half_db==ELDEN_AUDIO_PA_MIN_ATTEN_HALF_DB&&
+                           acCnt==4U&&acOut[0]==ELDEN_AUDIO_PCM_MAX_ABS&&acOut[1]==-ELDEN_AUDIO_PCM_MAX_ABS&&
+                           simAudio.stats.peak_out_abs==ELDEN_AUDIO_PCM_MAX_ABS)?1u:0u;
+
+        int16_t dcIn[8]={32767,32767,32767,32767,32767,32767,32767,32767};
+        int16_t dcOut[8]={9,9,9,9,9,9,9,9};
+        size_t dcCnt=99U;
+        int s2=elden_audio_gate_process_frame(&simAudio,dcIn,8U,dcOut,&dcCnt);
+        unsigned aDcOk=(s2==EldenAudioErrDcFault&&dcCnt==0U&&simAudio.stats.dc_fault_latched&&dcOut[0]==0&&dcOut[7]==0)?1u:0u;
+
+        elden_audio_gate_reset_faults(&simAudio);
+        elden_audio_gate_kill_switch(&simAudio,acOut,4U);
+        int s3=elden_audio_gate_process_frame(&simAudio,acIn,4U,acOut,&acCnt);
+        unsigned aKillOk=(s3==EldenAudioErrMuted&&simAudio.stats.kill_switch_latched&&acOut[0]==0)?1u:0u;
+
+        uint32_t audioOptIn=0U;
+        (void)PE_parse_boot_argn("elden-audio-attended",&audioOptIn,sizeof(audioOptIn));
+        if(audioOptIn==1U){
+            EldenAudioGatePolicy optAud=elden_audio_default_locked_policy();
+            optAud.audio_out_enabled=1U;
+            optAud.attended_unlock=true;
+            optAud.enforce_minus30db=true;
+            optAud.hw_pa_ready=false; /* AW88461 I2C/MI2S HW init not yet in-tree; 0 HW writes */
+            optAud.requested_pa_gain_mb=ELDEN_AUDIO_PA_MAX_GAIN_MB;
+            (void)elden_audio_gate_init(&audioLockedGate,&optAud);
+        }
+
+        unsigned agAudioOk=(aLockedOk&&aClampOk&&aDcOk&&aKillOk)?1u:0u;
+        IOLog("ELDEN_AUDIO_SAFETY_GATE ok=%u audio_out=%u attended_unlock=%u clamp_db_minus30=%u pcm_max_abs=%u pa_gain_mb=%d pa_atten_half_db=%u dc_guard_ok=%u kill_switch_ok=%u hw_pa_ready=%u hw_writes=0\n",
+              agAudioOk,(unsigned)audioLockedGate.policy.audio_out_enabled,
+              audioLockedGate.policy.attended_unlock?1u:0u,
+              aClampOk,(unsigned)simAudio.stats.peak_out_abs,
+              (int)audioLockedGate.policy.effective_pa_gain_mb,
+              (unsigned)audioLockedGate.policy.effective_pa_atten_half_db,
+              aDcOk,aKillOk,audioLockedGate.policy.hw_pa_ready?1u:0u);
+        agAudioReady=agAudioOk;
     }
     if(!ag5Ready){
         /* Wave 34a-Prep / AG-5: Pure-Scalar DMCA Clean-Room Apple ID / Activation / AKS Dormant Self-Test

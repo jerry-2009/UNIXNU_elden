@@ -36,9 +36,12 @@ extern "C" {
 
 /* Innermost -30 dB physical attenuation & hard clamp. */
 #define ELDEN_HAPTICS_MINUS30DB_Q15         1036U  /* floor(32768 * 10^(-30/20)) = 1036 (-30.002 dB) */
+#define ELDEN_HAPTICS_MINUS30DB_Q15_MAX     1035   /* 1035/32767 = 0.031586 <= 0.0316 (-30.010 dB) */
 #define ELDEN_HAPTICS_MINUS30DB_MAX_ABS     4      /* floor(127 * 10^(-30/20)) = 4 (-30.035 dB) */
 #define ELDEN_HAPTICS_MAX_GAIN_HW           128U   /* AW86937 hardware gain scale (0x80 = 1.0x) */
 #define ELDEN_HAPTICS_DEFAULT_DUTY_PERMILLE 250U   /* <= 25% active duty cap inside window */
+#define ELDEN_HAPTICS_MAX_PULSE_FRAMES      4800U  /* <= 100 ms single-pulse cap at 48 kHz */
+#define ELDEN_HAPTICS_MAX_DC_RUN            192U   /* <= 4 ms consecutive constant DC guard at 48 kHz */
 
 enum {
     EldenHapticsOk            = 0,
@@ -46,6 +49,7 @@ enum {
     EldenHapticsErrLocked     = -1,  /* EPERM: HAS_LIMITS=0, max_gain=[0,0], or unattended */
     EldenHapticsErrUnderrun   = -11, /* EAGAIN: ring underrun -> immediate STOP + standby */
     EldenHapticsErrOverBudget = -13, /* EACCES: duty or dual-motor power budget exceeded */
+    EldenHapticsErrDcFault    = -5,  /* EIO: sustained DC or pulse duration violation -> zeroed */
 };
 
 typedef enum {
@@ -131,6 +135,23 @@ void elden_haptics_gate_signal_underrun(EldenHapticsGate *gate);
 
 /* Reset fault latch and duty window (only when hardware is confirmed in standby). */
 void elden_haptics_gate_reset_standby(EldenHapticsGate *gate);
+
+/*
+ * Pure-scalar Q15/PCM16 -30 dB hard clamp: |return| <= 1035 (<= 0.0316 FS, -30.010 dB).
+ * INT16_MIN (-32768) is clamped symmetrically to -1035.
+ */
+int16_t elden_haptics_clamp_q15_minus30db(int16_t pcm16);
+
+/*
+ * Validate & -30 dB-clamp a bounded single haptic pulse (count <= ELDEN_HAPTICS_MAX_PULSE_FRAMES):
+ *   - Enforces armed state, single-pulse duration ceiling, and DC-run zeroing protection.
+ *   - Guarantees |out_pcm16[i]| <= 1035 for all samples; zeros entire buffer on any fault.
+ */
+int elden_haptics_gate_validate_pulse_pcm16(EldenHapticsGate *gate,
+                                            const int16_t *in_pcm16,
+                                            size_t count,
+                                            int16_t *out_pcm16,
+                                            size_t *out_count);
 
 #ifdef __cplusplus
 }

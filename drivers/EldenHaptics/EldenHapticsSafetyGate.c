@@ -295,3 +295,75 @@ int elden_haptics_gate_process_chunk(EldenHapticsGate *gate,
     *out_count = count;
     return EldenHapticsOk;
 }
+
+int16_t elden_haptics_clamp_q15_minus30db(int16_t pcm16) {
+    if (pcm16 == 0) {
+        return 0;
+    }
+    bool neg = (pcm16 < 0);
+    uint32_t mag = (pcm16 == (int16_t)-32768)
+        ? 32767U
+        : (uint32_t)(neg ? -(int32_t)pcm16 : (int32_t)pcm16);
+    uint64_t scaled = ((uint64_t)mag * (uint64_t)ELDEN_HAPTICS_MINUS30DB_Q15_MAX) / 32767ULL;
+    if (scaled > (uint64_t)ELDEN_HAPTICS_MINUS30DB_Q15_MAX) {
+        scaled = (uint64_t)ELDEN_HAPTICS_MINUS30DB_Q15_MAX;
+    }
+    return neg ? (int16_t)(-(int32_t)scaled) : (int16_t)scaled;
+}
+
+int elden_haptics_gate_validate_pulse_pcm16(EldenHapticsGate *gate,
+                                            const int16_t *in_pcm16,
+                                            size_t count,
+                                            int16_t *out_pcm16,
+                                            size_t *out_count) {
+    if (gate == NULL || !gate->initialized || in_pcm16 == NULL ||
+        out_pcm16 == NULL || out_count == NULL || count == 0U) {
+        if (out_pcm16 != NULL && count > 0U) {
+            elden_haptics_zero_bytes(out_pcm16, count * sizeof(int16_t));
+        }
+        if (out_count != NULL) {
+            *out_count = 0U;
+        }
+        return EldenHapticsErrBadArg;
+    }
+    *out_count = 0U;
+    elden_haptics_zero_bytes(out_pcm16, count * sizeof(int16_t));
+
+    if (!elden_haptics_gate_is_armed(gate)) {
+        gate->stats.locked_dropped += (uint64_t)count;
+        return EldenHapticsErrLocked;
+    }
+    if (count > ELDEN_HAPTICS_MAX_PULSE_FRAMES) {
+        gate->stats.budget_trips++;
+        gate->stats.stopped_on_fault = true;
+        return EldenHapticsErrOverBudget;
+    }
+
+    int16_t prev_nz = 0;
+    uint32_t dc_run = 0U;
+    for (size_t i = 0U; i < count; ++i) {
+        int16_t s = in_pcm16[i];
+        if (s != 0 && s == prev_nz) {
+            dc_run++;
+        } else if (s != 0) {
+            prev_nz = s;
+            dc_run = 1U;
+        } else {
+            prev_nz = 0;
+            dc_run = 0U;
+        }
+        if (dc_run >= ELDEN_HAPTICS_MAX_DC_RUN) {
+            gate->stats.stopped_on_fault = true;
+            elden_haptics_zero_bytes(out_pcm16, count * sizeof(int16_t));
+            *out_count = 0U;
+            return EldenHapticsErrDcFault;
+        }
+        int16_t y = elden_haptics_clamp_q15_minus30db(s);
+        if (y > ELDEN_HAPTICS_MINUS30DB_Q15_MAX) y = ELDEN_HAPTICS_MINUS30DB_Q15_MAX;
+        if (y < -ELDEN_HAPTICS_MINUS30DB_Q15_MAX) y = -ELDEN_HAPTICS_MINUS30DB_Q15_MAX;
+        out_pcm16[i] = y;
+    }
+
+    *out_count = count;
+    return EldenHapticsOk;
+}
