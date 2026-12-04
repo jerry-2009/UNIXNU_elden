@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause-Patent */
 #include "Core.h"
 #include "EldenRtcMonotonic.c"
+#include "EldenNvramDualSlot.c"
 #include "Spmi.h"
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOMemoryDescriptor.h>
@@ -30,7 +31,8 @@ struct Window {
     }
 };
 static Window maps[3];static EldenRtcSpmi spmi;static EldenRtc rtc;static EldenRtcMonotonic mono;
-static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered;
+static EldenNvramDualStore nvramStore;
+static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady;
 static volatile uint32_t monoLock;
 static inline void mono_lock(){while(__atomic_exchange_n(&monoLock,1u,__ATOMIC_ACQUIRE)!=0u){__asm__ volatile("yield");}}
 static inline void mono_unlock(){__atomic_store_n(&monoLock,0u,__ATOMIC_RELEASE);}
@@ -98,6 +100,31 @@ static int prepare(){
         IOLog("ELDEN_RTC monotonic-sysctl ok=1 usecs=%llu ticks=%llu rate_us=1000000 write_back_pmic=%u\n",
               (unsigned long long)probeUs,(unsigned long long)probeTicks,(unsigned)mono.write_back_pmic);
     }
+    if(!nvramReady){
+        elden_nvram_store_init(&nvramStore);
+        char p0[64],p1[64];
+        int n0=snprintf(p0,sizeof(p0),"erto=%u;raw0=%08x;slot=0",bootOffset,raw0);
+        int n1=snprintf(p1,sizeof(p1),"erto=%u;raw0=%08x;unix=%llu",bootOffset,raw0,(unsigned long long)monoSeed);
+        uint32_t l0=(n0>0&&n0<(int)sizeof(p0))?(uint32_t)n0:0u;
+        uint32_t l1=(n1>0&&n1<(int)sizeof(p1))?(uint32_t)n1:0u;
+        int w0=l0?elden_nvram_store_write(&nvramStore,(const uint8_t *)p0,l0):-22;
+        int w1=l1?elden_nvram_store_write(&nvramStore,(const uint8_t *)p1,l1):-22;
+        uint8_t recBuf[64];uint32_t recLen=0u;
+        unsigned corruptReject=0u,fallbackOk=0u;
+        if(w0==0&&w1==1){
+            nvramStore.slots[1].adler32^=0x00010001u;
+            corruptReject=!elden_nvram_slot_valid(&nvramStore.slots[1])?1u:0u;
+            int fb=elden_nvram_store_recover(&nvramStore,recBuf,sizeof(recBuf),&recLen);
+            fallbackOk=(fb==0&&recLen==l0)?1u:0u;
+            w1=elden_nvram_store_write(&nvramStore,(const uint8_t *)p1,l1);
+        }
+        int recSlot=elden_nvram_store_recover(&nvramStore,recBuf,sizeof(recBuf),&recLen);
+        unsigned nvOk=(recSlot==1&&recLen==l1&&corruptReject==1u&&fallbackOk==1u&&nvramStore.write_back_pmic==0u)?1u:0u;
+        nvramReady=nvOk;
+        const EldenNvramSlot *as=&nvramStore.slots[nvramStore.active_slot&1u];
+        IOLog("ELDEN_NVRAM_DUAL_SLOT ok=%u active_slot=%u seq=%u crc32=0x%08x adler32=0x%08x fallback_ok=%u corrupt_reject=%u write_back_pmic=%u\n",
+              nvOk,nvramStore.active_slot,nvramStore.last_seq,as->crc32,as->adler32,fallbackOk,corruptReject,nvramStore.write_back_pmic);
+    }
     IOLog("ELDEN_RTC ready apid=0x%x owner=%u ppid=0x061 raw0=0x%08x rrc=%d cmds=%u uncertain=%u\n",
           spmi.apid,spmi.owner,raw0,rrc,spmi.commands,(unsigned)spmi.uncertain);
     initialized=1;return 0;
@@ -112,7 +139,16 @@ static int clockRead(uint64_t *seconds){
 }
 static void clockSet(uint64_t seconds){
     if(!enter())return;int rc=prepare();if(!rc)rc=elden_rtc_core_learn(&rtc,seconds);
-    if(!rc){mono_lock();(void)elden_rtc_set_utc_time(&mono,seconds,0u,mach_absolute_time());mono_unlock();}
+    if(!rc){
+        mono_lock();
+        (void)elden_rtc_set_utc_time(&mono,seconds,0u,mach_absolute_time());
+        if(nvramReady){
+            char p[64];
+            int n=snprintf(p,sizeof(p),"unix=%llu;pmic=0",(unsigned long long)seconds);
+            if(n>0&&n<(int)sizeof(p))(void)elden_nvram_store_write(&nvramStore,(const uint8_t *)p,(uint32_t)n);
+        }
+        mono_unlock();
+    }
     __atomic_store_n(&lastResult,rc,__ATOMIC_RELEASE);leave();
 }
 /* Registration only: no physical access during constructor/default-off. The

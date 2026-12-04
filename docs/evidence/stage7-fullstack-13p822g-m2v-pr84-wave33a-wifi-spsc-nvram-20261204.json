@@ -1,0 +1,131 @@
+{
+  "date": "2026-12-04",
+  "wave": "wave33a-wifi-spsc-nvram",
+  "baseline_commit": "681c11f",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "TB322FC",
+    "soc": "SM8750"
+  },
+  "summary": {
+    "changes": "Wave 33a (pure-scalar kernel AG-18a Dual-Slot Adler-32 NVRAM + AG-15/16/28 Wi-Fi SPSC RX/TX Ring & BTCOEX WBM=0 Arbiter on top of Wave 31a 681c11f): 1) AG-18a: Added drivers/EldenRtc/EldenNvramDualSlot.{h,c} (dual-slot CRC32 + Apple CHRP Adler-32 store with automatic fallback on half-written/corrupt newer slot, strictly write_back_pmic=0) and wired into drivers/EldenRtc/Native.cpp (libEldenRtc.a) while preserving AG-10 monotonicclock and IODTNVRAM unshadowing intact. 2) AG-15/16/28: Added drivers/EldenWifi/net/EldenWifiDatapathWave33a.{h,c} (lock-free direct ifnet_start coalescing & off-gNetGate TX passthrough, 128-entry SPSC RX ring with kRxFlushBatch=96<128, TX hold_and_purge, BT SCO duty 30%, BLE concurrent scan WBM=0 TX freeze arbiter + EAPOL/DHCP 10% BLE throttle priority lane) and wired into drivers/EldenWifi/net/Net17Source.py (EldenWifiNet17.late.o inside libEldenPcie.a) while preserving PortableScan BSS scanning, BT UART wiring, and TouchSource.py::route()-derived EldenNvtDmaRoute.o intact.",
+    "runtime_note": "Both new Wave 33a telemetry probes (ELDEN_NVRAM_DUAL_SLOT ok=1 write_back_pmic=0 and ELDEN_WIFI_BTCOEX_SPSC ok=1 rx_ring=128 rx_batch=96 full_drop=1 purge_ok=1 sco_duty=30 eapol_ble_duty=10 wbm_stall_rec=1 fp_bypass=1) passed 2/2 cold boots with zero Panic/SMMU/SError and zero touch/display regression. On Boot #2, --reboot-delay 45 triggered fastboot right after gpu_present accepted=4 (flips=1) before WindowServer reached its 64th frame (Boot #1 reached flips=64, accepted=64, declined=0, latchup_resets=0, wdog_rec=0)."
+  },
+  "build": {
+    "script": "scripts/build_and_package_stage7_fullstack_13p822g_m2v_pr84_wave33a_wifi_spsc_nvram.py",
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-13p822g-m2v-pr84-wave33a-wifi-spsc-nvram-20261204\\boot-signed-fullstack-13p822g-m2v-pr84-wave33a-wifi-spsc-nvram.img",
+    "image_sha256": "4ad7fe2f15542a157429ebd3262f9a5631cc40f98fb1735a2bd03cedb86bba71",
+    "session": "fdf4287f3b3a9eb3",
+    "boot_args_bytes": 507,
+    "rebuilt_scalar_objects": [
+      "EldenRtc/Native.o (3b35a2b435407c01..., 0 FP/SIMD, 0 new __mod_init_func)",
+      "EldenWifiNet17.late.o (921129078c24e94c..., 0 FP/SIMD, 0 __mod_init_func)"
+    ],
+    "preserved_wave31a_objects": [
+      "EldenNvtDmaRoute.o (derived via drivers/EldenSmmu/TouchSource.py::route())",
+      "NativeLegacyDisplay.late.o (Wave 31a AG-14/18b/25B Display Pacing + ELDEN_TEAR_WAIT mode=1)",
+      "bind_vfsops.o (AG-13 bindfs identity + AG-8 icon_cache)",
+      "kpi_vfs.o (AG-7 VFS Seqlock 2048x16)",
+      "sched_clutch.o (AG-12 8-core DF cap)",
+      "libEldenPmicClient.a (AG-22 efcc=0 gate)"
+    ],
+    "host_unit_tests": [
+      "TestEldenNvramDualSlot.c PASSED (dual-slot CRC32+Adler-32 + fallback + 0 PMIC writes)",
+      "TestEldenRtcMonotonic.c PASSED (12 checks, 0 failures)",
+      "TestWifiDatapathWave33a.c PASSED (AG-15 fastpath + AG-16 SPSC/purge/SCO + AG-28 WBM=0/EAPOL)",
+      "elden_guardrails_scan.py --scan drivers (847 files, 0 findings) PASSED"
+    ],
+    "zero_fp_simd_regression": true,
+    "zero_new_mod_init_func": true,
+    "original_regions_preserved": 30,
+    "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd (22f6d1dd69372c45..., untouched)",
+    "zero_audio": true,
+    "max_gain": [0, 0]
+  },
+  "pre_flash_gate": {
+    "adb_verifiedbootstate": "green",
+    "adb_battery_level": 99,
+    "adb_battery_voltage_mv": 4461,
+    "adb_battery_temp_deci_c": 259,
+    "fastboot_battery_voltage_mv": 4432,
+    "fastboot_battery_soc_ok": "yes"
+  },
+  "hardware_acceptance": {
+    "verdict": "2/2 PASS (AG-18a Dual-Slot Adler-32 NVRAM write_back_pmic=0 + AG-15/16/28 Wi-Fi SPSC RX/TX & BTCOEX WBM=0 Arbiter live + Touch DMA attach=0 / stop error=0 stage=8/5 / AUHD=0 zero-regression)",
+    "boot1": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave33a-20261204\\boot1\\20261204-021427.bin",
+      "log_bytes": 171358,
+      "log_sha256": "7084659f766e1934daad508c9e7ec3941792961cd68c5b09a139fc056ccc0bd6",
+      "nvram_dual_slot": "ELDEN_NVRAM_DUAL_SLOT ok=1 active_slot=1 seq=2 crc32=0xb8737fc5 adler32=0x21650c10 fallback_ok=1 corrupt_reject=1 write_back_pmic=0",
+      "wifi_btcoex_spsc": "ELDEN_WIFI_BTCOEX_SPSC ok=1 rx_ring=128 rx_batch=96 full_drop=1 purge_ok=1 sco_duty=30 eapol_ble_duty=10 wbm_stall_rec=1 fp_bypass=1",
+      "wifi_btcoex_spsc_stop": "ELDEN_WIFI_BTCOEX_SPSC stop purged=0 wbm_rec=0 eapol=0",
+      "wifi_net_drain": "ELDEN_WIFI_NET drain=0",
+      "iodtnvram_unshadowed": "IONVRAM.cpp:initImageFormat:1433 - NVRAM size is 8192 bytes",
+      "display_pacing": "ELDEN_DISPLAY_PACING present hz=120 est_ns=8333333 nom_ns=8333333 err_ns=0 samples=0 flips=64 committed=0 latchup_resets=0 wdog_rec=0 suspend_flush=0 relbuf=0/0",
+      "tear_wait": "ELDEN_TEAR_WAIT call=80 res=2 line=1461->2706 polls=91 ticks=58599 waited=43 timeouts=3",
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "touch_dma": "ELDEN_TOUCH_DMA attach=0 stage=5 writes=2 held=1 poison=0 slot=7 bank=0 tx=8e7c40000 rx=8e7c44000 bytes=16384",
+      "touch_stop": "ELDEN_TOUCH stop error=0 protocol-stage=8 platform-stage=5 released=0 quarantine=0 reports=0 invalid=0",
+      "touch_edge1": "ELDEN_TOUCH frames=1024 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=1,0,0,0",
+      "touch_tree": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "apple_user_hid_lines": 0,
+      "motion_hid": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=545/545/9 err=0/0/0 orient=5(face-up) samples=545/545",
+      "rtc_wall_clock": "ELDEN_RTC wall-clock unix=1796350468",
+      "rtc_monotonic_sysctl": "ELDEN_RTC monotonic-sysctl ok=1 usecs=18530130 ticks=355778500 rate_us=1000000 write_back_pmic=0",
+      "bindfs_identity_flags": "0x3 force_root=1 inherit_devvp=1",
+      "icon_cache": "ELDEN_ICON_CACHE stamp=wave30d-pr84 invalidated=0 rc=0",
+      "vfs_protcache": "ELDEN_VFS_PROTCACHE hits=512 misses=1536 stores=138 stale=0",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "smmu_late": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "locationd_present": true,
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    "boot2": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave33a-20261204\\boot2\\20261204-021756.bin",
+      "log_bytes": 162194,
+      "log_sha256": "f4aabd1c61488e98169e834c236052ce9ebab7042eda7318c75b234038af0772",
+      "nvram_dual_slot": "ELDEN_NVRAM_DUAL_SLOT ok=1 active_slot=1 seq=2 crc32=0xdad24c93 adler32=0x25130c45 fallback_ok=1 corrupt_reject=1 write_back_pmic=0",
+      "wifi_btcoex_spsc": "ELDEN_WIFI_BTCOEX_SPSC ok=1 rx_ring=128 rx_batch=96 full_drop=1 purge_ok=1 sco_duty=30 eapol_ble_duty=10 wbm_stall_rec=1 fp_bypass=1",
+      "wifi_btcoex_spsc_stop": "ELDEN_WIFI_BTCOEX_SPSC stop purged=0 wbm_rec=0 eapol=0",
+      "wifi_net_drain": "ELDEN_WIFI_NET drain=0",
+      "iodtnvram_unshadowed": "IONVRAM.cpp:initImageFormat:1433 - NVRAM size is 8192 bytes",
+      "display_pacing": "ELDEN_DISPLAY_PACING present hz=120 est_ns=8333333 nom_ns=8333333 err_ns=0 samples=0 flips=1 committed=0 latchup_resets=0 wdog_rec=0 suspend_flush=0 relbuf=0/0",
+      "tear_wait": "ELDEN_TEAR_WAIT init mode=1 intf=1 vtotal=3400 phys=0xae36000",
+      "gpu_present_accepted": 4,
+      "gpu_present_declined": 0,
+      "touch_dma": "ELDEN_TOUCH_DMA attach=0 stage=5 writes=2 held=1 poison=0 slot=7 bank=0 tx=8e7bbb000 rx=8e7bbf000 bytes=16384",
+      "touch_stop": "ELDEN_TOUCH stop error=0 protocol-stage=8 platform-stage=5 released=0 quarantine=0 reports=0 invalid=0",
+      "touch_edge1": "ELDEN_TOUCH frames=1024 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=1,0,0,0",
+      "touch_tree": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "apple_user_hid_lines": 0,
+      "motion_hid": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=576/576/9 err=0/0/0 orient=5(face-up) samples=576/576",
+      "rtc_wall_clock": "ELDEN_RTC wall-clock unix=1796350676",
+      "rtc_monotonic_sysctl": "ELDEN_RTC monotonic-sysctl ok=1 usecs=18535873 ticks=355888771 rate_us=1000000 write_back_pmic=0",
+      "bindfs_identity_flags": "0x3 force_root=1 inherit_devvp=1",
+      "icon_cache": "ELDEN_ICON_CACHE stamp=wave30d-pr84 invalidated=0 rc=0",
+      "vfs_protcache": "ELDEN_VFS_PROTCACHE hits=527 misses=1521 stores=107 stale=0",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "smmu_late": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "locationd_present": true,
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  },
+  "stock_restore": {
+    "image": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\signing\\phase5_resign\\boot_signed.img",
+    "sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "full_readback_verified": true,
+    "adb_boot_completed": "1",
+    "adb_verifiedbootstate": "green",
+    "adb_battery_level": 98,
+    "adb_battery_voltage_mv": 4410,
+    "adb_battery_temp_deci_c": 291,
+    "screen_off_keyevent_223": true
+  }
+}
