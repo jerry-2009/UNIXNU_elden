@@ -3,6 +3,8 @@
 #include "EldenRtcMonotonic.c"
 #include "EldenNvramDualSlot.c"
 #include "EldenSleepDtwRtc.c"
+#include "EldenThermalShutdown.c"
+#include "Wcd9395MicProbe.c"
 #include "Spmi.h"
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOMemoryDescriptor.h>
@@ -36,7 +38,74 @@ static EldenNvramDualStore nvramStore;
 static EldenRtcNvramPersist rtcNvramPersist;
 static EldenPmDepGraph pmDepGraph;
 static EldenDtwFilter dtwFilter;
-static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady,ag29Ready;
+static EldenShutdownTrace shutdownTrace;
+static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady,ag29Ready,ag20Ready,ag1Ready;
+
+/* Wave 36a / AG-1: Pure-scalar zero-MMIO-write in-memory model for WCD9395 mic safety gate self-test */
+struct MicRoModel {
+    uint16_t last_reg;
+    uint8_t  last_cmd_id;
+    uint8_t  rd_cnt;
+    uint32_t swr2_rd_cmd_writes;
+    uint32_t other_writes;
+    uint32_t lpass_reads;
+    uint32_t votes_acq;
+    uint32_t votes_rel;
+};
+static uint32_t mic_model_rd32(void *ctx,EldenWcdMicSpace space,uint32_t off){
+    MicRoModel *m=(MicRoModel *)ctx;
+    if(space==EldenWcdMicSpaceTlmm){
+        uint32_t base=ELDEN_MIC_WCD_RESET_GPIO*ELDEN_MIC_TLMM_STRIDE;
+        if(off==base+ELDEN_TLMM_REG_CTL)return 0x000003C0U;
+        if(off==base+ELDEN_TLMM_REG_IO)return 0x00000003U;
+        return 0U;
+    }
+    m->lpass_reads++;
+    if(space==EldenWcdMicSpaceTxMacro){
+        return (off==ELDEN_TXMACRO_MCLK_CTL)?ELDEN_TXMACRO_MCLK_EN:0U;
+    }
+    if(space==EldenWcdMicSpaceLpassTlmm){
+        return 0x00000004U;
+    }
+    if(space==EldenWcdMicSpaceSwr2){
+        if(off==SWRM_COMP_HW_VERSION)return SWRM_VERSION_2_1_0;
+        if(off==SWRM_COMP_MASTER_ID)return SWRM_MASTER_ID_TX;
+        if(off==SWRM_COMP_PARAMS)return (8U<<10)|(8U<<15)|(3U<<5);
+        if(off==SWRM_V2_0_LINK_STATUS)return SWRM_FRM_GEN_ENABLED;
+        if(off==SWRM_MCP_SLV_STATUS)return (SDW_SLAVE_ATTACHED<<2)|(SDW_SLAVE_ATTACHED<<4);
+        if(off==SWRM_ENUMERATOR_SLAVE_DEV_ID_1(1))return 0x01170234U; /* WCD9395 RX unique_id=4 */
+        if(off==SWRM_ENUMERATOR_SLAVE_DEV_ID_2(1))return 0x0000000EU;
+        if(off==SWRM_ENUMERATOR_SLAVE_DEV_ID_1(2))return 0x01170233U; /* WCD9395 TX unique_id=3 */
+        if(off==SWRM_ENUMERATOR_SLAVE_DEV_ID_2(2))return 0x0000000EU;
+        if(off==SWRM_V2_0_CMD_FIFO_STATUS)return ((uint32_t)m->rd_cnt)<<SWRM_RD_CMD_FIFO_CNT_SHIFT;
+        if(off==SWRM_V2_0_CMD_FIFO_RD_FIFO_ADDR){
+            uint8_t v=0U;
+            if(m->last_reg==WCD939X_DIGITAL_CHIP_ID0)v=0x00U;
+            else if(m->last_reg==WCD939X_DIGITAL_CHIP_ID1)v=0x01U;
+            else if(m->last_reg==WCD939X_DIGITAL_CHIP_ID2)v=0x0EU;
+            else if(m->last_reg==WCD939X_DIGITAL_CHIP_ID3)v=0x01U;
+            else if(m->last_reg==WCD939X_EAR_STATUS_REG_1)v=0x03U;
+            else if(m->last_reg==WCD939X_DIGITAL_EFUSE_REG_0)v=0x0BU; /* variant=5 WCD9395, blown=1 */
+            else if(m->last_reg==WCD939X_BIAS_VBG_FINE_ADJ)v=WCD939X_BIAS_VBG_TRIMMED_MARKER;
+            if(m->rd_cnt>0U)m->rd_cnt--;
+            return (((uint32_t)m->last_cmd_id)<<SWRM_RD_FIFO_CMD_ID_SHIFT)|(uint32_t)v;
+        }
+    }
+    return 0U;
+}
+static void mic_model_wr32(void *ctx,EldenWcdMicSpace space,uint32_t off,uint32_t val){
+    MicRoModel *m=(MicRoModel *)ctx;
+    if(space==EldenWcdMicSpaceSwr2&&off==SWRM_V2_0_CMD_FIFO_RD_CMD){
+        m->last_reg=(uint16_t)(val&0xFFFFU);
+        m->last_cmd_id=(uint8_t)((val>>16)&0xFU);
+        m->rd_cnt=1U;
+        m->swr2_rd_cmd_writes++;
+    }else{
+        m->other_writes++;
+    }
+}
+static int mic_model_acq(void *ctx){((MicRoModel *)ctx)->votes_acq++;return 0;}
+static void mic_model_rel(void *ctx){((MicRoModel *)ctx)->votes_rel++;}
 static volatile uint32_t monoLock;
 static inline void mono_lock(){while(__atomic_exchange_n(&monoLock,1u,__ATOMIC_ACQUIRE)!=0u){__asm__ volatile("yield");}}
 static inline void mono_unlock(){__atomic_store_n(&monoLock,0u,__ATOMIC_RELEASE);}
@@ -183,6 +252,62 @@ static int prepare(){
               dtwOk,wakesCount,fastRej,distRej,edgeRej,proxRej,disOk);
 
         ag29Ready=(rtcNvOk&&pmOk&&dtwOk)?1u:0u;
+    }
+    if(!ag20Ready){
+        /* Wave 36a / AG-20: TP0Z=51.82C Fixed-Point Scalar CLTM Offset & Bounds + Ordered Shutdown FSM */
+        bool okRef=false,ok3250=false,okHigh=true;
+        int32_t dRef=elden_thermal_cltm_delta_from_tp0z_cc(ELDEN_TEMP_TP0Z_REF_CC,&okRef);
+        int32_t d3250=elden_thermal_cltm_delta_from_tp0z_cc(3250,&ok3250);
+        int32_t dHigh=elden_thermal_cltm_delta_from_tp0z_cc(20000,&okHigh);
+        unsigned boundsRej=(!elden_thermal_temp_is_valid_cc(ELDEN_TEMP_MIN_VALID_CC)&&
+                            !elden_thermal_temp_is_valid_cc(ELDEN_TEMP_MAX_VALID_CC)&&
+                            !okHigh&&dHigh==0)?1u:0u;
+        unsigned cltmOk=(okRef&&dRef==0&&ok3250&&d3250==-1932&&boundsRej==1u)?1u:0u;
+        IOLog("ELDEN_THERMAL_CLTM ok=%u tp0z_cc=%d delta_3250_cc=%d min_cc=%d max_cc=%d bounds_reject=%u\n",
+              cltmOk,ELDEN_TEMP_TP0Z_REF_CC,d3250,ELDEN_TEMP_MIN_VALID_CC,ELDEN_TEMP_MAX_VALID_CC,boundsRej);
+
+        EldenShutdownTrace st;
+        elden_shutdown_trace_init(&st);
+        unsigned oooRej=(!elden_shutdown_trace_advance(&st,EldenShutUfsIdle)&&st.order_violations==1U)?1u:0u;
+        bool seqOk=elden_shutdown_trace_advance(&st,EldenShutStopDaemons)&&
+                   elden_shutdown_trace_advance(&st,EldenShutGpuRpcQuiesce)&&
+                   elden_shutdown_trace_advance(&st,EldenShutUfsIdle)&&
+                   elden_shutdown_trace_advance(&st,EldenShutUnmountBindfs)&&
+                   elden_shutdown_trace_advance(&st,EldenShutRebootFence)&&
+                   st.stage==EldenShutRebootFence&&st.completed_mask==0x3EU;
+        unsigned shutOk=(oooRej==1u&&seqOk)?1u:0u;
+        IOLog("ELDEN_SHUTDOWN_FSM ok=%u stages=%u mask=0x%x ooo_reject=%u violations=%u\n",
+              shutOk,(unsigned)st.stage,st.completed_mask,oooRej,st.order_violations);
+        elden_shutdown_trace_init(&shutdownTrace);
+        ag20Ready=(cltmOk&&shutOk)?1u:0u;
+    }
+    if(!ag1Ready){
+        /* Wave 36a / AG-1: Physically-Isolated Zero-Audio WCD9395 Mic Read-Only Probe & Safety Gate */
+        MicRoModel m0={0,0,0,0,0,0,0,0};
+        EldenWcdMicIo ioNoVotes={&m0,mic_model_rd32,mic_model_wr32,nullptr,nullptr,nullptr};
+        EldenWcdMicProbeConfig cfgOff={EldenWcdMicLevelOff,false,false};
+        EldenWcdMicProbeConfig cfgFull={EldenWcdMicLevelFullProbe,false,false};
+        EldenWcdMicProbeReport repOff,repNoVotes,repFull;
+        int rcOff=elden_wcd_mic_run_probe(&ioNoVotes,&cfgOff,&repOff);
+        int rcNoVotes=elden_wcd_mic_run_probe(&ioNoVotes,&cfgFull,&repNoVotes);
+        unsigned noVotesRej=(rcOff==EldenWcdMicOk&&rcNoVotes==EldenWcdMicErrNoVotes&&m0.lpass_reads==0U)?1u:0u;
+        unsigned forbidRegRej=(elden_wcd9395_reg_is_readonly_whitelisted(WCD939X_DIGITAL_CHIP_ID0)&&
+                               !elden_wcd9395_reg_is_readonly_whitelisted(0x3400U)&&
+                               !elden_wcd9395_reg_is_readonly_whitelisted(0x3000U))?1u:0u;
+        MicRoModel m1={0,0,0,0,0,0,0,0};
+        EldenWcdMicIo ioFull={&m1,mic_model_rd32,mic_model_wr32,nullptr,mic_model_acq,mic_model_rel};
+        int rcFull=elden_wcd_mic_run_probe(&ioFull,&cfgFull,&repFull);
+        unsigned micOk=(noVotesRej==1u&&forbidRegRej==1u&&rcFull==EldenWcdMicOk&&
+                        repFull.swr2.rx_rejected_count==1U&&repFull.swr2.tx_found&&
+                        repFull.fifo_reads==7U&&repFull.wcd.valid&&
+                        repFull.wcd.variant==WCD939X_VARIANT_WCD9395&&
+                        repFull.wcd.version==EldenWcdVersion2_0&&repFull.wcd.trimmed&&
+                        m1.votes_acq==1U&&m1.votes_rel==1U&&m1.other_writes==0U)?1u:0u;
+        IOLog("ELDEN_WCD9395_MIC_RO ok=%u mode=0 speaker_tx_isolated=1 speaker_writes=0 audio_out=0 no_votes_rej=%u rx_rej=%u forbid_reg_rej=%u fifo_reads=%u var=%s ver=%s trimmed=%u\n",
+              micOk,noVotesRej,(unsigned)repFull.swr2.rx_rejected_count,forbidRegRej,repFull.fifo_reads,
+              elden_wcd_variant_name(repFull.wcd.variant),elden_wcd_version_name(repFull.wcd.version),
+              repFull.wcd.trimmed?1u:0u);
+        ag1Ready=micOk;
     }
     IOLog("ELDEN_RTC ready apid=0x%x owner=%u ppid=0x061 raw0=0x%08x rrc=%d cmds=%u uncertain=%u\n",
           spmi.apid,spmi.owner,raw0,rrc,spmi.commands,(unsigned)spmi.uncertain);
