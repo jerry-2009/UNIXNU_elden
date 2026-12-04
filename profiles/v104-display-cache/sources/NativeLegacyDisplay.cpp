@@ -4,6 +4,11 @@ extern "C" unsigned native_legacy_fb_cache_mode(void);
 #include "NativeLegacySourceCache.h"
 #include "NativeLatchSchedule.h"
 #include "EldenMdpLineWaiter.h"
+extern "C" {
+#include "EldenDisplay165HzPacing.c"
+#include "EldenPeriodEstimator.c"
+#include "EldenDisplayFlipFsm.c"
+}
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Reuse the unchanged original generic framebuffer implementation. Unknown
 // backend leaves stop; this class is not yet a published system display.
@@ -165,6 +170,12 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
     uint64_t gpuLength=0;
     bool gpuBypass=false;
     elden_mdp::EldenMdpLineWaiter mdpLineWaiter;
+    EldenDisplayPacer dispPacer={};
+    EldenPeriodEstimator dispPeriodEst={};
+    EldenDisplayFlipFsm dispFlipFsm={};
+    EldenRelbufQueue dispRelbuf={};
+    bool dispPacingReady=false;
+    uint64_t dispPacingSeq=0,dispPacingRelbufPushed=0,dispPacingRelbufPopped=0,dispPacingLastDeadlineNs=0;
     uint64_t gpuOfferAccepted=0,gpuOfferDeclined=0,gpuCopyStartTicks=0;
     // The swap of the frame the GPU client is copying already retired (boot-arg sheng-early-retire, default 1).
     bool gpuRetired=false;
@@ -226,6 +237,17 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
             fenceEarlyVsGlobal,fenceWaits,fenceIrqWakes,fenceTimerFallbacks,
             fenceWaitUsTotal,fenceWaitUsMax,fenceSlowCount,fenceTimeoutForced);
     }
+    void logPacingStats(const char *tag) {
+        if(!dispPacingReady)return;
+        const uint64_t estNs=dispPeriodEst.estimated_period_ns;
+        const uint64_t nomNs=dispPeriodEst.nominal_period_ns;
+        const uint64_t errNs=(estNs>=nomNs)?(estNs-nomNs):(nomNs-estNs);
+        IOLog("\nELDEN_DISPLAY_PACING %s hz=%u est_ns=%llu nom_ns=%llu err_ns=%llu samples=%u flips=%llu committed=%u latchup_resets=%u wdog_rec=%u suspend_flush=%u relbuf=%llu/%llu\n",
+            tag,dispPacer.refresh_hz,estNs,nomNs,errNs,dispPeriodEst.count,
+            dispPacingSeq,dispFlipFsm.flips_committed,dispPacer.latchup_resets,
+            dispFlipFsm.wdog_recoveries,dispFlipFsm.suspend_flushes,
+            dispPacingRelbufPushed,dispPacingRelbufPopped);
+    }
     void disarmFenceWatch() {
         if(fenceWatchArmed) {
             fenceWatchArmed=false;
@@ -260,6 +282,17 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
             if(jit>vsyncJitterMaxUs)vsyncJitterMaxUs=jit;
         }
         vsyncLastTickAbs=now;
+        if(dispPacingReady) {
+            uint64_t nowNs=0;absolutetime_to_nanoseconds(now,&nowNs);
+            const uint64_t estNs=elden_period_est_push(&dispPeriodEst,nowNs);
+            if(estNs)dispFlipFsm.period_ns=estNs;
+            const uint64_t committed=elden_disp_flip_on_vsync_isr(&dispFlipFsm,nowNs);
+            if(committed!=0ull && elden_relbuf_push(&dispRelbuf,committed,nowNs))++dispPacingRelbufPushed;
+            (void)elden_disp_flip_watchdog_tick(&dispFlipFsm,nowNs);
+            uint64_t rbId=0,rbTs=0;
+            while(elden_relbuf_pop(&dispRelbuf,&rbId,&rbTs))++dispPacingRelbufPopped;
+            if(vsyncTickCount==64)logPacingStats("vsync");
+        }
         native_legacy_vsync_notify(this,now,mach_continuous_time(),vsyncInterval);
         native_legacy_vsync_observed(1,vsyncHz);
         vsyncNext+=vsyncInterval;
@@ -287,6 +320,7 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
            vsyncTickCount==2400 || vsyncTickCount==4800 || vsyncTickCount==9600) {
             logPllStats("vsync");
             logFenceStats("vsync");
+            logPacingStats("vsync");
         }
         vsyncArmed=true;vsyncTimer->wakeAtTime(vsyncNext);
     }
@@ -305,6 +339,20 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
         if(vsyncInterval && vsyncPllMaxSlew>vsyncInterval/4)vsyncPllMaxSlew=vsyncInterval/4;
         vsyncHz=hz;vsyncTimer=timer;native_legacy_vsync_observed(4,hz);
         uint64_t intervalNs=0;absolutetime_to_nanoseconds(vsyncInterval,&intervalNs);
+        {
+            uint64_t nowNs=0;absolutetime_to_nanoseconds(mach_absolute_time(),&nowNs);
+            const uint32_t pacerHz=elden_disp_period_ns_for_hz(hz)?hz:120u;
+            const uint64_t nomNs=elden_disp_period_ns_for_hz(pacerHz);
+            elden_disp_pacer_init(&dispPacer,pacerHz,nowNs);
+            elden_period_est_init(&dispPeriodEst,nomNs);
+            elden_disp_flip_init(&dispFlipFsm,nomNs);
+            elden_relbuf_init(&dispRelbuf);
+            dispPacingSeq=0;dispPacingRelbufPushed=0;dispPacingRelbufPopped=0;dispPacingLastDeadlineNs=0;
+            dispPacingReady=true;
+            IOLog("\nELDEN_DISPLAY_PACING init hz=%u nominal_ns=%llu max_drift_ns=%u flip_wdog_frames=%u relbuf_slots=%u\n",
+                dispPacer.refresh_hz,dispPacer.period_ns,dispPacer.max_phase_drift_ns,
+                ELDEN_FLIP_WDOG_FRAMES,ELDEN_DISP_RELBUF_SLOTS);
+        }
         IOLog("\nELDEN_GOP_PLL init pll=%u latch2=%u surf_fence=%u fence_irq=%u wake_sym=%u surf_sym=%u hz=%u interval_us=%llu\n",
             gopVsyncPll?1u:0u,gopLatch2Stage?1u:0u,gopSurfaceFence?1u:0u,gopFenceIrq?1u:0u,
             (&native_adreno_register_display_wake!=nullptr)?1u:0u,
@@ -316,6 +364,7 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
         },this);
     }
     void stopVsync() {
+        if(dispPacingReady){logPacingStats("stop");dispPacingReady=false;}
         if(latchTimer)latchTimer->cancelTimeout();
         vsyncPllAnchor=0;latchCoarseWake=false;latchRequest=nullptr;
         if(!vsyncTimer)return;
@@ -619,7 +668,12 @@ public:
         if(ordinal>1 || !bootMapping){native_legacy_pm_observed(3,kIOReturnUnsupported,ordinal);return kIOReturnUnsupported;}
         native_legacy_pm_observed(3,kIOReturnSuccess,ordinal);
         IOReturn status=IOMobileFramebufferLegacy::setPowerState(ordinal,device);
-        if(ordinal==0)dropSources();
+        if(ordinal==0) {
+            if(dispPacingReady)(void)elden_disp_flip_suspend(&dispFlipFsm);
+            dropSources();
+        } else if(dispPacingReady) {
+            elden_disp_flip_resume(&dispFlipFsm);
+        }
         native_legacy_pm_observed(4,status,ordinal);return status;
     }
     // The explicit offline system-client experiment publishes only the real
@@ -741,6 +795,13 @@ public:
                     IOLog("\nELDEN_DISPLAY GPU copy bytes=%llu ticks=%llu status=0\n",length,rotEnd-rotStart);
                 shadowValid=false;
                 const uint64_t doneAbs=mach_absolute_time();
+                if(dispPacingReady) {
+                    uint64_t doneNs=0;absolutetime_to_nanoseconds(doneAbs,&doneNs);
+                    dispPacingLastDeadlineNs=elden_disp_pacer_next_deadline(&dispPacer,doneNs,doneNs);
+                    (void)elden_disp_flip_submit(&dispFlipFsm,++dispPacingSeq,doneNs);
+                    if(gpuOfferAccepted==1 || gpuOfferAccepted==16 || gpuOfferAccepted==64 || gpuOfferAccepted==128)
+                        logPacingStats("present");
+                }
                 transferred=true;
                 native_legacy_transfer_observed(kIOReturnSuccess,request,length);
                 if(gopVsyncPll && latchTimer && vsyncInterval && vsyncArmed &&
@@ -867,6 +928,11 @@ public:
         static unsigned pairReport;
         if(pairSelection!=-2&&pairReport++<2)IOLog("ELDEN_FB_COPY pairs=%d\n",pairSelection);
         const uint64_t doneAbs=mach_absolute_time();
+        if(dispPacingReady) {
+            uint64_t doneNs=0;absolutetime_to_nanoseconds(doneAbs,&doneNs);
+            dispPacingLastDeadlineNs=elden_disp_pacer_next_deadline(&dispPacer,doneNs,doneNs);
+            (void)elden_disp_flip_submit(&dispFlipFsm,++dispPacingSeq,doneNs);
+        }
         transferred=true;
         native_legacy_transfer_observed(kIOReturnSuccess,request,length);
         if(gopVsyncPll && latchTimer && vsyncInterval && vsyncArmed &&

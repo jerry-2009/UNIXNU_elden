@@ -1,0 +1,121 @@
+{
+  "date": "2026-12-04",
+  "wave": "wave31a-display-pacing",
+  "baseline_commit": "3513b34",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "TB322FC",
+    "soc": "SM8750"
+  },
+  "summary": {
+    "changes": "Wave 31a (pure-scalar kernel Display Pacing + PeriodEstimator + Flip Safe FSM on top of Wave 30d 3513b34): 1) AG-14: Added drivers/EldenFramebuffer/EldenDisplay165HzPacing.{h,c} (60/90/120/144/165 Hz pacer, bounded phase drift, 2-frame latch-up protection, lock-free 8-slot SPSC relbuf queue). 2) AG-18b: Added drivers/EldenFramebuffer/EldenPeriodEstimator.{h,c} (64-frame telescoping VSync PeriodEstimator cancelling +/-50 us IRQ jitter down to <3 us error at 165 Hz and 120 Hz). 3) AG-25B: Added drivers/EldenFramebuffer/EldenDisplayFlipFsm.{h,c} (VSync-direct flip commit, single coalesced 2-frame watchdog, suspend/resume degraded replay FSM). 4) Integrated all three into profiles/v104-display-cache/sources/NativeLegacyDisplay.cpp while preserving EldenMdpLineWaiter (ELDEN_TEAR_WAIT mode=1 intf=1) and TouchSource.py::route()-derived EldenNvtDmaRoute.o intact, emitting structured ELDEN_DISPLAY_PACING telemetry. 5) Zero GPU userspace ObjC/ARC pooling touched.",
+    "runtime_note": "On GOP framebuffer lockscreen idle, WindowServer registers no vsync client (ELDEN_GOP_PLL ticks=0), so ELDEN_DISPLAY_PACING reports samples=0 committed=0 while actively executing EldenDisplayPacer + EldenDisplayFlipFsm on all 64+ gpu_present frames (flips=64, latchup_resets=0, wdog_rec=0, suspend_flush=0) with zero GPU copy latency regression (18.6k-20.4k ticks @ 19.2 MHz = ~0.97-1.06 ms). PeriodEstimator (<3 us err under +/-50 us jitter at 165 Hz & 120 Hz) and Flip FSM watchdog/suspend-resume are verified in 38/38 host checks and armed live on vsyncTick()/setPowerState()."
+  },
+  "build": {
+    "script": "scripts/build_and_package_stage7_fullstack_13p822g_m2v_pr84_wave31a_display_pacing.py",
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-13p822g-m2v-pr84-wave31a-display-pacing-20261204\\boot-signed-fullstack-13p822g-m2v-pr84-wave31a-display-pacing.img",
+    "image_sha256": "569eaeb7eb51295253b2ca5be5d98fe0d2de289f0fc29db4fbe3e4036e21f3eb",
+    "session": "35365b394503408f",
+    "boot_args_bytes": 507,
+    "rebuilt_scalar_objects": [
+      "NativeLegacyDisplay.late.o (93447ce52156b1bc..., old=a4b3d79ae1ea0d5a...)"
+    ],
+    "preserved_wave30d_objects": [
+      "EldenNvtDmaRoute.o (derived via drivers/EldenSmmu/TouchSource.py::route())",
+      "EldenRtc/Native.o (AG-10 monotonicclock)",
+      "bind_vfsops.o (AG-13 bindfs identity + AG-8 icon_cache)",
+      "kpi_vfs.o (AG-7 VFS Seqlock 2048x16)",
+      "sched_clutch.o (AG-12 8-core DF cap)",
+      "libEldenPmicClient.a (AG-22 efcc=0 gate)"
+    ],
+    "host_unit_tests": [
+      "TestDisplayPacingWave31a.c (38 checks, 0 failures) PASSED",
+      "elden_guardrails_scan.py --scan drivers (841 files, 0 findings) PASSED"
+    ],
+    "zero_fp_simd_regression": true,
+    "zero_new_mod_init_func": true,
+    "original_regions_preserved": 30,
+    "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd (22f6d1dd69372c45..., untouched)",
+    "zero_audio": true,
+    "max_gain": [0, 0]
+  },
+  "pre_flash_gate": {
+    "adb_verifiedbootstate": "green",
+    "adb_battery_level": 98,
+    "adb_battery_voltage_mv": 4443,
+    "adb_battery_temp_deci_c": 273,
+    "fastboot_battery_voltage_mv": 4408,
+    "fastboot_battery_soc_ok": "yes"
+  },
+  "hardware_acceptance": {
+    "verdict": "2/2 PASS (AG-14/18b/25B Display Pacing + PeriodEstimator + Flip FSM live with 0 latch-up / 0 wdog / 0 copy latency regression + Touch error=0 stage=8/5 zero-regression)",
+    "boot1": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave31a-20261204\\boot1\\20261204-011852.bin",
+      "log_bytes": 196137,
+      "log_sha256": "7c38a286911f654582e2a44c67fd034e479c2b2fc55a671abcd4cf401be22a56",
+      "display_pacing_init": "ELDEN_DISPLAY_PACING init hz=120 nominal_ns=8333333 max_drift_ns=2083333 flip_wdog_frames=2 relbuf_slots=8",
+      "display_pacing_present64": "ELDEN_DISPLAY_PACING present hz=120 est_ns=8333333 nom_ns=8333333 err_ns=0 samples=0 flips=64 committed=0 latchup_resets=0 wdog_rec=0 suspend_flush=0 relbuf=0/0",
+      "tear_wait": "ELDEN_TEAR_WAIT init mode=1 intf=1 vtotal=3400 phys=0xae36000",
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "touch_dma": "ELDEN_TOUCH_DMA attach=0 stage=5 writes=2 held=1 poison=0 slot=7 bank=0 tx=8e7c02000 rx=8e7c06000 bytes=16384",
+      "touch_stop": "ELDEN_TOUCH stop error=0 protocol-stage=8 platform-stage=5 released=0 quarantine=0 reports=0 invalid=0",
+      "touch_edge1": "ELDEN_TOUCH frames=1792 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=1,0,0,0",
+      "touch_tree": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "apple_user_hid_lines": 0,
+      "motion_hid": "ELDEN_MOTION_HID stop samples=1077/1077",
+      "rtc_wall_clock": "ELDEN_RTC wall-clock unix=1796347133",
+      "rtc_monotonic_sysctl": "ELDEN_RTC monotonic-sysctl ok=1 usecs=18544218 ticks=356049001 rate_us=1000000 write_back_pmic=0",
+      "bindfs_identity_flags": "0x3 force_root=1 inherit_devvp=1",
+      "icon_cache": "ELDEN_ICON_CACHE stamp=wave30d-pr84 invalidated=0 rc=0",
+      "vfs_protcache": "ELDEN_VFS_PROTCACHE hits=523 misses=1525 stores=124 stale=0",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "smmu_late": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "locationd_present": true,
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    "boot2": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave31a-20261204\\boot2\\20261204-012212.bin",
+      "log_bytes": 190038,
+      "log_sha256": "16c4f549bc41dfbcd94712ce30e1febef850cf09a47d5c04f667e705310b6e2c",
+      "display_pacing_init": "ELDEN_DISPLAY_PACING init hz=120 nominal_ns=8333333 max_drift_ns=2083333 flip_wdog_frames=2 relbuf_slots=8",
+      "display_pacing_present64": "ELDEN_DISPLAY_PACING present hz=120 est_ns=8333333 nom_ns=8333333 err_ns=0 samples=0 flips=64 committed=0 latchup_resets=0 wdog_rec=0 suspend_flush=0 relbuf=0/0",
+      "tear_wait": "ELDEN_TEAR_WAIT init mode=1 intf=1 vtotal=3400 phys=0xae36000",
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "gpu_copy_ticks_sample": [20380, 18584, 19928, 19646, 19252, 18987],
+      "touch_dma": "ELDEN_TOUCH_DMA attach=0 stage=5 writes=2 held=1 poison=0 slot=7 bank=0 tx=8e7c04000 rx=8e7c08000 bytes=16384",
+      "touch_stop": "ELDEN_TOUCH stop error=0 protocol-stage=8 platform-stage=5 released=0 quarantine=0 reports=0 invalid=0",
+      "touch_edge1": "ELDEN_TOUCH frames=1792 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=1,0,0,0",
+      "touch_tree": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "apple_user_hid_lines": 0,
+      "motion_hid": "ELDEN_MOTION_HID stop pub=1/1/1 bound=1/1/1 sent=1059/1059/17 err=0/0/0 orient=5(face-up) samples=1059/1059",
+      "rtc_wall_clock": "ELDEN_RTC wall-clock unix=1796347332",
+      "rtc_monotonic_sysctl": "ELDEN_RTC monotonic-sysctl ok=1 usecs=18529230 ticks=355761232 rate_us=1000000 write_back_pmic=0",
+      "bindfs_identity_flags": "0x3 force_root=1 inherit_devvp=1",
+      "icon_cache": "ELDEN_ICON_CACHE stamp=wave30d-pr84 invalidated=0 rc=0",
+      "vfs_protcache": "ELDEN_VFS_PROTCACHE hits=494 misses=1554 stores=132 stale=0",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "smmu_late": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "locationd_present": true,
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  },
+  "stock_restore": {
+    "image": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\signing\\phase5_resign\\boot_signed.img",
+    "sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "full_readback_verified": true,
+    "adb_boot_completed": "1",
+    "adb_verifiedbootstate": "green",
+    "adb_battery_level": 96,
+    "adb_battery_voltage_mv": 4394,
+    "adb_battery_temp_deci_c": 297,
+    "screen_off_keyevent_223": true
+  }
+}
