@@ -54,9 +54,10 @@ enum {
     PbBridgeWaitStepMs = 50,
     PbBridgeActiveMs = 64,          /* 最近这么久有过字节：1 ms 一轮 */
     PbBridgeBusyPollMs = 1, PbBridgeIdlePollMs = 16, PbBridgeNoClientPollMs = 100,
-    PbBridgeVscMax = 64, PbBridgeRecent = 16, PbBridgeNotes = 32,
+    PbBridgeVscMax = 64, PbBridgeRecent = 16, PbBridgeNotes = 64,
     PbBridgeLogConnections = 32,    /* 崩溃循环别冲掉 ramoops */
     PbBridgeLogRefusals = 16,
+    PbBridgeLogLeTrace = 128,       /* Wave 28i: LE HCI/SMP 配对定界探针上限 */
 };
 
 typedef struct {
@@ -108,7 +109,7 @@ typedef struct {
     uint32_t vsc_kinds, vsc_answered;
     PbBridgeNote notes[PbBridgeNotes];
     uint32_t note_head, note_tail, notes_lost;
-    uint32_t connections, refused, logged_connections, refused_logged;
+    uint32_t connections, refused, logged_connections, refused_logged, le_trace_logged;
     uint32_t packets_out, frames_in, frames_up, frames_dropped, frames_bad, frames_no_client, put_full, put_lost;
     uint32_t tx_dropped, rx_paused, up_full;
 } PbBridge;

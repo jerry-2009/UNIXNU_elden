@@ -205,6 +205,12 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
     uint32_t vsyncPeriodMinUs=0xffffffffu,vsyncPeriodMaxUs=0,vsyncJitterMaxUs=0;
     // Per-surface GPU fence + IRQ display wake state (M4.7 c01b760 + M4.8 558108c).
     IOTimerEventSource *fenceTimer=nullptr;
+    // Wave 28i: non-blocking tear-wait deferral timer (replaces 4 ms IODelay workloop stall).
+    IOTimerEventSource *tearTimer=nullptr;
+    const OriginalLegacySwapRequest *tearFor=nullptr;
+    uint64_t tearStartTicks=0,tearLastTicks=0;
+    uint32_t tearLastLine=0,tearDeferMaxUs=0;
+    uint64_t tearDefers=0,tearDeferTimeouts=0;
     IOInterruptEventSource *fenceWakeSource=nullptr;
     const OriginalLegacySwapRequest *fenceFor=nullptr;
     uint32_t fenceTarget=0;
@@ -366,6 +372,8 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
     void stopVsync() {
         if(dispPacingReady){logPacingStats("stop");dispPacingReady=false;}
         if(latchTimer)latchTimer->cancelTimeout();
+        if(tearTimer)tearTimer->cancelTimeout();
+        tearFor=nullptr;
         vsyncPllAnchor=0;latchCoarseWake=false;latchRequest=nullptr;
         if(!vsyncTimer)return;
         vsyncTimer->cancelTimeout();
@@ -427,6 +435,49 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
     static void fenceFired(OSObject *owner,IOTimerEventSource *) {
         static_cast<NativeLegacyDisplay *>(owner)->fenceTick(false);
     }
+    static void tearFired(OSObject *owner,IOTimerEventSource *) {
+        static_cast<NativeLegacyDisplay *>(owner)->tearTick();
+    }
+    void tearTick() {
+        if(!tearFor)return;
+        if(!transferred && !latchRequest)kickSwapQueue();
+    }
+    bool tearReady(const OriginalLegacySwapRequest *request) {
+        if(!mdpLineWaiter.asyncDeferEnabled() || !tearTimer) {
+            tearFor=nullptr;
+            mdpLineWaiter.waitBeforePresent();
+            return true;
+        }
+        const uint32_t periodUs=vsyncHz?(1000000u/vsyncHz):elden_mdp::kDefaultPeriodUs;
+        uint32_t curLine=0,deferUs=0;
+        const elden_mdp::WaitResult plan=mdpLineWaiter.planNonBlocking(periodUs,&curLine,&deferUs);
+        const uint64_t now=mdpLineWaiter.nowTicks();
+        if(tearFor==request && mdpLineWaiter.checkDeferredStall(tearLastLine,tearLastTicks,curLine,now)) {
+            tearTimer->cancelTimeout();tearFor=nullptr;return true;
+        }
+        if(plan==elden_mdp::WaitResult::Bypassed || plan==elden_mdp::WaitResult::SafeImmediate) {
+            tearTimer->cancelTimeout();tearFor=nullptr;return true;
+        }
+        if(plan==elden_mdp::WaitResult::Deferred) {
+            if(tearFor!=request){tearFor=request;tearStartTicks=now;}
+            if((now-tearStartTicks)<elden_mdp::kMaxDeferTicks) {
+                tearLastLine=curLine;tearLastTicks=now;
+                ++tearDefers;
+                if(deferUs>tearDeferMaxUs)tearDeferMaxUs=deferUs;
+                if(tearDefers<=4ull || (tearDefers&31ull)==0ull)
+                    IOLog("\nELDEN_TEAR_WAIT defer count=%llu line=%u sleep_us=%u max_us=%u timeouts=%llu\n",
+                        tearDefers,curLine,deferUs,tearDeferMaxUs,tearDeferTimeouts);
+                tearTimer->setTimeoutUS(deferUs);
+                return false;
+            }
+            ++tearDeferTimeouts;
+            tearTimer->cancelTimeout();tearFor=nullptr;return true;
+        }
+        // Within <=750 us of kSafeLineHigh: finish cleanly with bounded micro-spin.
+        tearTimer->cancelTimeout();tearFor=nullptr;
+        mdpLineWaiter.waitBeforePresent(nullptr,elden_mdp::kShortSpinMaxTicks);
+        return true;
+    }
     void fenceTick(bool fromIrq) {
         if(!fenceFor)return;
         if(fromIrq) {
@@ -457,6 +508,13 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
                 else ft->release();
             }
         }
+        if(!tearTimer) {
+            IOTimerEventSource *tt=IOTimerEventSource::timerEventSource(this,&NativeLegacyDisplay::tearFired);
+            if(tt) {
+                if(loop->addEventSource(tt)==kIOReturnSuccess)tearTimer=tt;
+                else tt->release();
+            }
+        }
         if(gopFenceIrq && !fenceWakeSource && &native_adreno_register_display_wake) {
             IOInterruptEventSource *ws=IOInterruptEventSource::interruptEventSource(this,&NativeLegacyDisplay::fenceWakeFired);
             if(ws) {
@@ -483,6 +541,12 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
             if(IOWorkLoop *loop=getWorkLoop())loop->removeEventSource(fenceTimer);
             OSSafeReleaseNULL(fenceTimer);
         }
+        if(tearTimer) {
+            tearTimer->cancelTimeout();
+            if(IOWorkLoop *loop=getWorkLoop())loop->removeEventSource(tearTimer);
+            OSSafeReleaseNULL(tearTimer);
+        }
+        tearFor=nullptr;tearStartTicks=0;tearLastTicks=0;tearLastLine=0;
         if(latchTimer) {
             latchTimer->cancelTimeout();
             if(IOWorkLoop *loop=getWorkLoop())loop->removeEventSource(latchTimer);
@@ -781,7 +845,7 @@ public:
         }
         if(!gpuBypass && elden_gpu_rotate_present) {
             if(!gpuWrote(request,memory,allocation))return;
-            mdpLineWaiter.waitBeforePresent();
+            if(!tearReady(request))return;
             uint64_t rotStart=0;__asm__ volatile("isb\n\tmrs %0, cntpct_el0":"=r"(rotStart));
             int rotRc=elden_gpu_rotate_present(memory,allocation,sourceStride,width,height,
                 video.v_baseAddr,bootMapping->getLength(),video.v_rowBytes,panelWidth,panelHeight,turn);

@@ -5,8 +5,36 @@
 #include "BtTlv.h"
 #include "BtUtil.h"
 
-enum {NoteConnect, NoteRefused, NoteGone, NoteVsc, NoteReady, NoteUp, NoteRefusedCommand, NoteGuard};
+enum {
+    NoteConnect, NoteRefused, NoteGone, NoteVsc, NoteReady, NoteUp, NoteRefusedCommand, NoteGuard,
+    NoteLeCmd, NoteLeCmdRsp, NoteLeConn, NoteLeEnc, NoteLeDisc, NoteLeSmp
+};
 enum {kRingMask = PbBridgeRingBytes - 1};
+enum {
+    PbOpLeCreateConn = 0x200d,
+    PbOpLeStartEnc = 0x2019,
+    PbOpLeLtkReply = 0x201a,
+    PbOpLeLtkNegReply = 0x201b,
+    PbOpLeExtCreateConn = 0x2043,
+    PbEvtDisconnComplete = 0x05,
+    PbEvtEncChange = 0x08,
+    PbEvtEncKeyRefresh = 0x30,
+    PbLeConnComplete = 0x01,
+    PbLeLtkRequest = 0x05,
+    PbLeEnhConnComplete = 0x0a,
+    PbL2capCidSmp = 0x0006,
+};
+
+static int is_le_pair_cmd(uint16_t op)
+{
+    return op == PbOpLeCreateConn || op == PbOpLeExtCreateConn ||
+           op == PbOpLeStartEnc || op == PbOpLeLtkReply || op == PbOpLeLtkNegReply;
+}
+
+static uint16_t rd_u16_le(const uint8_t *p)
+{
+    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
 
 static void lock(PbBridge *b) {b->io->lock(b->io->ctx, 1);}
 static void unlock(PbBridge *b) {b->io->lock(b->io->ctx, 0);}
@@ -50,6 +78,30 @@ static void note(PbBridge *b, uint32_t kind, uint32_t x, uint32_t y)
     n->a = x;
     n->b = y;
 }
+static void note_le_trace(PbBridge *b, uint32_t kind, uint32_t x, uint32_t y)
+{
+    if (b->le_trace_logged >= PbBridgeLogLeTrace) return;
+    b->le_trace_logged++;
+    note(b, kind, x, y);
+}
+static void trace_smp_acl(PbBridge *b, const uint8_t *p, uint32_t bytes, uint32_t tx)
+{
+    if (bytes < 10u || p[0] != PbH4Acl) return;
+    const uint16_t hf = rd_u16_le(p + 1);
+    const uint16_t handle = (uint16_t)(hf & 0x0fffu);
+    const uint32_t pb_flag = (uint32_t)((hf >> 12) & 0x3u);
+    if (pb_flag == 1u || handle == PbDebugHandle) return; /* ignore continuing frags & controller debug ACL */
+    const uint16_t cid = rd_u16_le(p + 7);
+    if (cid != PbL2capCidSmp) return;
+    const uint32_t smp_op = p[9];
+    const uint32_t detail = bytes >= 11u ? p[10] : 0u;
+    const uint32_t extra = bytes >= 13u ? p[12] : 0u; /* AuthReq for Pairing Req/Rsp (0x01/0x02) */
+    note_le_trace(
+        b,
+        NoteLeSmp,
+        (tx << 16) | handle,
+        (smp_op & 0xffu) | ((detail & 0xffu) << 8) | ((extra & 0xffu) << 16));
+}
 static void say(PbBridge *b, const PbBridgeNote *n)
 {
     char line[160];
@@ -88,6 +140,45 @@ static void say(PbBridge *b, const PbBridgeNote *n)
         pb_text_str(&t, "[bt] controller refused");
         pb_text_kx(&t, "opcode", n->a);
         pb_text_kx(&t, "status", n->b);
+        break;
+    case NoteLeCmd:
+        pb_text_str(&t, "[bt-le] tx_cmd");
+        pb_text_kx(&t, "op", n->a);
+        pb_text_kd(&t, "plen", n->b & 0xffu);
+        if (n->b >> 8) pb_text_kx(&t, "handle", n->b >> 8);
+        break;
+    case NoteLeCmdRsp:
+        pb_text_str(&t, "[bt-le] cmd_rsp");
+        pb_text_kx(&t, "op", n->a);
+        pb_text_kx(&t, "evt", (n->b >> 8) & 0xffu);
+        pb_text_kx(&t, "status", n->b & 0xffu);
+        break;
+    case NoteLeConn:
+        pb_text_str(&t, "[bt-le] meta");
+        pb_text_kx(&t, "sub", (n->a >> 16) & 0xffu);
+        pb_text_kx(&t, "handle", n->a & 0x0fffu);
+        pb_text_kx(&t, "status", n->b & 0xffu);
+        pb_text_kd(&t, "role", (n->b >> 8) & 0xffu);
+        break;
+    case NoteLeEnc:
+        pb_text_str(&t, "[bt-le] enc");
+        pb_text_kd(&t, "refresh", (n->a >> 16) & 1u);
+        pb_text_kx(&t, "handle", n->a & 0x0fffu);
+        pb_text_kx(&t, "status", n->b & 0xffu);
+        pb_text_kd(&t, "en", (n->b >> 8) & 0xffu);
+        break;
+    case NoteLeDisc:
+        pb_text_str(&t, "[bt-le] disc");
+        pb_text_kx(&t, "handle", n->a & 0x0fffu);
+        pb_text_kx(&t, "status", n->b & 0xffu);
+        pb_text_kx(&t, "reason", (n->b >> 8) & 0xffu);
+        break;
+    case NoteLeSmp:
+        pb_text_str(&t, (n->a >> 16) ? "[bt-le] smp_tx" : "[bt-le] smp_rx");
+        pb_text_kx(&t, "handle", n->a & 0x0fffu);
+        pb_text_kx(&t, "op", n->b & 0xffu);
+        pb_text_kx(&t, "p1", (n->b >> 8) & 0xffu);
+        pb_text_kx(&t, "p3", (n->b >> 16) & 0xffu);
         break;
     default:                                /* NoteGuard */
         pb_text_str(&t, "[bt] GUARD");
@@ -194,7 +285,19 @@ static void from_client_packet(PbBridge *b)
     uint8_t reply[PbStandInMax];
     uint32_t reply_bytes = 0;
     uint16_t vendor = 0;
-    if (p[0] == PbH4Cmd) b->recent[b->recent_count++ % PbBridgeRecent] = (uint16_t)(p[1] | (uint16_t)p[2] << 8);
+    if (p[0] == PbH4Cmd && bytes >= 4u) {
+        const uint16_t op = (uint16_t)(p[1] | (uint16_t)p[2] << 8);
+        b->recent[b->recent_count++ % PbBridgeRecent] = op;
+        if (is_le_pair_cmd(op)) {
+            uint32_t info = p[3];
+            if ((op == PbOpLeStartEnc || op == PbOpLeLtkReply || op == PbOpLeLtkNegReply) && bytes >= 6u) {
+                info |= ((uint32_t)(rd_u16_le(p + 4) & 0x0fffu) << 8);
+            }
+            note_le_trace(b, NoteLeCmd, op, info);
+        }
+    } else if (p[0] == PbH4Acl) {
+        trace_smp_acl(b, p, bytes, 1u);
+    }
     /* 成帧已经保证了包的长度，这里只有回和不回两种 */
     if (pb_h4_filter_tx(p, bytes, reply, &reply_bytes, &vendor) == PbFilterAnswered) {
         remember_vsc(b, vendor);
@@ -252,6 +355,9 @@ static int command_answered(PbBridge *b, const uint8_t *f, uint32_t bytes, uint6
         return 0;
     }
     if (!opcode) return 0;
+    if (is_le_pair_cmd(opcode)) {
+        note_le_trace(b, NoteLeCmdRsp, opcode, ((uint32_t)f[1] << 8) | status);
+    }
     /* 初始化表里 0x0c33、0x0c5b 这些 Android 没发过，控制器不认的话 bluetoothd 会 abort：第一轮要看得见是哪一条 */
     if (status && b->refused_logged < PbBridgeLogRefusals) {
         b->refused_logged++;
@@ -272,6 +378,35 @@ static int command_answered(PbBridge *b, const uint8_t *f, uint32_t bytes, uint6
     return 0;
 }
 
+static void trace_rx_le_frame(PbBridge *b, const uint8_t *f, uint32_t bytes)
+{
+    if (bytes < 3u) return;
+    if (f[0] == PbH4Acl) {
+        trace_smp_acl(b, f, bytes, 0u);
+        return;
+    }
+    if (f[0] != PbH4Evt) return;
+    if (f[1] == PbEvtLeMeta && bytes >= 4u) {
+        const uint32_t sub = f[3];
+        if ((sub == PbLeConnComplete || sub == PbLeEnhConnComplete) && bytes >= 8u) {
+            const uint16_t handle = (uint16_t)(rd_u16_le(f + 5) & 0x0fffu);
+            note_le_trace(b, NoteLeConn, (sub << 16) | handle, ((uint32_t)f[7] << 8) | f[4]);
+        } else if (sub == PbLeLtkRequest && bytes >= 6u) {
+            const uint16_t handle = (uint16_t)(rd_u16_le(f + 4) & 0x0fffu);
+            note_le_trace(b, NoteLeConn, (sub << 16) | handle, 0u);
+        }
+    } else if (f[1] == PbEvtEncChange && bytes >= 7u) {
+        const uint16_t handle = (uint16_t)(rd_u16_le(f + 4) & 0x0fffu);
+        note_le_trace(b, NoteLeEnc, handle, ((uint32_t)f[6] << 8) | f[3]);
+    } else if (f[1] == PbEvtEncKeyRefresh && bytes >= 6u) {
+        const uint16_t handle = (uint16_t)(rd_u16_le(f + 4) & 0x0fffu);
+        note_le_trace(b, NoteLeEnc, 0x10000u | handle, f[3]);
+    } else if (f[1] == PbEvtDisconnComplete && bytes >= 7u) {
+        const uint16_t handle = (uint16_t)(rd_u16_le(f + 4) & 0x0fffu);
+        note_le_trace(b, NoteLeDisc, handle, ((uint32_t)f[6] << 8) | f[3]);
+    }
+}
+
 static void on_frame(PbBridge *b, const uint8_t *f, uint32_t bytes, uint64_t now)
 {
     b->frames_in++;
@@ -280,6 +415,7 @@ static void on_frame(PbBridge *b, const uint8_t *f, uint32_t bytes, uint64_t now
         return;
     }
     const int own = command_answered(b, f, bytes, now);
+    trace_rx_le_frame(b, f, bytes);
     const int verdict = pb_h4_filter_rx(f, bytes);
     if (verdict == PbFilterDrop) {
         b->frames_dropped++;

@@ -54,10 +54,14 @@ extern "C" size_t native_aks_device_id(uint8_t *out,size_t capacity){
     memcpy(out,device_identity,sizeof(device_identity));return sizeof(device_identity);
 }
 '''+marker)
-    replace('static unsigned attempted,refused,stateRequested,admitted,opens,calls;', 'static unsigned attempted,refused,stateRequested,admitted,opens,calls,keyCalls;')
+    replace('static unsigned attempted,refused,stateRequested,admitted,opens,calls;', 'static unsigned attempted,refused,stateRequested,admitted,opens,calls,keyCalls,errCalls;')
     replace('    if(n<=48){char line[120];', '''    if(selector==10 || selector==11 || selector==23 || selector==40){
         unsigned k=__atomic_add_fetch(&keyCalls,1,__ATOMIC_RELAXED);
         if(k<=32){char keyline[120];snprintf(keyline,sizeof(keyline),"\\nELDEN_KEY_OPERATION call=%u selector=%u result=%x\\n",k,selector,(unsigned)result);say(keyline);}
+    }
+    if(result!=0){
+        unsigned e=__atomic_add_fetch(&errCalls,1,__ATOMIC_RELAXED);
+        if(e<=64){char errline[120];snprintf(errline,sizeof(errline),"\\nELDEN_KEY_ERR err=%u call=%u selector=%u result=%x\\n",e,n,selector,(unsigned)result);say(errline);}
     }
     if(n<=48){char line[120];''')
     replace('    OSSafeReleaseNULL(chosen);','''    if(stateRequested==2 && chosen){

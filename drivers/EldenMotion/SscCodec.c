@@ -166,13 +166,24 @@ static int attribute(EldenSscAttrs *a,uint32_t id,const uint8_t *p,uint32_t n){
             if(!dup&&a->rate_count<EldenSscMaxRates)a->rates[a->rate_count++]=d[i].flt;
         }return 0;
     case SSC_ATTR_RANGES:
-        for(unsigned i=0;i<count&&a->range_count<EldenSscMaxRanges;i++){
+        for(unsigned i=0;i<count;i++){
             AttrDatum pair[2];unsigned size=0;
             if(d[i].kind!=1||attr_values(d[i].bytes,d[i].size,pair,2,&size)||size!=2||pair[0].kind!=3||pair[1].kind!=3)return EldenMotionMalformed;
             int32_t lo=q16(pair[0].flt),hi=q16(pair[1].flt);
             if(lo==INT32_MIN||lo>=0||hi<=0||hi>1000*65536||lo<-1000*65536)return EldenMotionMalformed;
-            a->ranges[a->range_count][0]=pair[0].flt;a->ranges[a->range_count][1]=pair[1].flt;
-            a->range_count++;
+            int64_t mag=-(int64_t)lo;if(hi>mag)mag=hi;
+            if(a->range_count<EldenSscMaxRanges){
+                a->ranges[a->range_count][0]=pair[0].flt;a->ranges[a->range_count][1]=pair[1].flt;
+                a->range_count++;
+            }else{
+                unsigned min_idx=0;int64_t min_mag=INT64_MAX;
+                for(unsigned j=0;j<EldenSscMaxRanges;j++){
+                    int32_t slo=q16(a->ranges[j][0]),shi=q16(a->ranges[j][1]);
+                    int64_t smag=-(int64_t)slo;if(shi>smag)smag=shi;
+                    if(smag<min_mag){min_mag=smag;min_idx=j;}
+                }
+                if(mag>min_mag){a->ranges[min_idx][0]=pair[0].flt;a->ranges[min_idx][1]=pair[1].flt;}
+            }
         }return 0;
     default:return 0;
     }

@@ -7,7 +7,27 @@
 #include "OriginalHidDeviceABI.h"
 #include "SensorPageHid.h"
 #include "NativeHid.h"
+#include "Hid.h"
 #include "Core.h"
+#if defined(__has_include)
+#if __has_include("MotionOriginalAbi.h")
+#include "MotionOriginalAbi.h"
+#endif
+#endif
+/* Qualified iPadOS 17 (21H461) IOHIDEvent / IOHIDEventDriver ABI targets
+ * (verified in lab/records/motion-hid-20261119/closure.json). */
+#ifndef ELDEN_MOTION_ACCEL_EVENT
+#define ELDEN_MOTION_ACCEL_EVENT 0xfffffff004afb970ULL
+#endif
+#ifndef ELDEN_MOTION_GYRO_EVENT
+#define ELDEN_MOTION_GYRO_EVENT 0xfffffff004afb9c8ULL
+#endif
+#ifndef ELDEN_MOTION_DRIVER_DISPATCH
+#define ELDEN_MOTION_DRIVER_DISPATCH 0xfffffff004aface8ULL
+#endif
+#ifndef ELDEN_MOTION_DRIVER_SET_PROPERTIES
+#define ELDEN_MOTION_DRIVER_SET_PROPERTIES 0xfffffff004af5988ULL
+#endif
 #include <IOKit/IOBufferMemoryDescriptor.h>
 #include <IOKit/IOWorkLoop.h>
 #include <IOKit/IOTimerEventSource.h>
@@ -33,6 +53,8 @@ kern_return_t OSKextLoadKextWithIdentifier(const char *);
 boolean_t ml_at_interrupt_context(void);
 void elden_sensor_page_hid_static_init(void) __asm__("__GLOBAL__sub_I_SensorPageNativeHid.cpp");
 }
+
+class EldenSensorPageHid;
 
 namespace {
 
@@ -173,10 +195,52 @@ static uint32_t sensorProductId(unsigned kind) {
     return 0x5107u;
 }
 
-static uint32_t sensorUsage(unsigned kind) {
-    if (kind == ELDEN_SENSOR_HID_ACCEL) return 0x73u;
-    if (kind == ELDEN_SENSOR_HID_GYRO) return 0x7au;
+static uint32_t sensorPrimaryUsagePage(unsigned kind) {
+    return (kind == ELDEN_SENSOR_HID_ORIENT) ? 0x20u : 0xff00u;
+}
+
+static uint32_t sensorPrimaryUsage(unsigned kind) {
+    if (kind == ELDEN_SENSOR_HID_ACCEL) return 0x03u;
+    if (kind == ELDEN_SENSOR_HID_GYRO) return 0x09u;
     return 0x8au;
+}
+
+static OSArray *buildDeviceUsagePairs(unsigned kind) {
+    if (kind == ELDEN_SENSOR_HID_ORIENT) {
+        OSArray *pairs = OSArray::withCapacity(1);
+        OSDictionary *pair = OSDictionary::withCapacity(2);
+        OSNumber *page = OSNumber::withNumber(0x20ULL, 32);
+        OSNumber *usage = OSNumber::withNumber(0x8aULL, 32);
+        if (pairs && pair && page && usage) {
+            pair->setObject("DeviceUsagePage", page);
+            pair->setObject("DeviceUsage", usage);
+            pairs->setObject(pair);
+        } else {
+            OSSafeReleaseNULL(pairs);
+        }
+        OSSafeReleaseNULL(page);
+        OSSafeReleaseNULL(usage);
+        OSSafeReleaseNULL(pair);
+        return pairs;
+    }
+    const unsigned appleUsage = (kind == ELDEN_SENSOR_HID_ACCEL) ? 0x03u : 0x09u;
+    const unsigned sensorUsage = (kind == ELDEN_SENSOR_HID_ACCEL) ? 0x73u : 0x7au;
+    const unsigned values[2][2] = { { 0xff00u, appleUsage }, { 0x20u, sensorUsage } };
+    OSArray *pairs = OSArray::withCapacity(2);
+    for (unsigned i = 0; pairs && i < 2u; ++i) {
+        OSDictionary *pair = OSDictionary::withCapacity(2);
+        OSNumber *page = OSNumber::withNumber((unsigned long long)values[i][0], 32);
+        OSNumber *usage = OSNumber::withNumber((unsigned long long)values[i][1], 32);
+        if (pair && page && usage) {
+            pair->setObject("DeviceUsagePage", page);
+            pair->setObject("DeviceUsage", usage);
+            pairs->setObject(pair);
+        }
+        OSSafeReleaseNULL(page);
+        OSSafeReleaseNULL(usage);
+        OSSafeReleaseNULL(pair);
+    }
+    return pairs;
 }
 
 static bool registerSensorEventDriverPersonality(unsigned kind) {
@@ -185,12 +249,13 @@ static bool registerSensorEventDriverPersonality(unsigned kind) {
     if (registered[kind]) return true;
     if (!gIOCatalogue) return false;
     const uint32_t pid = sensorProductId(kind);
-    const uint32_t usage = sensorUsage(kind);
-    OSDictionary *dict = OSDictionary::withCapacity(8);
+    const uint32_t usagePage = sensorPrimaryUsagePage(kind);
+    const uint32_t usage = sensorPrimaryUsage(kind);
+    OSDictionary *dict = OSDictionary::withCapacity(12);
     OSDictionary *pair = OSDictionary::withCapacity(2);
     OSArray *pairs = OSArray::withCapacity(1);
     OSArray *personalities = OSArray::withCapacity(1);
-    const OSNumber *pageNum = OSNumber::withNumber(0x20ULL, 32);
+    const OSNumber *pageNum = OSNumber::withNumber((unsigned long long)usagePage, 32);
     const OSNumber *usageNum = OSNumber::withNumber((unsigned long long)usage, 32);
     const OSNumber *vendorNum = OSNumber::withNumber((unsigned long long)kEldenSensorVendorID, 32);
     const OSNumber *productNum = OSNumber::withNumber((unsigned long long)pid, 32);
@@ -211,6 +276,9 @@ static bool registerSensorEventDriverPersonality(unsigned kind) {
              dict->setObject("VendorID", vendorNum) &&
              dict->setObject("ProductID", productNum) &&
              dict->setObject("DeviceUsagePairs", pairs) &&
+             dict->setObject("PrimaryUsagePage", pageNum) &&
+             dict->setObject("PrimaryUsage", usageNum) &&
+             dict->setObject("Built-In", kOSBooleanTrue) &&
              personalities->setObject(dict) &&
              elden_sensor_catalogue_add(gIOCatalogue, personalities, false);
     }
@@ -218,9 +286,9 @@ static bool registerSensorEventDriverPersonality(unsigned kind) {
     OSSafeReleaseNULL(pageNum); OSSafeReleaseNULL(usageNum); OSSafeReleaseNULL(vendorNum); OSSafeReleaseNULL(productNum);
     OSSafeReleaseNULL(scoreNum); OSSafeReleaseNULL(ioClass); OSSafeReleaseNULL(provider); OSSafeReleaseNULL(bundle);
     if (ok) registered[kind] = true;
-    hlog("\nELDEN_MOTION_PERSONALITY kind=%u(%s) add=%u score=%u vid=0x%04x pid=0x%04x usage=0x20,0x%02x\n",
+    hlog("\nELDEN_MOTION_PERSONALITY kind=%u(%s) add=%u score=%u vid=0x%04x pid=0x%04x usage=0x%04x,0x%02x\n",
          kind, kindName(kind), (unsigned)ok, (unsigned)kEldenSensorProbeScore,
-         (unsigned)kEldenSensorVendorID, (unsigned)pid, (unsigned)usage);
+         (unsigned)kEldenSensorVendorID, (unsigned)pid, (unsigned)usagePage, (unsigned)usage);
     return ok;
 }
 
@@ -234,6 +302,10 @@ struct SensorHidStats {
     uint32_t last_rc;
 };
 
+using MotionEventFn = OSObject *(*)(uint64_t, int32_t, int32_t, int32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+using DispatchEventFn = void (*)(IOService *, OSObject *, uint32_t);
+using MotionSetPropertiesFn = IOReturn (*)(IOService *, OSObject *);
+
 static SensorHidStats gStats[ELDEN_SENSOR_HID_COUNT] = {};
 static EldenMotionNativeProducer gProducer = {};
 static EldenOrientState gOrientState = {};
@@ -245,16 +317,45 @@ static uint32_t gAccelSamples = 0;
 static uint32_t gGyroSamples = 0;
 static uint32_t gOrientDelivered = 0;
 static uint64_t gOrientLastKeepaliveMs = 0;
+static uintptr_t gHookTable[222] = {};
+static uintptr_t *gOrigVptr = nullptr;
+static uint32_t gHookState = 0; /* 0=uninit, 1=init, 2=ready */
+
+static IOReturn intervalHook(IOService *drv, OSObject *object);
+
+static bool installDriverIntervalHook(IOService *drv) {
+    if (!drv) return false;
+    uintptr_t *vptr = *(uintptr_t **)drv;
+    if (!vptr) return false;
+    if (vptr == gHookTable + 2) return true;
+    if (vptr[44] != (uintptr_t)ELDEN_MOTION_DRIVER_SET_PROPERTIES) return false;
+    uint32_t st = __atomic_load_n(&gHookState, __ATOMIC_ACQUIRE);
+    if (st == 0u && __atomic_compare_exchange_n(&gHookState, &st, 1u, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        for (unsigned i = 0; i < 222u; ++i) gHookTable[i] = vptr[(int)i - 2];
+        gHookTable[46] = (uintptr_t)&intervalHook; /* slot 44 = setProperties */
+        __atomic_store_n(&gOrigVptr, vptr, __ATOMIC_RELEASE);
+        __atomic_store_n(&gHookState, 2u, __ATOMIC_RELEASE);
+    } else {
+        while (__atomic_load_n(&gHookState, __ATOMIC_ACQUIRE) != 2u) {}
+        if (vptr != __atomic_load_n(&gOrigVptr, __ATOMIC_ACQUIRE)) return false;
+    }
+    __atomic_store_n((uintptr_t **)drv, gHookTable + 2, __ATOMIC_RELEASE);
+    return true;
+}
 
 } // namespace
 
 class EldenSensorPageHid final : public IOHIDDevice {
     OSDeclareDefaultStructors(EldenSensorPageHid)
-    IOWorkLoop *loop = nullptr;
     IOTimerEventSource *timer = nullptr;
     bool driverBound = false;
-    uint32_t closed = 0;
 public:
+    IOWorkLoop *loop = nullptr;
+    IOService *driver = nullptr;
+    uint64_t last_ticks = 0;
+    uint32_t sequence = 0;
+    uint32_t last_hz = 0;
+    uint32_t closed = 0;
     unsigned kind = ELDEN_SENSOR_HID_ACCEL;
 
     IOWorkLoop *getWorkLoop() const override { return loop; }
@@ -272,6 +373,13 @@ public:
     IOReturn newReportDescriptor(IOMemoryDescriptor **out) const override {
         if (!out) return kIOReturnBadArgument;
         *out = nullptr;
+        if (kind == ELDEN_SENSOR_HID_ACCEL || kind == ELDEN_SENSOR_HID_GYRO) {
+            uint32_t size = 0;
+            const uint8_t *p = elden_motion_hid_descriptor(kind + 1u, &size);
+            if (!p || !size) return kIOReturnBadArgument;
+            *out = IOBufferMemoryDescriptor::withBytes(p, size, kIODirectionNone);
+            return *out ? kIOReturnSuccess : kIOReturnNoMemory;
+        }
         uint8_t desc[ELDEN_SENSOR_MAX_DESC_BYTES];
         size_t len = elden_sensor_hid_build_descriptor(kind, 0, desc, sizeof(desc));
         if (!len) return kIOReturnBadArgument;
@@ -288,11 +396,33 @@ public:
         IORegistryEntry *drv = findEventDriver(this, 4);
         if (!drv) return false;
         stampEventDriver(drv, kind);
+        bool hooked = false;
+        if (kind == ELDEN_SENSOR_HID_ACCEL || kind == ELDEN_SENSOR_HID_GYRO) {
+            IOService *svc = OSDynamicCast(IOService, drv);
+            if (!svc) return false;
+            hooked = installDriverIntervalHook(svc);
+            svc->retain();
+            __atomic_store_n(&driver, svc, __ATOMIC_RELEASE);
+            /* Catch any ReportInterval set by CoreMotion before hook install. */
+            OSObject *val = svc->copyProperty("ReportInterval");
+            OSNumber *num = OSDynamicCast(OSNumber, val);
+            uint32_t hz = 0;
+            if (num && elden_motion_hid_interval(num->unsigned64BitValue(), &hz) == 0 &&
+                hz != last_hz && gProducer.demand) {
+                int drc = gProducer.demand(gProducer.context, gProducer.owner, gProducer.epoch, kind + 1u, hz);
+                if (drc == 0) {
+                    last_hz = hz;
+                    hlog("\nELDEN_MOTION_HID interval-catch kind=%u(%s) hz=%u\n", kind, kindName(kind), hz);
+                }
+            }
+            OSSafeReleaseNULL(val);
+        }
         driverBound = true;
         unsigned cl = countDriverClients(drv);
         __atomic_store_n(&gStats[kind].bound, 1u, __ATOMIC_RELEASE);
         __atomic_store_n(&gStats[kind].clients, cl, __ATOMIC_RELEASE);
-        hlog("\nELDEN_MOTION_HID driver-bound kind=%u(%s) clients=%u\n", kind, kindName(kind), cl);
+        hlog("\nELDEN_MOTION_HID driver-bound kind=%u(%s) clients=%u hooked=%u\n",
+             kind, kindName(kind), cl, (unsigned)hooked);
         return true;
     }
 
@@ -326,9 +456,15 @@ public:
         if (!setProperty("HIDDefaultBehavior", kOSBooleanTrue) ||
             !setProperty("Built-In", kOSBooleanTrue) ||
             !setProperty("VendorID", (unsigned long long)kEldenSensorVendorID, 32) ||
-            !setProperty("ProductID", (unsigned long long)sensorProductId(kind), 32)) {
+            !setProperty("ProductID", (unsigned long long)sensorProductId(kind), 32) ||
+            !setProperty("PrimaryUsagePage", (unsigned long long)sensorPrimaryUsagePage(kind), 32) ||
+            !setProperty("PrimaryUsage", (unsigned long long)sensorPrimaryUsage(kind), 32)) {
             return false;
         }
+        OSArray *pairs = buildDeviceUsagePairs(kind);
+        bool pairsOk = pairs && setProperty("DeviceUsagePairs", pairs);
+        OSSafeReleaseNULL(pairs);
+        if (!pairsOk) return false;
         registerSensorEventDriverPersonality(kind);
         if (!IOHIDDevice::start(provider)) return false;
         timer = IOTimerEventSource::timerEventSource(this, &EldenSensorPageHid::onTick);
@@ -372,6 +508,61 @@ public:
         return loop->runAction(&EldenSensorPageHid::sendAction, this, &arg);
     }
 
+    IOReturn dispatchSampleLocked(const EldenMotionSample *s) {
+        if (!s || __atomic_load_n(&closed, __ATOMIC_ACQUIRE) || s->kind != kind + 1u) {
+            return kIOReturnNotReady;
+        }
+        if (!ensureDriverBound()) {
+            __atomic_add_fetch(&gStats[kind].dropped_no_driver, 1u, __ATOMIC_RELAXED);
+            return kIOReturnNotReady;
+        }
+        IOService *drv = __atomic_load_n(&driver, __ATOMIC_ACQUIRE);
+        if (!drv) {
+            __atomic_add_fetch(&gStats[kind].dropped_no_driver, 1u, __ATOMIC_RELAXED);
+            return kIOReturnNotReady;
+        }
+        if (s->suid.low != gProducer.suid[kind].low || s->suid.high != gProducer.suid[kind].high) {
+            return kIOReturnNotPermitted;
+        }
+        if (!s->timestamp_ticks || s->timestamp_ticks <= last_ticks || sequence == UINT32_MAX) {
+            return kIOReturnNotPermitted;
+        }
+        EldenMotionHidEvent ev = {};
+        uint32_t nextSeq = sequence + 1u;
+        if (elden_motion_hid_event(s, gProducer.negate_axes[kind], nextSeq, &ev) != 0) {
+            __atomic_add_fetch(&gStats[kind].errors, 1u, __ATOMIC_RELAXED);
+            return kIOReturnBadArgument;
+        }
+        MotionEventFn make = (MotionEventFn)(kind == ELDEN_SENSOR_HID_ACCEL
+                                             ? ELDEN_MOTION_ACCEL_EVENT
+                                             : ELDEN_MOTION_GYRO_EVENT);
+        OSObject *event = make(ev.timestamp_ticks, ev.q16[0], ev.q16[1], ev.q16[2], 0, 0, ev.sequence, 0);
+        if (!event) {
+            __atomic_add_fetch(&gStats[kind].errors, 1u, __ATOMIC_RELAXED);
+            return kIOReturnNoMemory;
+        }
+        ((DispatchEventFn)ELDEN_MOTION_DRIVER_DISPATCH)(drv, event, 0);
+        event->release();
+        sequence = nextSeq;
+        last_ticks = s->timestamp_ticks;
+        __atomic_store_n(&gStats[kind].last_rc, (uint32_t)kIOReturnSuccess, __ATOMIC_RELAXED);
+        __atomic_add_fetch(&gStats[kind].sent, 1u, __ATOMIC_RELAXED);
+        return kIOReturnSuccess;
+    }
+
+    static IOReturn dispatchAction(OSObject *owner, void *arg, void *, void *, void *) {
+        auto *self = OSDynamicCast(EldenSensorPageHid, owner);
+        auto *s = static_cast<const EldenMotionSample *>(arg);
+        return self ? self->dispatchSampleLocked(s) : kIOReturnBadArgument;
+    }
+
+    IOReturn submitSample(const EldenMotionSample *s) {
+        if (!loop || !s || __atomic_load_n(&closed, __ATOMIC_ACQUIRE)) return kIOReturnNotReady;
+        return loop->runAction(&EldenSensorPageHid::dispatchAction, this, const_cast<EldenMotionSample *>(s));
+    }
+
+    static IOReturn demandAction(OSObject *owner, void *drvObj, void *propsObj, void *, void *);
+
     static IOReturn closeAction(OSObject *owner, void *, void *, void *, void *) {
         auto *self = OSDynamicCast(EldenSensorPageHid, owner);
         if (!self) return kIOReturnBadArgument;
@@ -396,6 +587,7 @@ public:
     }
 
     void free() override {
+        OSSafeReleaseNULL(driver);
         OSSafeReleaseNULL(loop);
         IOHIDDevice::free();
     }
@@ -405,6 +597,64 @@ OSDefineMetaClassAndStructors(EldenSensorPageHid, IOHIDDevice)
 
 namespace {
 static EldenSensorPageHid *gDevices[ELDEN_SENSOR_HID_COUNT] = {};
+}
+
+namespace {
+static IOReturn intervalHook(IOService *drv, OSObject *object) {
+    EldenSensorPageHid *dev = nullptr;
+    for (unsigned i = 0; i < 2u; ++i) {
+        auto *p = __atomic_load_n(&gDevices[i], __ATOMIC_ACQUIRE);
+        if (p && __atomic_load_n(&p->driver, __ATOMIC_ACQUIRE) == drv) {
+            dev = p;
+            break;
+        }
+    }
+    if (!dev || !dev->loop) {
+        return ((MotionSetPropertiesFn)ELDEN_MOTION_DRIVER_SET_PROPERTIES)(drv, object);
+    }
+    return dev->loop->runAction(&EldenSensorPageHid::demandAction, dev, drv, object);
+}
+} // namespace
+
+IOReturn EldenSensorPageHid::demandAction(OSObject *owner, void *drvObj, void *propsObj, void *, void *) {
+    auto *dev = OSDynamicCast(EldenSensorPageHid, owner);
+    auto *drv = static_cast<IOService *>(drvObj);
+    auto *obj = static_cast<OSObject *>(propsObj);
+    if (!dev || __atomic_load_n(&dev->driver, __ATOMIC_ACQUIRE) != drv ||
+        __atomic_load_n(&dev->closed, __ATOMIC_ACQUIRE) || __atomic_load_n(&gStopping, __ATOMIC_ACQUIRE)) {
+        return kIOReturnNotReady;
+    }
+    OSDictionary *dict = OSDynamicCast(OSDictionary, obj);
+    OSObject *val = dict ? dict->getObject("ReportInterval") : nullptr;
+    uint32_t hz = dev->last_hz;
+    uint64_t intervalUs = 0;
+    if (val) {
+        auto *num = OSDynamicCast(OSNumber, val);
+        if (!num) return kIOReturnBadArgument;
+        intervalUs = num->unsigned64BitValue();
+        if (elden_motion_hid_interval(intervalUs, &hz) != 0) return kIOReturnBadArgument;
+        int drc = gProducer.demand(gProducer.context, gProducer.owner, gProducer.epoch, dev->kind + 1u, hz);
+        if (drc == EldenMotionPeer && hz > 100u) {
+            /* Gracefully clamp if iOS asks > sensor max rate (e.g. 400Hz on 200Hz ICM-4x6xa). */
+            static const uint32_t kFallbacks[] = { 200u, 100u, 50u, 10u };
+            for (unsigned f = 0; f < 4u && drc != 0; ++f) {
+                if (kFallbacks[f] < hz) {
+                    drc = gProducer.demand(gProducer.context, gProducer.owner, gProducer.epoch, dev->kind + 1u, kFallbacks[f]);
+                    if (drc == 0) hz = kFallbacks[f];
+                }
+            }
+        }
+        if (drc != 0) return kIOReturnNotReady;
+        hlog("\nELDEN_MOTION_HID interval kind=%u(%s) us=%llu hz=%u->%u\n",
+             dev->kind, kindName(dev->kind), (unsigned long long)intervalUs, dev->last_hz, hz);
+    }
+    IOReturn rc = ((MotionSetPropertiesFn)ELDEN_MOTION_DRIVER_SET_PROPERTIES)(drv, obj);
+    if (rc == kIOReturnSuccess) {
+        dev->last_hz = hz;
+    } else if (val) {
+        (void)gProducer.demand(gProducer.context, gProducer.owner, gProducer.epoch, dev->kind + 1u, dev->last_hz);
+    }
+    return rc;
 }
 
 extern "C" int elden_motion_native_hid_start(const EldenMotionNativeProducer *p) {
@@ -458,7 +708,7 @@ extern "C" int elden_motion_native_hid_start(const EldenMotionNativeProducer *p)
         __atomic_store_n(&gStats[k].published, 1u, __ATOMIC_RELEASE);
         ++pubCount;
     }
-    hlog("\nELDEN_MOTION_HID published=%u/3 accel=0x20/0x73 gyro=0x20/0x7a orient=0x20/0x8a(ts=0xff15/0x02)\n",
+    hlog("\nELDEN_MOTION_HID published=%u/3 accel=0xff00/0x03 gyro=0xff00/0x09 orient=0x20/0x8a(ts=0xff15/0x02)\n",
          pubCount);
     return pubCount == ELDEN_SENSOR_HID_COUNT ? 0 : -19;
 }
@@ -470,6 +720,10 @@ extern "C" int elden_motion_native_hid_bind(uint64_t owner, uint64_t epoch) {
     if (__atomic_compare_exchange_n(&gBoundDemand, &expected, 1u, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
         int rc1 = gProducer.demand(gProducer.context, owner, epoch, EldenMotionAccel, 10u);
         int rc2 = gProducer.demand(gProducer.context, owner, epoch, EldenMotionGyro, 10u);
+        auto *adev = __atomic_load_n(&gDevices[ELDEN_SENSOR_HID_ACCEL], __ATOMIC_ACQUIRE);
+        auto *gdev = __atomic_load_n(&gDevices[ELDEN_SENSOR_HID_GYRO], __ATOMIC_ACQUIRE);
+        if (adev && rc1 == 0) adev->last_hz = 10u;
+        if (gdev && rc2 == 0) gdev->last_hz = 10u;
         hlog("\nELDEN_MOTION_EMO2 hid-bind demand10hz accel_rc=%d gyro_rc=%d\n", rc1, rc2);
     }
     return 1;
@@ -484,14 +738,17 @@ extern "C" int elden_motion_native_hid_packet(const EldenMotionSample *s) {
         int32_t axis = 0;
         (void)elden_motion_rotation(&gLegacyRotation, s, 300000u, &axis);
 
-        uint8_t accelReport[ELDEN_SENSOR_ACCEL_REPORT_BYTES];
-        if (elden_sensor_hid_encode_accel(s->q16, accelReport)) {
-            auto *dev = __atomic_load_n(&gDevices[ELDEN_SENSOR_HID_ACCEL], __ATOMIC_ACQUIRE);
-            if (dev) (void)dev->submitReport(accelReport, sizeof(accelReport));
+        auto *dev = __atomic_load_n(&gDevices[ELDEN_SENSOR_HID_ACCEL], __ATOMIC_ACQUIRE);
+        if (dev) (void)dev->submitSample(s);
+
+        int32_t oq16[3] = { s->q16[0], s->q16[1], s->q16[2] };
+        uint8_t neg = gProducer.negate_axes[ELDEN_SENSOR_HID_ACCEL];
+        for (unsigned i = 0; i < 3u; ++i) {
+            if ((neg & (1u << i)) && oq16[i] != INT32_MIN) oq16[i] = -oq16[i];
         }
 
         uint64_t nowMs = now_ms_monotonic();
-        int changed = elden_orient_update(&gOrientState, s->q16[0], s->q16[1], s->q16[2], nowMs);
+        int changed = elden_orient_update(&gOrientState, oq16[0], oq16[1], oq16[2], nowMs);
         auto *odev = __atomic_load_n(&gDevices[ELDEN_SENSOR_HID_ORIENT], __ATOMIC_ACQUIRE);
         if (odev && gOrientState.state > ELDEN_ORIENT_UNKNOWN) {
             bool delivered = __atomic_load_n(&gOrientDelivered, __ATOMIC_ACQUIRE) != 0;
@@ -539,11 +796,8 @@ extern "C" int elden_motion_native_hid_packet(const EldenMotionSample *s) {
         }
     } else if (s->kind == EldenMotionGyro) {
         uint32_t cnt = __atomic_add_fetch(&gGyroSamples, 1u, __ATOMIC_ACQ_REL);
-        uint8_t gyroReport[ELDEN_SENSOR_GYRO_REPORT_BYTES];
-        if (elden_sensor_hid_encode_gyro(s->q16, gyroReport)) {
-            auto *dev = __atomic_load_n(&gDevices[ELDEN_SENSOR_HID_GYRO], __ATOMIC_ACQUIRE);
-            if (dev) (void)dev->submitReport(gyroReport, sizeof(gyroReport));
-        }
+        auto *dev = __atomic_load_n(&gDevices[ELDEN_SENSOR_HID_GYRO], __ATOMIC_ACQUIRE);
+        if (dev) (void)dev->submitSample(s);
         if (cnt <= 8u || (cnt % 50u == 0u)) {
             hlog("\nELDEN_MOTION_EMO2 sample kind=gyro n=%u q16=%d,%d,%d ts=%llu\n",
                  cnt, s->q16[0], s->q16[1], s->q16[2],

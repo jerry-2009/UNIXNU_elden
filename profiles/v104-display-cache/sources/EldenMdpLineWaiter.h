@@ -51,6 +51,13 @@ static constexpr uint32_t kSafeLineHigh      = 2700u;  // line >= 2700
 static constexpr uint32_t kSafeLineLow       = 120u;   // line < 120
 static constexpr uint32_t kPollDelayUs       = 25u;    // IODelay(25)
 static constexpr uint64_t kMaxWaitTicks      = 76800ull; // 4 ms @ 19.2 MHz
+static constexpr uint32_t kShortSpinMaxUs    = 750u;     // <=750 us micro-spin on IOWorkLoop
+static constexpr uint64_t kShortSpinMaxTicks = 14400ull; // 750 us @ 19.2 MHz (~306 lines)
+static constexpr uint32_t kDeferLeadUs       = 350u;     // wake 350 us early to absorb timer jitter
+static constexpr uint32_t kDeferMinUs        = 200u;
+static constexpr uint32_t kDeferMaxUs        = 6000u;
+static constexpr uint64_t kMaxDeferTicks     = 153600ull; // 8 ms @ 19.2 MHz (1 frame @ 120 Hz)
+static constexpr uint32_t kDefaultPeriodUs   = 8333u;    // 120 Hz nominal
 static constexpr uint64_t kStallTripTicks    = 3840ull;  // 200 us @ 19.2 MHz
 static constexpr uint64_t kTeProbeTicks      = 384000ull; // 20 ms @ 19.2 MHz (~2.4 frames @ 120 Hz)
 static constexpr uint32_t kTeMaxConsecTo     = 8u;       // auto-trip TeGpio after 8 consecutive timeouts
@@ -68,6 +75,7 @@ enum class WaitResult : uint32_t {
     SafeWaited    = 2u, // entered safe window within 4 ms budget
     TimedOut      = 3u, // hit 4 ms hard timeout
     StallTripped  = 4u, // counter static for >= 200 us -> permanently disabled
+    Deferred      = 5u, // caller should defer via non-blocking IOTimerEventSource
 };
 
 struct WaitStats {
@@ -141,7 +149,41 @@ public:
         return 0u;
     }
 
-    WaitResult waitSafeWindow(Ops &ops, WaitStats *outStats = nullptr) {
+    WaitResult planNonBlocking(Ops &ops, uint32_t framePeriodUs, uint32_t *outLine, uint32_t *outDeferUs) {
+        if (outLine) *outLine = 0u;
+        if (outDeferUs) *outDeferUs = 0u;
+        if (!enabled_ || tripped_ || !initialized_ || mode_ == Mode::None) {
+            return WaitResult::Bypassed;
+        }
+        const uint32_t line = readLine(ops);
+        if (outLine) *outLine = line;
+        if (isSafeLine(line)) {
+            ++totalCalls_;
+            return WaitResult::SafeImmediate;
+        }
+        const uint32_t periodUs = (framePeriodUs >= 4000u && framePeriodUs <= 20000u) ? framePeriodUs : kDefaultPeriodUs;
+        const uint32_t vt = (vtotal_ >= kMinValidVTotal && vtotal_ <= kMaxValidVTotal) ? vtotal_ : kDefaultVTotal;
+        const uint32_t remLines = kSafeLineHigh - line;
+        const uint32_t estUs = static_cast<uint32_t>((static_cast<uint64_t>(remLines) * periodUs) / vt);
+        if (estUs <= kShortSpinMaxUs) {
+            return WaitResult::SafeWaited; // close enough: finish with bounded <=750 us micro-spin
+        }
+        uint32_t sleepUs = (estUs > kDeferLeadUs) ? (estUs - kDeferLeadUs) : kDeferMinUs;
+        if (sleepUs < kDeferMinUs) sleepUs = kDeferMinUs;
+        if (sleepUs > kDeferMaxUs) sleepUs = kDeferMaxUs;
+        if (outDeferUs) *outDeferUs = sleepUs;
+        return WaitResult::Deferred;
+    }
+
+    bool tripIfStatic(uint32_t prevLine, uint64_t prevTicks, uint32_t curLine, uint64_t curTicks) {
+        if (curLine == prevLine && curTicks >= prevTicks && (curTicks - prevTicks) >= kStallTripTicks) {
+            tripped_ = true;
+            return true;
+        }
+        return false;
+    }
+
+    WaitResult waitSafeWindow(Ops &ops, WaitStats *outStats = nullptr, uint64_t maxWaitTicks = kMaxWaitTicks) {
         ++totalCalls_;
         if (!enabled_ || tripped_ || !initialized_ || mode_ == Mode::None) {
             if (outStats != nullptr) {
@@ -205,7 +247,7 @@ public:
                 return WaitResult::StallTripped;
             }
 
-            if (elapsed >= kMaxWaitTicks) {
+            if (elapsed >= maxWaitTicks) {
                 ++timeouts_;
                 if (outStats != nullptr) {
                     outStats->result      = WaitResult::TimedOut;
@@ -266,6 +308,7 @@ public:
         unsigned flag = 1u;
         PE_parse_boot_argn("elden-tear-wait", &flag, sizeof(flag));
         const bool enable = (flag != 0u);
+        asyncMode_ = (flag == 1u);
         if (!enable) {
             core_.reset(false);
             IOLog("\nELDEN_TEAR_WAIT disabled via boot-arg elden-tear-wait=0\n");
@@ -375,6 +418,7 @@ public:
         }
         core_.reset(false);
         teGpioActive_ = false;
+        asyncMode_ = false;
         teGpioTripped_ = false;
         teConsecTimeouts_ = 0u;
         activePhys_ = 0ull;
@@ -384,7 +428,34 @@ public:
         OSSafeReleaseNULL(desc_);
     }
 
-    WaitResult waitBeforePresent(WaitStats *outStats = nullptr) {
+    bool asyncDeferEnabled() const {
+        return asyncMode_ && !teGpioActive_ && base_ != nullptr && core_.enabled() && !core_.tripped() && core_.initialized();
+    }
+
+    uint64_t nowTicks() const {
+        uint64_t t = 0ull;
+        __asm__ volatile("isb\n\tmrs %0, cntpct_el0" : "=r"(t));
+        return t;
+    }
+
+    WaitResult planNonBlocking(uint32_t framePeriodUs, uint32_t *outLine, uint32_t *outDeferUs) {
+        if (!asyncDeferEnabled()) {
+            if (outLine) *outLine = 0u;
+            if (outDeferUs) *outDeferUs = 0u;
+            return WaitResult::Bypassed;
+        }
+        KernelOps ops(base_);
+        return core_.planNonBlocking(ops, framePeriodUs, outLine, outDeferUs);
+    }
+
+    bool checkDeferredStall(uint32_t prevLine, uint64_t prevTicks, uint32_t curLine, uint64_t curTicks) {
+        if (!core_.tripIfStatic(prevLine, prevTicks, curLine, curTicks)) return false;
+        IOLog("\nELDEN_TEAR_WAIT deferred stall tripped line=%u ticks=%llu -> permanently bypassed\n",
+              curLine, curTicks - prevTicks);
+        return true;
+    }
+
+    WaitResult waitBeforePresent(WaitStats *outStats = nullptr, uint64_t maxWaitTicks = kMaxWaitTicks) {
         if (teGpioActive_) {
             ++teCalls_;
             if (base_ == nullptr || teGpioTripped_) {
@@ -456,7 +527,7 @@ public:
         }
         KernelOps ops(base_);
         WaitStats localStats = { WaitResult::Bypassed, 0u, 0u, 0u, 0ull };
-        const WaitResult res = core_.waitSafeWindow(ops, &localStats);
+        const WaitResult res = core_.waitSafeWindow(ops, &localStats, maxWaitTicks);
         if (res == WaitResult::StallTripped) {
             IOLog("\nELDEN_TEAR_WAIT stall tripped line=%u polls=%u ticks=%llu -> permanently bypassed\n",
                   localStats.endLine, localStats.polls, localStats.waitedTicks);
@@ -507,6 +578,7 @@ private:
     LineWaiterCore<KernelOps>    core_;
     uint64_t                     activePhys_       = 0ull;
     uint32_t                     activeIntf_       = 0u;
+    bool                         asyncMode_        = false;
     bool                         teGpioActive_     = false;
     bool                         teGpioTripped_    = false;
     uint32_t                     teConsecTimeouts_ = 0u;
