@@ -9,8 +9,9 @@ static int allowed(EldenChargeQuery q){
     case ELDEN_CHARGE_USB_GET:return q.property<=11;
     case ELDEN_CHARGE_WLS_GET:return q.property<=10;
     case ELDEN_CHARGE_LENOVO_GET:
-        return q.property<=9 || (q.property>=12 && q.property<=17) ||
+        return q.property<=9 || (q.property>=12 && q.property<=25) ||
                q.property==ELDEN_LENOVO_INPUT_SUSPEND || q.property==ELDEN_LENOVO_CHARGING_ENABLE ||
+               (q.property>=34 && q.property<=36) ||
                (q.property>=44 && q.property<=50) || q.property==ELDEN_LENOVO_PPS_STATUS ||
                q.property==ELDEN_LENOVO_SC7603_LOWPOWER;
     default:return 0;

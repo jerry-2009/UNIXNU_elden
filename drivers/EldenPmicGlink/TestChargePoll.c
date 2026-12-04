@@ -58,6 +58,29 @@ int main(void) {
     }
     CHECK(p.cycles==1 && p.active && p.cursor==0 && !p.working.valid);
     CHECK(p.committed.valid==(UINT64_C(1)<<EldenChargeFieldCount)-1);
+
+    /* Wave 28f isolated read-only health probe: graceful firmware-error & timeout skip */
+    EldenHealthProbe hp;elden_health_probe_init(&hp);
+    CHECK(!hp.active && !hp.done && elden_health_probe_next(&hp,request)==0);
+    elden_health_probe_start(&hp);CHECK(hp.active && !hp.done && hp.cursor==0);
+    for(unsigned i=0;i<EldenHealthProbeCount;i++) {
+        CHECK(elden_health_probe_next(&hp,request)==24 && hp.pending);
+        CHECK(word(request+8)==0x30 || word(request+8)==0x60);
+        EldenChargeQuery q=elden_health_probe_query(i);
+        if(i==3) {
+            int trc=elden_health_probe_timeout(&hp);
+            CHECK(trc==EldenHealthProbeStep && (hp.error_mask&(UINT32_C(1)<<3)) && hp.fw_error[3]==0xffffffffu);
+            continue;
+        }
+        answer(q,1000+i,i==5?22:0,reply);
+        int hrc=elden_health_probe_receive(&hp,reply,24);
+        CHECK(hrc==(i+1==EldenHealthProbeCount?EldenHealthProbeDone:EldenHealthProbeStep));
+    }
+    CHECK(hp.done && !hp.active && !hp.pending);
+    CHECK(hp.valid_mask==(((UINT32_C(1)<<EldenHealthProbeCount)-1)&~(UINT32_C(1)<<3)&~(UINT32_C(1)<<5)));
+    CHECK(hp.error_mask==((UINT32_C(1)<<3)|(UINT32_C(1)<<5)) && hp.fw_error[5]==22);
+    CHECK(hp.value[EldenHealthBattSoh]==1000 && hp.value[EldenHealthAggSoh]==1011);
+    CHECK(elden_health_probe_next(&hp,request)==0);
     printf("PASS: %u checks; stock-property GET cycles, coherent commits, timeout quarantine and fresh epochs\n",checks);
     return 0;
 }

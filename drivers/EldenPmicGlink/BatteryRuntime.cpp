@@ -41,6 +41,15 @@ struct EldenAdapterPower {
 bool hasRaw(const EldenChargeRawSnapshot &raw,unsigned field) {
     return (raw.valid & (UINT64_C(1)<<field))!=0;
 }
+bool computeMaxCapacityPercent(const EldenBatterySnapshot &s,int *outPct) {
+    if(!(s.optional&EldenBatteryFullKnown) || !(s.optional&EldenBatteryDesignKnown))return false;
+    if(s.design_mah<=0 || s.full_mah<=0)return false;
+    int64_t pct=((int64_t)s.full_mah*100+(int64_t)s.design_mah-1)/(int64_t)s.design_mah;
+    if(pct<1)pct=1;
+    if(pct>100)pct=100;
+    if(outPct)*outPct=(int)pct;
+    return true;
+}
 int64_t signedRaw(uint32_t v) {
     return v>=UINT32_C(0x80000000)?(int64_t)v-INT64_C(4294967296):(int64_t)v;
 }
@@ -125,6 +134,11 @@ public:
         optional("AppleRawMaxCapacity",s.optional&EldenBatteryFullKnown,s.full_mah);
         optional("NominalChargeCapacity",s.optional&EldenBatteryFullKnown,s.full_mah);
         optional("DesignCapacity",s.optional&EldenBatteryDesignKnown,s.design_mah);
+        /* Wave 28f read-only battery health: publish MaximumCapacityPercent only
+         * (never publish Serial, BatteryData, or AppleAuthCPRelay). */
+        int maxCapPct=0;
+        bool maxCapKnown=computeMaxCapacityPercent(s,&maxCapPct);
+        optional("MaximumCapacityPercent",maxCapKnown,maxCapPct);
         flag("FullyCharged",s.fully_charged);flag("BatteryDataValid",true);
         remove("ErrorCondition");remove("EldenBatteryFailure");remove("EldenBatteryFailedEpoch");
         number("EldenBatteryEpoch",s.epoch);number("EldenBatteryCycle",s.cycle);
@@ -218,9 +232,14 @@ extern "C" void elden_battery_runtime_update(const EldenChargeRawSnapshot *raw,u
     elden_battery_stats[5]=(int32_t)s.epoch;elden_battery_stats[6]=(int32_t)s.cycle;
     if(!battery){if(firstDataOnly)report("\nELDEN_BATTERY qualified data-only; UI disabled\n");return;}
     EldenAdapterPower ap=validateAdapterPower(*raw,s.external);
-    char text[280];snprintf(text,sizeof(text),
-        "\nELDEN_BATTERY published cycle=%u percent=%d mv=%d ma=%d temp-centi-C=%d external=%u raw-ext=%u net-charging=%u usb-type=%d usb-mv=%d usb-ma=%d usb-w=%d pd=%u writes=0\n",
-        s.cycle,s.percent,s.voltage_mv,s.current_ma,s.temperature_centi_c,(unsigned)s.external,(unsigned)s.external,(unsigned)s.charging,ap.type,ap.mv,ap.ma,ap.watts,(unsigned)ap.pd);
+    int maxCapPct=-1;
+    (void)computeMaxCapacityPercent(s,&maxCapPct);
+    int cycles=(s.optional&EldenBatteryCyclesKnown)?s.cycles:-1;
+    int design=(s.optional&EldenBatteryDesignKnown)?s.design_mah:-1;
+    int full=(s.optional&EldenBatteryFullKnown)?s.full_mah:-1;
+    char text[352];snprintf(text,sizeof(text),
+        "\nELDEN_BATTERY published cycle=%u percent=%d mv=%d ma=%d temp-centi-C=%d external=%u raw-ext=%u net-charging=%u usb-type=%d usb-mv=%d usb-ma=%d usb-w=%d pd=%u cycles=%d design=%d full=%d max_cap_pct=%d writes=0\n",
+        s.cycle,s.percent,s.voltage_mv,s.current_ma,s.temperature_centi_c,(unsigned)s.external,(unsigned)s.external,(unsigned)s.charging,ap.type,ap.mv,ap.ma,ap.watts,(unsigned)ap.pd,cycles,design,full,maxCapPct);
     report(text);
 }
 extern "C" void elden_battery_runtime_unavailable(uint32_t epoch,int reason) {

@@ -28,5 +28,15 @@ int main(void){
     }
     put32(response+20,5);value=sentinel;assert(elden_charge_read_reply(suspend,response,24,&value)==EldenChargeFirmwareError && value.raw==sentinel.raw && value.signed_value==sentinel.signed_value);
     put32(response+20,0);put32(response+16,0x80000000u);assert(elden_charge_read_reply(suspend,response,24,&value)==0 && value.signed_value==INT64_C(-2147483648));
+    // Wave 28f read-only health/date/SOH properties are allowlisted; SET opcodes remain forbidden.
+    const EldenChargeQuery w28f[]={{0x30,5},{0x60,18},{0x60,19},{0x60,20},{0x60,21},{0x60,22},{0x60,23},{0x60,24},{0x60,25},{0x60,34},{0x60,35},{0x60,36}};
+    for(size_t i=0;i<sizeof(w28f)/sizeof(w28f[0]);++i){
+        assert(elden_charge_read_request(w28f[i],request)==0);
+    }
+    assert(elden_charge_read_request((EldenChargeQuery){0x60,26},request)==EldenChargeArgument);
+    assert(elden_charge_read_request((EldenChargeQuery){0x60,33},request)==EldenChargeArgument);
+    assert(elden_charge_read_request((EldenChargeQuery){0x60,37},request)==EldenChargeArgument);
+    assert(elden_charge_read_request((EldenChargeQuery){0x31,5},request)==EldenChargeArgument);
+    assert(elden_charge_read_request((EldenChargeQuery){0x61,18},request)==EldenChargeArgument);
     puts("PASS: stock Lenovo GET bytes, 252 non-GET refusals, reply identity/length/error and signed-current boundaries");return 0;
 }

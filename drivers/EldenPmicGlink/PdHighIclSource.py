@@ -74,8 +74,35 @@ def client():
                "static uint32_t pdHighIclSeen,fccLimNextCycle;\n"
                "static unsigned fccLimStep,fccLimDirty,fccLimPending,fccLimSentVal,efccLogged;\n"
                "static uint64_t fccLimDeadline;\n"
-               "static EldenChargerEfccFsm efccFsm;")
+               "static EldenChargerEfccFsm efccFsm;\n"
+               "static EldenHealthProbe healthProbe;\n"
+               "static uint64_t healthDeadline;\n"
+               "static unsigned healthLogged;")
     text = replace(text, old_var, new_var)
+    text = replace(
+        text,
+        "static void publishRaw(const EldenChargePoll &poll,uint64_t ageMs) {",
+        "static void logHealthProbe(const EldenHealthProbe &hp) {\n"
+        "    report(\n"
+        "        \"\\nELDEN_BATTERY_HEALTH_RO valid=0x%x err=0x%x batt_soh=%u/%u fg1_prod=%u/%u fg2_prod=%u/%u fg1_act=%u/%u fg2_act=%u/%u writes=0\\n\",\n"
+        "        hp.valid_mask,hp.error_mask,\n"
+        "        hp.value[EldenHealthBattSoh],hp.fw_error[EldenHealthBattSoh],\n"
+        "        hp.value[EldenHealthFg1Prod],hp.fw_error[EldenHealthFg1Prod],\n"
+        "        hp.value[EldenHealthFg2Prod],hp.fw_error[EldenHealthFg2Prod],\n"
+        "        hp.value[EldenHealthFg1Act],hp.fw_error[EldenHealthFg1Act],\n"
+        "        hp.value[EldenHealthFg2Act],hp.fw_error[EldenHealthFg2Act]);\n"
+        "    report(\n"
+        "        \"\\nELDEN_BATTERY_HEALTH_RO_2 fg1_soh=%u/%u fg2_soh=%u/%u fg1_cyc=%u/%u fg2_cyc=%u/%u agg_prod=%u/%u agg_act=%u/%u agg_soh=%u/%u writes=0\\n\",\n"
+        "        hp.value[EldenHealthFg1Soh],hp.fw_error[EldenHealthFg1Soh],\n"
+        "        hp.value[EldenHealthFg2Soh],hp.fw_error[EldenHealthFg2Soh],\n"
+        "        hp.value[EldenHealthFg1Cyc],hp.fw_error[EldenHealthFg1Cyc],\n"
+        "        hp.value[EldenHealthFg2Cyc],hp.fw_error[EldenHealthFg2Cyc],\n"
+        "        hp.value[EldenHealthAggProd],hp.fw_error[EldenHealthAggProd],\n"
+        "        hp.value[EldenHealthAggAct],hp.fw_error[EldenHealthAggAct],\n"
+        "        hp.value[EldenHealthAggSoh],hp.fw_error[EldenHealthAggSoh]);\n"
+        "}\n"
+        "static void publishRaw(const EldenChargePoll &poll,uint64_t ageMs) {",
+    )
 
     old_pdos = """    unsigned pdos=0;PE_parse_boot_argn("elden-ucsi-pdos",&pdos,sizeof(pdos));
     elden_ucsi_enable_pdos(&ucsi,pdos==1);
@@ -83,6 +110,7 @@ def client():
     new_pdos = """    unsigned pdos=0;PE_parse_boot_argn("elden-ucsi-pdos",&pdos,sizeof(pdos));
     unsigned ep2=0;if(PE_parse_boot_argn("ep2",&ep2,sizeof(ep2))&&ep2==1&&!pdos)pdos=1;
     elden_ucsi_enable_pdos(&ucsi,pdos==1);
+    elden_health_probe_init(&healthProbe);healthDeadline=0;healthLogged=0;
     unsigned bootMode=0,thermalMode=0;if(!PE_parse_boot_argn("elden-pd-bootstrap",&bootMode,sizeof(bootMode))){
         if(!PE_parse_boot_argn("epd",&bootMode,sizeof(bootMode))&&ep2==1)bootMode=2;
     }
@@ -98,6 +126,7 @@ def client():
 
     old_link = "if(iclEnable==1){elden_usb_icl_link(&icl,false);elden_usb_icl_link(&icl,nowUp);}"
     new_link = ("if(iclEnable==1){elden_usb_icl_link(&icl,false);elden_usb_icl_link(&icl,nowUp);}\n"
+                "            elden_health_probe_reset(&healthProbe);healthDeadline=0;\n"
                 "            fccLimPending=0;fccLimDeadline=0;\n"
                 "            if(efccFsm.efcc_enabled&&!nowUp){\n"
                 "                EldenChargerEvent linkEv={false,false,false,false,false,0,0,ELDEN_CHG_RESTORE_MAX_UA};\n"
@@ -126,6 +155,17 @@ def client():
                     (int32_t)poll.committed.value[EldenChargeCurrent].raw);
                 if(chargeVotes.ready){votesRefresh=0;elden_charge_votes_refresh(&chargeVotes);}
                 continue;
+            }
+            if(healthProbe.pending && message.size>=16 && messageOwner(message.bytes)==ELDEN_CHARGE_OWNER) {
+                int hrc=elden_health_probe_receive(&healthProbe,message.bytes,message.size);
+                if(hrc!=EldenHealthProbeIgnored) {
+                    healthDeadline=0;
+                    if(hrc==EldenHealthProbeDone && !healthLogged) {
+                        healthLogged=1;
+                        logHealthProbe(healthProbe);
+                    }
+                    continue;
+                }
             }"""
     text = replace(text, old_rx33, new_rx33)
 
@@ -222,4 +262,44 @@ def client():
     new_log = """                    report("\\nELDEN_USB_ICL request=%u budget=%u previous-get=%u cycle=%u; SDP-guard=%u, verify firmware GET\\n",
                         icl.requested,iclBudget,poll.committed.value[EldenChargeUsbLimit].raw,poll.committed.cycle,(unsigned)icl.sdp_only);"""
     text = replace(text, old_log, new_log)
+
+    old_poll_tx = """            if(poll.up && !poll.active && (!nextRefresh || now>=nextRefresh))elden_charge_poll_refresh(&poll);
+            uint8_t request[24];int bytes=elden_charge_poll_next(&poll,request);
+            if(bytes==24) {
+                if(!cycleStart)cycleStart=now;
+                if(sheng_adsp_send_epoch(channel,seen,request,sizeof(request))) elden_charge_poll_unsent(&poll);
+                else {clock_interval_to_deadline(1000,kMillisecondScale,&deadline);elden_pmic_stats[0]=2;}
+            }"""
+    new_poll_tx = """            if(healthProbe.pending && healthDeadline && now>=healthDeadline) {
+                int hrc=elden_health_probe_timeout(&healthProbe);
+                healthDeadline=0;
+                if(hrc==EldenHealthProbeDone && !healthLogged) {
+                    healthLogged=1;
+                    logHealthProbe(healthProbe);
+                }
+            }
+            if(poll.up && !poll.pending && poll.committed.cycle>=5 && !healthProbe.done && !healthProbe.active) {
+                elden_health_probe_start(&healthProbe);
+            }
+            if(poll.up && !poll.pending && healthProbe.active && !healthProbe.pending) {
+                uint8_t hreq[24];int hbytes=elden_health_probe_next(&healthProbe,hreq);
+                if(hbytes==24) {
+                    if(sheng_adsp_send_epoch(channel,seen,hreq,sizeof(hreq))) elden_health_probe_unsent(&healthProbe);
+                    else clock_interval_to_deadline(500,kMillisecondScale,&healthDeadline);
+                }
+            } else if(!healthProbe.active && !healthProbe.pending) {
+                if(poll.up && !poll.active && (!nextRefresh || now>=nextRefresh))elden_charge_poll_refresh(&poll);
+                uint8_t request[24];int bytes=elden_charge_poll_next(&poll,request);
+                if(bytes==24) {
+                    if(!cycleStart)cycleStart=now;
+                    if(sheng_adsp_send_epoch(channel,seen,request,sizeof(request))) elden_charge_poll_unsent(&poll);
+                    else {clock_interval_to_deadline(1000,kMillisecondScale,&deadline);elden_pmic_stats[0]=2;}
+                }
+            }"""
+    text = replace(text, old_poll_tx, new_poll_tx)
+    text = replace(
+        text,
+        "assert_wait_timeout((event_t)&linkEpoch,THREAD_UNINT,(poll.pending||",
+        "assert_wait_timeout((event_t)&linkEpoch,THREAD_UNINT,(poll.pending||healthProbe.pending||healthProbe.active||",
+    )
     return text.encode("utf-8")
