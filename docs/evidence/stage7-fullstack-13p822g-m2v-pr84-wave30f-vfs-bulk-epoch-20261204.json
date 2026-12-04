@@ -1,0 +1,127 @@
+{
+  "date": "2026-12-04",
+  "wave": "wave30f-vfs-bulk-epoch",
+  "baseline_commit": "84480a9",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "TB322FC",
+    "soc": "SM8750"
+  },
+  "summary": {
+    "changes": "Wave 30f (AG-24 Part B: pure-scalar kpi_vfs.o XNU unit 387 incremental update on top of Wave 30e 84480a9): integrated patches/xnu/EldenVfsBulkEpoch.{h,c} + TestEldenVfsBulkEpoch.c into kpi_vfs.c alongside Wave 30c AG-7 EldenProtectionCache. Adds lock-free atomic protection-epoch sentinel (relabel_epoch bumped on native_dataprotect_store_class, legacy unlabelled fileid threshold), 1024-slot inode seqlock cache (zero stack allocation), and VNOP_GETATTRLISTBULK Phase 1 inline scan (elden_vfs_bulk_scan_inline) + Phase 2 post-unlock epoch-checked backfill (elden_vfs_bulk_backfill) with zero lock nesting and zero FP/SIMD. Preserves 100% of Wave 30e objects including kern_exec.o (Asia/Hong_Kong tz, chronod enabled, 3 bindfs UI overlays) and TouchSource.py::route()-derived EldenNvtDmaRoute.o.",
+    "runtime_note": "2/2 cold-boot verification (125s capture windows) passed all Wave 30f and inherited Wave 30e/36b-Cam hard assertions: ELDEN_VFS_BULK_EPOCH ok=1 selftest=1 epoch=1 sentinel_ino=0 scan_ok=1 backfill_ok=1 epoch_rej=1 overflow_rej=1 legacy_d=1 post_c=1 ino_cache_ok=1 on both boots; live VNOP_GETATTRLISTBULK telemetry active on both boots (Boot #1: bulk_calls=1024 entries=4435 dp_calls=28 inline_hits=108 backfills=2522 epoch_aborts=1 epoch=484 proving live concurrent relabel epoch abort safety; Boot #2: bulk_calls=256 entries=1065 backfills=656 epoch_aborts=0 epoch=52); ELDEN_VFS_PROTCACHE hits=527/492 stale=0; full Wave 30e (Asia/Hong_Kong tz ok=1, chronod=enabled, 3 UI overlays stage=5 error=0), gpu_present accepted=64 declined=0, flips=64, Touch DMA attach=0 stage=5 / stop error=0 protocol-stage=8 platform-stage=5 / edge=1,0,0,0 / IOHIDEventDriver state=1e / AppleUserHIDEventDriver=0, ELDEN_CAMERA_CCI_RDI ok=1, ELDEN_DATA_EXPAND_GUARD ok=1, efcc=0 writes=0, audio_out=0, write_back_pmic=0, apfs_is_valid_class=0, and 0 Panic / 0 SMMU fault / 0 SError."
+  },
+  "build": {
+    "script": "scripts/build_and_package_stage7_fullstack_13p822g_m2v_pr84_wave30f_vfs_bulk_epoch.py",
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-13p822g-m2v-pr84-wave30f-vfs-bulk-epoch-20261204\\boot-signed-fullstack-13p822g-m2v-pr84-wave30f-vfs-bulk-epoch.img",
+    "image_sha256": "9ed70706161a4c0a099b3caaed6edc07068c2eb6f43a3a1c57aeb4fe3f94b2cc",
+    "session": "e9bce639e9dbbc83",
+    "boot_args_bytes": 507,
+    "rebuilt_scalar_objects": [
+      "kpi_vfs.o (3e35cfaf1d3af199..., 0 FP/SIMD, 0 new __mod_init_func)"
+    ],
+    "host_unit_tests": [
+      "TestEldenProtectionCache PASSED",
+      "TestEldenVfsBulkEpoch PASSED",
+      "elden_guardrails_scan.py --scan drivers (869 files, 0 findings) PASSED"
+    ],
+    "zero_fp_simd_regression": true,
+    "zero_new_mod_init_func": true,
+    "original_regions_preserved": 30,
+    "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd (22f6d1dd69372c45..., untouched)",
+    "zero_audio": true,
+    "speaker_writes": 0,
+    "max_gain": [0, 0],
+    "no_hid_keyboard_collection": true,
+    "shared_bus_source_untouched": true,
+    "touch_source_untouched": true
+  },
+  "pre_flash_gate": {
+    "adb_verifiedbootstate": "green",
+    "adb_battery_level": 97,
+    "adb_battery_voltage_mv": 4443,
+    "adb_battery_temp_deci_c": 293,
+    "fastboot_battery_voltage_mv": 4410,
+    "fastboot_battery_soc_ok": "yes"
+  },
+  "hardware_acceptance": {
+    "verdict": "2/2 PASS (Wave 30f AG-24 Part B VFS VNOP_GETATTRLISTBULK inline backfill + protection-epoch sentinel + full Wave 30e & Touch DMA zero-regression)",
+    "boot1": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave30f-20261204\\boot1\\20261204-071751.bin",
+      "log_bytes": 264722,
+      "log_sha256": "51803f145bc8b0a4d8a898d29e6c98bbff83f44d41f8769ee6feafd54c00f59d",
+      "vfs_bulk_epoch": "ELDEN_VFS_BULK_EPOCH ok=1 selftest=1 epoch=1 sentinel_ino=0 scan_ok=1 backfill_ok=1 epoch_rej=1 overflow_rej=1 legacy_d=1 post_c=1 ino_cache_ok=1",
+      "vfs_bulk_stat": "ELDEN_VFS_BULK_EPOCH_STAT bulk_calls=1024 entries=4435 dp_calls=28 inline_hits=108 backfills=2522 epoch_aborts=1 epoch=484",
+      "vfs_protcache": "ELDEN_VFS_PROTCACHE hits=527 misses=1521 stores=110 stale=0",
+      "timezone": "ELDEN_BOOT timezone=Asia/Hong_Kong ok=1 err=0",
+      "watchdog_policy": "ELDEN_BOOT watchdog launch policy status=0 reused=1 unported-services=1 (nehelper+lite27+fairplaydA2+liveactivitiesd; locationd+bluetoothd+chronod=enabled)",
+      "overlays": [
+        "ELDEN_W30E_OVERLAY name=wallpaper_any stage=5 error=0 bytes=466",
+        "ELDEN_W30E_OVERLAY name=avcapture_empty stage=5 error=0 bytes=42",
+        "ELDEN_W30E_OVERLAY name=jetsam_j317 stage=5 error=0 bytes=45059"
+      ],
+      "camera_cci_rdi_ok": true,
+      "data_expand_guard_ok": true,
+      "touch_dma": "ELDEN_TOUCH_DMA attach=0 stage=5 writes=2 held=1 poison=0 slot=7 bank=0 tx=8e7aaa000 rx=8e7aae000 bytes=16384",
+      "touch_stop": "ELDEN_TOUCH stop error=0 protocol-stage=8 platform-stage=5 released=0 quarantine=0 reports=0 invalid=0",
+      "touch_edge1": "ELDEN_TOUCH frames=3584 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=1,0,0,0",
+      "touch_tree": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "apple_user_hid_lines": 0,
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "display_pacing": "ELDEN_DISPLAY_PACING present hz=120 est_ns=8333333 nom_ns=8333333 err_ns=0 samples=0 flips=64 committed=0 latchup_resets=0 wdog_rec=0 suspend_flush=0 relbuf=0/0",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "wcd9395_mic_ro": "ELDEN_WCD9395_MIC_RO ok=1 mode=0 speaker_tx_isolated=1 speaker_writes=0 audio_out=0 no_votes_rej=1 rx_rej=1 forbid_reg_rej=1 fifo_reads=7 var=WCD9395 ver=WCD939X_2_0 trimmed=1",
+      "rtc_monotonic_sysctl": "ELDEN_RTC monotonic-sysctl ok=1 usecs=18539559 ticks=355959542 rate_us=1000000 write_back_pmic=0",
+      "smmu_late": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    "boot2": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave30f-20261204\\boot2\\20261204-072319.bin",
+      "log_bytes": 231577,
+      "log_sha256": "64c6a551eb29ca94d45147c4e1e2a65b78ad281af185808f646552b6fe6715b3",
+      "vfs_bulk_epoch": "ELDEN_VFS_BULK_EPOCH ok=1 selftest=1 epoch=1 sentinel_ino=0 scan_ok=1 backfill_ok=1 epoch_rej=1 overflow_rej=1 legacy_d=1 post_c=1 ino_cache_ok=1",
+      "vfs_bulk_stat": "ELDEN_VFS_BULK_EPOCH_STAT bulk_calls=256 entries=1065 dp_calls=0 inline_hits=0 backfills=656 epoch_aborts=0 epoch=52",
+      "vfs_protcache": "ELDEN_VFS_PROTCACHE hits=492 misses=1556 stores=112 stale=0",
+      "timezone": "ELDEN_BOOT timezone=Asia/Hong_Kong ok=1 err=0",
+      "watchdog_policy": "ELDEN_BOOT watchdog launch policy status=0 reused=1 unported-services=1 (nehelper+lite27+fairplaydA2+liveactivitiesd; locationd+bluetoothd+chronod=enabled)",
+      "overlays": [
+        "ELDEN_W30E_OVERLAY name=wallpaper_any stage=5 error=0 bytes=466",
+        "ELDEN_W30E_OVERLAY name=avcapture_empty stage=5 error=0 bytes=42",
+        "ELDEN_W30E_OVERLAY name=jetsam_j317 stage=5 error=0 bytes=45059"
+      ],
+      "camera_cci_rdi_ok": true,
+      "data_expand_guard_ok": true,
+      "touch_dma": "ELDEN_TOUCH_DMA attach=0 stage=5 writes=2 held=1 poison=0 slot=7 bank=0 tx=8e7bda000 rx=8e7bde000 bytes=16384",
+      "touch_stop": "ELDEN_TOUCH stop error=0 protocol-stage=8 platform-stage=5 released=0 quarantine=0 reports=0 invalid=0",
+      "touch_edge1": "ELDEN_TOUCH frames=3584 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=1,0,0,0",
+      "touch_tree": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "apple_user_hid_lines": 0,
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "display_pacing": "ELDEN_DISPLAY_PACING present hz=120 est_ns=8333333 nom_ns=8333333 err_ns=0 samples=0 flips=64 committed=0 latchup_resets=0 wdog_rec=0 suspend_flush=0 relbuf=0/0",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "wcd9395_mic_ro": "ELDEN_WCD9395_MIC_RO ok=1 mode=0 speaker_tx_isolated=1 speaker_writes=0 audio_out=0 no_votes_rej=1 rx_rej=1 forbid_reg_rej=1 fifo_reads=7 var=WCD9395 ver=WCD939X_2_0 trimmed=1",
+      "rtc_monotonic_sysctl": "ELDEN_RTC monotonic-sysctl ok=1 usecs=18536762 ticks=355905848 rate_us=1000000 write_back_pmic=0",
+      "smmu_late": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "apfs_is_valid_class_errors": 0,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  },
+  "stock_restore": {
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\signing\\phase5_resign\\boot_signed.img",
+    "image_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "verifiedbootstate": "green",
+    "battery_level": 94,
+    "battery_voltage_mv": 4380,
+    "battery_temp_deci_c": 319,
+    "screen_off_keyevent_223": true
+  }
+}
