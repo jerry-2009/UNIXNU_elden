@@ -49,6 +49,11 @@ int main(void) {
     elden_dtw_init(&dtw, false);
     CHECK(!elden_dtw_feed_tap(&dtw, 500, 1000, 3000ULL, false));
     CHECK(!elden_dtw_feed_tap(&dtw, 500, 1000, 3150ULL, false));
+    /* Wave 31c-Prep: 320 Hz microsecond timestamp wrapper */
+    elden_dtw_init(&dtw, true);
+    CHECK(!elden_dtw_feed_tap_us(&dtw, 500, 1000, 100000ULL, false));
+    CHECK(!elden_dtw_feed_tap_us(&dtw, 500, 1000, 100000ULL + 10ULL * ELDEN_DTW_TOUCH_PERIOD_320HZ_US, false)); /* 31.25 ms < 40 ms */
+    CHECK(elden_dtw_feed_tap_us(&dtw, 520, 1020, 100000ULL + 60ULL * ELDEN_DTW_TOUCH_PERIOD_320HZ_US, false) && dtw.wakes == 1U); /* 187.5 ms */
 
     /* C. RTC Offset Dual-Slot NVRAM (0 PMIC writes + torn slot fallback) */
     EldenRtcNvramPersist nv;

@@ -16,6 +16,12 @@ extern "C" {
 #endif
 
 #define ELDEN_FLIP_165HZ_NS      6060606ULL
+#define ELDEN_FLIP_144HZ_NS      6944444ULL
+#define ELDEN_FLIP_120HZ_NS      8333333ULL
+#define ELDEN_FLIP_90HZ_NS       11111111ULL
+#define ELDEN_FLIP_60HZ_NS       16666667ULL
+#define ELDEN_FLIP_MIN_PERIOD_NS ELDEN_FLIP_165HZ_NS
+#define ELDEN_FLIP_MAX_PERIOD_NS ELDEN_FLIP_60HZ_NS
 #define ELDEN_FLIP_WDOG_FRAMES   2U
 
 typedef enum {
@@ -37,6 +43,7 @@ typedef struct {
 } EldenDisplayFlipFsm;
 
 void elden_disp_flip_init(EldenDisplayFlipFsm *f, uint64_t period_ns);
+bool elden_disp_flip_set_period(EldenDisplayFlipFsm *f, uint64_t period_ns);
 bool elden_disp_flip_submit(EldenDisplayFlipFsm *f, uint64_t buf_id, uint64_t now_ns);
 uint64_t elden_disp_flip_on_vsync_isr(EldenDisplayFlipFsm *f, uint64_t now_ns);
 bool elden_disp_flip_watchdog_tick(EldenDisplayFlipFsm *f, uint64_t now_ns);

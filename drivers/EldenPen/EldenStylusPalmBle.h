@@ -18,6 +18,8 @@ extern "C" {
 #define ELDEN_PALM_MAJOR_THRESH_PX     96U       /* >= 6 mm major axis = palm candidate */
 #define ELDEN_PALM_CONE_RADIUS_PX      480       /* 30 mm around tilt-projected palm center */
 #define ELDEN_BLE_BTN_DEBOUNCE_US      8000ULL   /* 8 ms GATT/HID duplicate suppression */
+#define ELDEN_BLE_BTN_DEBOUNCE_MIN_US  3125ULL   /* 1x 320 Hz touch period floor */
+#define ELDEN_BLE_BTN_DEBOUNCE_MAX_US  50000ULL  /* 50 ms upper debounce bound */
 #define ELDEN_PEN_BATT_UNKNOWN         0xFFU
 
 typedef struct {
@@ -34,6 +36,7 @@ typedef struct {
     bool     pressed;
     uint32_t last_seq;
     uint64_t last_event_us;
+    uint64_t debounce_us;
     uint32_t dedup_dropped;
     uint32_t forced_releases;
 } EldenBleBtnDedup;
@@ -52,6 +55,8 @@ bool elden_palm_should_suppress_touch(const EldenPalmState *st, int32_t touch_x,
                                       uint32_t major_px, uint64_t now_us);
 
 void elden_ble_btn_init(EldenBleBtnDedup *b);
+/* Parameterize BLE button debounce window [3125..50000 us] (320 Hz aligned). Returns 0 or -22. */
+int elden_ble_btn_set_debounce_us(EldenBleBtnDedup *b, uint64_t debounce_us);
 /* Returns true if event is a new genuine state transition; false if duplicate/retransmit. */
 bool elden_ble_btn_feed(EldenBleBtnDedup *b, uint32_t seq, bool pressed, uint64_t now_us);
 /* Forces key-up on BLE disconnect to prevent stuck barrel button. Returns true if released. */

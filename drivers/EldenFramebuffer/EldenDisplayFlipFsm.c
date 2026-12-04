@@ -2,10 +2,17 @@
 #include "EldenDisplayFlipFsm.h"
 #include <stddef.h>
 
+static uint64_t elden_flip_clamp_period(uint64_t period_ns) {
+    if (period_ns == 0ULL) return ELDEN_FLIP_165HZ_NS;
+    if (period_ns < ELDEN_FLIP_MIN_PERIOD_NS) return ELDEN_FLIP_MIN_PERIOD_NS;
+    if (period_ns > ELDEN_FLIP_MAX_PERIOD_NS) return ELDEN_FLIP_MAX_PERIOD_NS;
+    return period_ns;
+}
+
 void elden_disp_flip_init(EldenDisplayFlipFsm *f, uint64_t period_ns) {
     if (f == NULL) return;
     f->power = EldenDispAwake;
-    f->period_ns = (period_ns > 0ULL) ? period_ns : ELDEN_FLIP_165HZ_NS;
+    f->period_ns = elden_flip_clamp_period(period_ns);
     f->pending_buf_id = 0ULL;
     f->active_buf_id = 0ULL;
     f->pending_submit_ns = 0ULL;
@@ -14,6 +21,15 @@ void elden_disp_flip_init(EldenDisplayFlipFsm *f, uint64_t period_ns) {
     f->flips_committed = 0U;
     f->wdog_recoveries = 0U;
     f->suspend_flushes = 0U;
+}
+
+bool elden_disp_flip_set_period(EldenDisplayFlipFsm *f, uint64_t period_ns) {
+    if (f == NULL || period_ns == 0ULL) return false;
+    f->period_ns = elden_flip_clamp_period(period_ns);
+    if (f->wdog_armed) {
+        f->wdog_deadline_ns = f->pending_submit_ns + f->period_ns * ELDEN_FLIP_WDOG_FRAMES;
+    }
+    return true;
 }
 
 bool elden_disp_flip_submit(EldenDisplayFlipFsm *f, uint64_t buf_id, uint64_t now_ns) {

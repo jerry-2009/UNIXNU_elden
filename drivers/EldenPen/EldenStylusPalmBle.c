@@ -50,18 +50,28 @@ void elden_ble_btn_init(EldenBleBtnDedup *b) {
     b->pressed = false;
     b->last_seq = 0U;
     b->last_event_us = 0ULL;
+    b->debounce_us = ELDEN_BLE_BTN_DEBOUNCE_US;
     b->dedup_dropped = 0U;
     b->forced_releases = 0U;
 }
 
+int elden_ble_btn_set_debounce_us(EldenBleBtnDedup *b, uint64_t debounce_us) {
+    if (b == NULL || debounce_us < ELDEN_BLE_BTN_DEBOUNCE_MIN_US || debounce_us > ELDEN_BLE_BTN_DEBOUNCE_MAX_US) {
+        return -22;
+    }
+    b->debounce_us = debounce_us;
+    return 0;
+}
+
 bool elden_ble_btn_feed(EldenBleBtnDedup *b, uint32_t seq, bool pressed, uint64_t now_us) {
     if (b == NULL) return false;
-    /* Reject replayed sequence or rapid duplicate same-state packet within 8 ms */
+    const uint64_t deb = (b->debounce_us > 0ULL) ? b->debounce_us : ELDEN_BLE_BTN_DEBOUNCE_US;
+    /* Reject replayed sequence or rapid duplicate same-state packet within debounce window */
     if (seq != 0U && seq == b->last_seq) {
         b->dedup_dropped++;
         return false;
     }
-    if (pressed == b->pressed && (now_us < b->last_event_us + ELDEN_BLE_BTN_DEBOUNCE_US)) {
+    if (pressed == b->pressed && (now_us < b->last_event_us + deb)) {
         b->dedup_dropped++;
         return false;
     }

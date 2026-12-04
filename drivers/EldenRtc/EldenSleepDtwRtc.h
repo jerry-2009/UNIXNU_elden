@@ -41,6 +41,9 @@ bool elden_pm_dag_resume_all(EldenPmDepGraph *g, int fail_node_idx);
 /* ---- B. NT36536 Double-Tap-to-Wake ---- */
 #define ELDEN_DTW_MIN_MS          40ULL
 #define ELDEN_DTW_MAX_MS          450ULL
+#define ELDEN_DTW_MIN_US          40000ULL
+#define ELDEN_DTW_MAX_US          450000ULL
+#define ELDEN_DTW_TOUCH_PERIOD_320HZ_US 3125ULL /* 320 Hz touch sampling cadence */
 #define ELDEN_DTW_MAX_DIST_PX     192 /* 12 mm * 16 px/mm */
 #define ELDEN_DTW_EDGE_GUARD_PX   48
 
@@ -55,6 +58,7 @@ typedef struct {
 
 void elden_dtw_init(EldenDtwFilter *f, bool enabled);
 bool elden_dtw_feed_tap(EldenDtwFilter *f, int32_t x, int32_t y, uint64_t now_ms, bool pocket_prox);
+bool elden_dtw_feed_tap_us(EldenDtwFilter *f, int32_t x, int32_t y, uint64_t now_us, bool pocket_prox);
 
 /* ---- C. RTC Offset / Alarm Dual-Slot NVRAM Persistence (0 PMIC writes) ---- */
 typedef struct {

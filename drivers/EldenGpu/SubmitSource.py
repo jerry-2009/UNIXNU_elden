@@ -36,13 +36,14 @@ def submit_h(text):
         'extern "C" volatile uint32_t native_adreno_audit_mode;\n'
         '/* The jobs\' GPU time, kept for every job at its retirement (NativeAdrenoSubmit::noteJobTime), with or without diag=1.\n'
         ' * native_adreno_job_time: [0] jobs timed, [1] of them by the CP\'s stamps (gpu-timeline=1 or diag=1), [2] over 8 ms (one frame at\n'
-        ' * 120 Hz), [3] over 16 ms, [4] over 33 ms, [5] over 100 ms, [6] the longest (us), [7] rows written to native_adreno_slow_jobs.\n'
+        ' * 120 Hz, or native_adreno_frame_budget_us e.g. 6060 us @ 165 Hz), [3] over 16 ms, [4] over 33 ms, [5] over 100 ms, [6] the longest (us), [7] rows written to native_adreno_slow_jobs.\n'
         ' * A row of native_adreno_long_jobs (the 8 longest since boot, unordered) and of native_adreno_slow_jobs (the newest 16 over 8 ms, at\n'
         ' * [n & 15]): [0] fence | IBs << 32 | ring << 40 | (priority + 1) << 44 | source << 52 (1 the CP\'s stamps: from after the prologue\'s\n'
         ' * idle wait to after the job\'s IBs; 2 the driver\'s clock: from the later of its submission and the previous retirement seen on its\n'
         ' * ring to its own, an upper bound) | replays << 56, [1] duration (us), [2] IB bytes, [3] pid | GPU role << 32 | GPU level at\n'
         ' * submission << 40, [4] queue, [5] submission time (us), [6] submission to retirement seen (us), [7] the job\'s number in [0]. */\n'
         'extern "C" volatile uint32_t native_adreno_job_time[8];\n'
+        'extern "C" volatile uint32_t native_adreno_frame_budget_us;\n'
         'extern "C" volatile uint64_t native_adreno_long_jobs[8][8],native_adreno_slow_jobs[16][8];\n'
         '/* The first stage of a stall (write pointer given again, translations dropped) and what the CP did before it: [0] the fence, [1] us\n'
         ' * it had been pending, [2..7] the CP\'s progress (NativeAdrenoRing::progressState: IB1 base lo/hi, IB2 base lo/hi, IB1 and IB2 dwords\n'
@@ -107,7 +108,7 @@ def submit_cpp(text):
     text = once(text,
         'extern "C" {volatile uint64_t native_adreno_stall_log[32][8];volatile uint32_t native_adreno_stall_log_count;}\n',
         'extern "C" {volatile uint64_t native_adreno_stall_log[32][8];volatile uint32_t native_adreno_stall_log_count;}\n'
-        'extern "C" {volatile uint32_t native_adreno_job_time[8];volatile uint64_t native_adreno_long_jobs[8][8],native_adreno_slow_jobs[16][8];\n'
+        'extern "C" {volatile uint32_t native_adreno_job_time[8];volatile uint32_t native_adreno_frame_budget_us=8000u;volatile uint64_t native_adreno_long_jobs[8][8],native_adreno_slow_jobs[16][8];\n'
         '    volatile uint32_t native_adreno_stall_kick[26];}\n'
         'static uint64_t stall_kick_us;   /* when the last first stage acted (us, the submission clock) */\n',
         'timing tables')
@@ -138,7 +139,8 @@ def submit_cpp(text):
         '    const uint32_t n=native_adreno_job_time[0];\n'
         '    native_adreno_job_time[0]=n+1;\n'
         '    if(source==1)native_adreno_job_time[1]=native_adreno_job_time[1]+1;\n'
-        '    if(us>8000)native_adreno_job_time[2]=native_adreno_job_time[2]+1;\n'
+        '    const uint32_t frame_budget_us=native_adreno_frame_budget_us?native_adreno_frame_budget_us:8000u;\n'
+        '    if(us>frame_budget_us)native_adreno_job_time[2]=native_adreno_job_time[2]+1;\n'
         '    if(us>16000)native_adreno_job_time[3]=native_adreno_job_time[3]+1;\n'
         '    if(us>33000)native_adreno_job_time[4]=native_adreno_job_time[4]+1;\n'
         '    if(us>100000)native_adreno_job_time[5]=native_adreno_job_time[5]+1;\n'
@@ -150,7 +152,7 @@ def submit_cpp(text):
         '    unsigned slot=0;\n'
         '    for(unsigned i=1;i<8;++i)if(native_adreno_long_jobs[i][1]<native_adreno_long_jobs[slot][1])slot=i;\n'
         '    if(us>native_adreno_long_jobs[slot][1])for(unsigned k=0;k<8;++k)native_adreno_long_jobs[slot][k]=row[k];\n'
-        '    if(us>8000) {\n'
+        '    if(us>frame_budget_us) {\n'
         '        const uint32_t m=native_adreno_job_time[7];\n'
         '        for(unsigned k=0;k<8;++k)native_adreno_slow_jobs[m&15][k]=row[k];\n'
         '        native_adreno_job_time[7]=m+1;\n'

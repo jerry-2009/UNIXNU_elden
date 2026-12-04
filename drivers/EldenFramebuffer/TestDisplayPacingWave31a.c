@@ -28,6 +28,17 @@ int main(void) {
     CHK(elden_disp_pacer_set_refresh(&p, 60U, d1 + 60000000ULL) == 0 && p.period_ns == ELDEN_DISP_PERIOD_NS_60HZ);
     CHK(elden_disp_pacer_set_refresh(&p, 99U, d1) == -22);
 
+    /* Wave 31c-Prep: 60-165 Hz clamped period, strict GPU frame budget & phase budget */
+    CHK(elden_disp_period_ns_clamped(30U) == ELDEN_DISP_PERIOD_NS_60HZ);
+    CHK(elden_disp_period_ns_clamped(240U) == ELDEN_DISP_PERIOD_NS_165HZ);
+    CHK(elden_disp_period_ns_clamped(120U) == ELDEN_DISP_PERIOD_NS_120HZ);
+    CHK(elden_disp_frame_budget_us_for_hz(165U) == 6060U);
+    CHK(elden_disp_frame_budget_us_for_hz(120U) == 8333U);
+    CHK(elden_disp_frame_budget_us_for_hz(60U) == 16666U);
+    CHK(elden_disp_frame_budget_us_for_hz(59U) == 0U && elden_disp_frame_budget_us_for_hz(166U) == 0U);
+    CHK(elden_disp_phase_budget_ns(ELDEN_DISP_PERIOD_NS_165HZ) == (uint32_t)(ELDEN_DISP_PERIOD_NS_165HZ / 4ULL));
+    CHK(elden_disp_phase_budget_ns(1000000ULL) == (uint32_t)(ELDEN_DISP_MIN_PERIOD_NS / 4ULL));
+
     /* Lock-free SPSC relbuf queue */
     EldenRelbufQueue rq;
     elden_relbuf_init(&rq);
@@ -40,9 +51,9 @@ int main(void) {
         CHK(elden_relbuf_pop(&rq, &id, &ts) && id == i && ts == i * ELDEN_DISP_PERIOD_NS_165HZ);
     }
 
-    /* 2. AG-18b: 64-frame telescoping PeriodEstimator @ 165 Hz & 120 Hz with +/-50 us IRQ jitter */
-    const uint64_t nominals[2] = { ELDEN_DISP_PERIOD_NS_165HZ, ELDEN_DISP_PERIOD_NS_120HZ };
-    for (unsigned m = 0U; m < 2U; ++m) {
+    /* 2. AG-18b: 64-frame telescoping PeriodEstimator @ 165 Hz, 120 Hz & 60 Hz with +/-50 us IRQ jitter */
+    const uint64_t nominals[3] = { ELDEN_DISP_PERIOD_NS_165HZ, ELDEN_DISP_PERIOD_NS_120HZ, ELDEN_DISP_PERIOD_NS_60HZ };
+    for (unsigned m = 0U; m < 3U; ++m) {
         EldenPeriodEstimator est;
         elden_period_est_init(&est, nominals[m]);
         uint64_t got = 0ULL;
@@ -53,6 +64,19 @@ int main(void) {
         }
         uint64_t err_ns = (got > nominals[m]) ? (got - nominals[m]) : (nominals[m] - got);
         CHK(err_ns < 3000ULL);
+        CHK(est.outlier_clamps == 0U);
+    }
+
+    /* Wave 31c-Prep: PeriodEstimator outlier clamping (spurious IRQ spike & suspend gap) + dynamic reset */
+    {
+        EldenPeriodEstimator est;
+        elden_period_est_init(&est, ELDEN_DISP_PERIOD_NS_120HZ);
+        (void)elden_period_est_push(&est, 1000000000ULL);
+        CHK(elden_period_est_push(&est, 1001000000ULL) == ELDEN_PERIOD_MIN_VALID_NS && est.outlier_clamps == 1U);
+        elden_period_est_reset_nominal(&est, ELDEN_DISP_PERIOD_NS_165HZ);
+        CHK(est.count == 0U && est.outlier_clamps == 0U && est.nominal_period_ns == ELDEN_DISP_PERIOD_NS_165HZ);
+        (void)elden_period_est_push(&est, 2000000000ULL);
+        CHK(elden_period_est_push(&est, 2050000000ULL) == ELDEN_PERIOD_MAX_VALID_NS && est.outlier_clamps == 1U);
     }
 
     /* 3. AG-25B: Interrupt-direct Flip + Coalesced 2-frame Watchdog + Suspend/Resume FSM */
@@ -67,6 +91,14 @@ int main(void) {
     CHK(!elden_disp_flip_watchdog_tick(&disp, 15000000ULL));
     CHK(elden_disp_flip_watchdog_tick(&disp, 10000000ULL + 2ULL * ELDEN_FLIP_165HZ_NS + 1ULL));
     CHK(disp.wdog_recoveries == 1U && disp.pending_buf_id == 0ULL);
+
+    /* Wave 31c-Prep: Dynamic period switch 165 -> 120 -> 60 Hz recalculates armed watchdog deadline */
+    CHK(elden_disp_flip_submit(&disp, 106ULL, 20000000ULL));
+    CHK(elden_disp_flip_set_period(&disp, ELDEN_FLIP_120HZ_NS) && disp.period_ns == ELDEN_FLIP_120HZ_NS);
+    CHK(disp.wdog_deadline_ns == 20000000ULL + 2ULL * ELDEN_FLIP_120HZ_NS);
+    CHK(elden_disp_flip_set_period(&disp, ELDEN_FLIP_60HZ_NS) && disp.period_ns == ELDEN_FLIP_60HZ_NS);
+    CHK(disp.wdog_deadline_ns == 20000000ULL + 2ULL * ELDEN_FLIP_60HZ_NS);
+    CHK(elden_disp_flip_on_vsync_isr(&disp, 36666667ULL) == 106ULL && !disp.wdog_armed);
 
     /* Suspend flushes pending; submit refused while suspended; resume restores clean state */
     CHK(elden_disp_flip_submit(&disp, 103ULL, 30000000ULL));

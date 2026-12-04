@@ -16,12 +16,21 @@
 extern "C" {
 #endif
 
+#define ELDEN_DISP_MIN_HZ              60U
+#define ELDEN_DISP_DEFAULT_LIVE_HZ     120U
 #define ELDEN_DISP_MAX_HZ              165U
 #define ELDEN_DISP_PERIOD_NS_165HZ     6060606ULL   /* 1e9 / 165 = 6,060,606.06 ns */
 #define ELDEN_DISP_PERIOD_NS_144HZ     6944444ULL
 #define ELDEN_DISP_PERIOD_NS_120HZ     8333333ULL
 #define ELDEN_DISP_PERIOD_NS_90HZ      11111111ULL
 #define ELDEN_DISP_PERIOD_NS_60HZ      16666667ULL
+#define ELDEN_DISP_MIN_PERIOD_NS       ELDEN_DISP_PERIOD_NS_165HZ
+#define ELDEN_DISP_MAX_PERIOD_NS       ELDEN_DISP_PERIOD_NS_60HZ
+#define ELDEN_DISP_BUDGET_US_165HZ     6060U        /* floor(1e6 / 165) strict GPU budget */
+#define ELDEN_DISP_BUDGET_US_144HZ     6944U
+#define ELDEN_DISP_BUDGET_US_120HZ     8333U
+#define ELDEN_DISP_BUDGET_US_90HZ      11111U
+#define ELDEN_DISP_BUDGET_US_60HZ      16666U
 #define ELDEN_DISP_RELBUF_SLOTS        8U
 
 typedef struct {
@@ -47,6 +56,9 @@ typedef struct {
 } EldenRelbufQueue;
 
 uint64_t elden_disp_period_ns_for_hz(uint32_t hz);
+uint64_t elden_disp_period_ns_clamped(uint32_t hz);
+uint32_t elden_disp_frame_budget_us_for_hz(uint32_t hz);
+uint32_t elden_disp_phase_budget_ns(uint64_t period_ns);
 int elden_disp_pacer_init(EldenDisplayPacer *p, uint32_t refresh_hz, uint64_t initial_vsync_ns);
 int elden_disp_pacer_set_refresh(EldenDisplayPacer *p, uint32_t refresh_hz, uint64_t now_ns);
 uint64_t elden_disp_pacer_next_deadline(EldenDisplayPacer *p, uint64_t now_ns, uint64_t target_ns);

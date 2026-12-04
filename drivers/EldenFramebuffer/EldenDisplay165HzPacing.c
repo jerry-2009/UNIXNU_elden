@@ -13,6 +13,33 @@ uint64_t elden_disp_period_ns_for_hz(uint32_t hz) {
     }
 }
 
+uint64_t elden_disp_period_ns_clamped(uint32_t hz) {
+    if (hz < ELDEN_DISP_MIN_HZ) hz = ELDEN_DISP_MIN_HZ;
+    if (hz > ELDEN_DISP_MAX_HZ) hz = ELDEN_DISP_MAX_HZ;
+    uint64_t exact = elden_disp_period_ns_for_hz(hz);
+    if (exact != 0ULL) return exact;
+    return (1000000000ULL + ((uint64_t)hz >> 1)) / (uint64_t)hz;
+}
+
+uint32_t elden_disp_frame_budget_us_for_hz(uint32_t hz) {
+    if (hz < ELDEN_DISP_MIN_HZ || hz > ELDEN_DISP_MAX_HZ) return 0U;
+    switch (hz) {
+    case 165U: return ELDEN_DISP_BUDGET_US_165HZ;
+    case 144U: return ELDEN_DISP_BUDGET_US_144HZ;
+    case 120U: return ELDEN_DISP_BUDGET_US_120HZ;
+    case 90U:  return ELDEN_DISP_BUDGET_US_90HZ;
+    case 60U:  return ELDEN_DISP_BUDGET_US_60HZ;
+    default:   return (uint32_t)(1000000ULL / (uint64_t)hz);
+    }
+}
+
+uint32_t elden_disp_phase_budget_ns(uint64_t period_ns) {
+    if (period_ns == 0ULL) return 0U;
+    if (period_ns < ELDEN_DISP_MIN_PERIOD_NS) period_ns = ELDEN_DISP_MIN_PERIOD_NS;
+    if (period_ns > ELDEN_DISP_MAX_PERIOD_NS) period_ns = ELDEN_DISP_MAX_PERIOD_NS;
+    return (uint32_t)(period_ns / 4ULL);
+}
+
 int elden_disp_pacer_init(EldenDisplayPacer *p, uint32_t refresh_hz, uint64_t initial_vsync_ns) {
     if (p == NULL) return -22;
     uint64_t period = elden_disp_period_ns_for_hz(refresh_hz);
@@ -21,7 +48,7 @@ int elden_disp_pacer_init(EldenDisplayPacer *p, uint32_t refresh_hz, uint64_t in
     p->period_ns = period;
     p->anchor_vsync_ns = initial_vsync_ns;
     p->last_present_ns = initial_vsync_ns;
-    p->max_phase_drift_ns = (uint32_t)(period / 4ULL);
+    p->max_phase_drift_ns = elden_disp_phase_budget_ns(period);
     p->consecutive_late = 0U;
     p->latchup_resets = 0U;
     return 0;
@@ -34,7 +61,7 @@ int elden_disp_pacer_set_refresh(EldenDisplayPacer *p, uint32_t refresh_hz, uint
     p->refresh_hz = refresh_hz;
     p->period_ns = period;
     p->anchor_vsync_ns = now_ns;
-    p->max_phase_drift_ns = (uint32_t)(period / 4ULL);
+    p->max_phase_drift_ns = elden_disp_phase_budget_ns(period);
     p->consecutive_late = 0U;
     return 0;
 }
@@ -43,7 +70,7 @@ uint64_t elden_disp_pacer_next_deadline(EldenDisplayPacer *p, uint64_t now_ns, u
     uint64_t req = (target_ns > now_ns) ? target_ns : now_ns;
 
     /* Re-anchor after long idle (> 4 frames) so accumulated integer drift stays bounded */
-    if (now_ns > p->last_present_ns + (p->period_ns * 4ULL)) {
+    if (now_ns > p->anchor_vsync_ns && now_ns > p->last_present_ns + (p->period_ns * 4ULL)) {
         uint64_t elapsed = now_ns - p->anchor_vsync_ns;
         uint64_t k = elapsed / p->period_ns;
         uint64_t snapped = p->anchor_vsync_ns + k * p->period_ns;

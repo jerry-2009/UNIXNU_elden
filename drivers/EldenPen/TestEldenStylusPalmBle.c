@@ -28,11 +28,16 @@ int main(void) {
     /* BLE 17EF:617F side-button dedup + disconnect forced release */
     EldenBleBtnDedup btn;
     elden_ble_btn_init(&btn);
+    CHECK(btn.debounce_us == ELDEN_BLE_BTN_DEBOUNCE_US);
+    CHECK(elden_ble_btn_set_debounce_us(&btn, 3124ULL) == -22);
+    CHECK(elden_ble_btn_set_debounce_us(&btn, 50001ULL) == -22);
+    CHECK(elden_ble_btn_set_debounce_us(&btn, ELDEN_BLE_BTN_DEBOUNCE_MIN_US) == 0 && btn.debounce_us == 3125ULL);
     CHECK(elden_ble_btn_feed(&btn, 1U, true, 1000ULL));
     CHECK(!elden_ble_btn_feed(&btn, 1U, true, 3000ULL) && btn.dedup_dropped == 1U);
     CHECK(!elden_ble_btn_feed(&btn, 2U, true, 5000ULL) && btn.dedup_dropped == 2U);
     CHECK(elden_ble_btn_on_disconnect(&btn) && !btn.pressed && btn.forced_releases == 1U);
     CHECK(!elden_ble_btn_on_disconnect(&btn) && btn.forced_releases == 1U);
+    CHECK(elden_ble_btn_set_debounce_us(&btn, ELDEN_BLE_BTN_DEBOUNCE_US) == 0);
 
     /* Battery fusion */
     EldenPenBatteryFusion batt;

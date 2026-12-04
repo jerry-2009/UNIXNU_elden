@@ -13,6 +13,21 @@ int main(void) {
     elden_touch_filter_init(&f);
     CHECK(!f.verified_ok && !f.fallback_standard_report && f.ghost_purges == 0U);
 
+    /* Wave 31c-Prep: 320 Hz default sampling (3125 us) + 165 Hz display cadence (6061 us) */
+    CHECK(f.touch_rate_hz == 320U && f.touch_period_us == 3125ULL);
+    CHECK(f.display_rate_hz == 165U && f.display_period_us == 6061ULL);
+    CHECK(f.min_sample_dt_us == 1562ULL && f.phase_budget_us == 3030ULL);
+    CHECK(elden_touch_sample_period_us_for_hz(320U) == 3125ULL);
+    CHECK(elden_touch_sample_period_us_for_hz(240U) == 4167ULL);
+    CHECK(elden_touch_sample_period_us_for_hz(120U) == 8333ULL);
+    CHECK(elden_touch_sample_period_us_for_hz(59U) == 0ULL && elden_touch_sample_period_us_for_hz(321U) == 0ULL);
+    CHECK(elden_touch_filter_set_rates(&f, 240U, 120U) == 0 && f.touch_period_us == 4167ULL && f.phase_budget_us == 4166ULL);
+    CHECK(elden_touch_filter_phase_aligned(&f, 10000ULL, 14166ULL));
+    CHECK(!elden_touch_filter_phase_aligned(&f, 10000ULL, 14167ULL));
+    CHECK(elden_touch_filter_set_rates(&f, 321U, 165U) == -22);
+    CHECK(elden_touch_filter_set_rates(&f, 320U, 166U) == -22);
+    CHECK(elden_touch_filter_set_rates(&f, 320U, 165U) == 0 && f.phase_budget_us == 3030ULL);
+
     /* verifyEvent bounds + fallback */
     CHECK(elden_touch_filter_verify_event(&f, 952, 1520) && f.verified_ok && !f.fallback_standard_report);
     CHECK(!elden_touch_filter_verify_event(&f, -1, 100) && !f.verified_ok && f.fallback_standard_report);
@@ -61,6 +76,25 @@ int main(void) {
     CHECK(elden_touch_filter_sweep_ghosts(&f, 200000ULL + 5000000ULL) == 0U);
     CHECK(elden_touch_filter_sweep_ghosts(&f, 200000ULL + ELDEN_TOUCH_GHOST_TIMEOUT_US) == 2U);
     CHECK(!f.slots[2].active && !f.slots[3].active && f.ghost_purges == 2U);
+
+    /* Wave 31c-Prep: 320 Hz (3125 us) stream + dt underflow/gap telemetry + 165 Hz phase budget */
+    elden_touch_filter_init(&f);
+    uint64_t t = 1000000ULL;
+    CHECK(elden_touch_filter_step(&f, 0U, true, 500, 1000, t, &out));
+    for (unsigned i = 1U; i <= 16U; ++i) {
+        t += ELDEN_TOUCH_PERIOD_US_320HZ;
+        CHECK(elden_touch_filter_step(&f, 0U, true, 500 + (int32_t)(i * 6U), 1000, t, &out));
+    }
+    CHECK(f.dt_underflow_count == 0U && f.dt_gap_count == 0U && f.slots[0].last_dt_us == 3125ULL);
+    /* Burst < 1562 us and backwards timestamp trigger dt_underflow_count without uint64 underflow */
+    CHECK(elden_touch_filter_step(&f, 0U, true, 610, 1000, t + 500ULL, &out));
+    CHECK(elden_touch_filter_step(&f, 0U, true, 620, 1000, t + 100ULL, &out));
+    CHECK(f.dt_underflow_count == 2U && f.slots[0].last_dt_us == 0ULL);
+    /* Gap > 50 ms triggers dt_gap_count */
+    CHECK(elden_touch_filter_step(&f, 0U, true, 630, 1000, t + 60000ULL, &out));
+    CHECK(f.dt_gap_count == 1U);
+    CHECK(elden_touch_filter_phase_aligned(&f, t, t + 3030ULL));
+    CHECK(!elden_touch_filter_phase_aligned(&f, t, t + 3031ULL));
 
     printf("TestEldenTouchFilter165Hz PASSED (%u checks, 0 failures)\n", g_checks);
     return 0;

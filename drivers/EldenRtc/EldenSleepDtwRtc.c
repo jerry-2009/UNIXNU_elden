@@ -140,6 +140,10 @@ bool elden_dtw_feed_tap(EldenDtwFilter *f, int32_t x, int32_t y, uint64_t now_ms
     return false;
 }
 
+bool elden_dtw_feed_tap_us(EldenDtwFilter *f, int32_t x, int32_t y, uint64_t now_us, bool pocket_prox) {
+    return elden_dtw_feed_tap(f, x, y, now_us / 1000ULL, pocket_prox);
+}
+
 void elden_rtc_nvram_init(EldenRtcNvramPersist *p) {
     if (p == NULL) return;
     uint8_t *b = (uint8_t *)p;
