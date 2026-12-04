@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause-Patent */
 #include "Core.h"
+#include "EldenRtcMonotonic.c"
 #include "Spmi.h"
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOMemoryDescriptor.h>
@@ -8,6 +9,8 @@
 extern "C" {
 void armdt_platform_clock_register(int (*read)(uint64_t *),void (*set)(uint64_t));
 boolean_t ml_at_interrupt_context(void);
+uint64_t mach_absolute_time(void);
+void elden_rtc_register_monotonic_sysctls(void);
 }
 namespace {
 struct Window {
@@ -26,8 +29,11 @@ struct Window {
         __asm__ volatile("str %w0,[%1]\n\tdsb sy"::"r"(value),"r"(p):"memory");return 0;
     }
 };
-static Window maps[3];static EldenRtcSpmi spmi;static EldenRtc rtc;
-static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged;
+static Window maps[3];static EldenRtcSpmi spmi;static EldenRtc rtc;static EldenRtcMonotonic mono;
+static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered;
+static volatile uint32_t monoLock;
+static inline void mono_lock(){while(__atomic_exchange_n(&monoLock,1u,__ATOMIC_ACQUIRE)!=0u){__asm__ volatile("yield");}}
+static inline void mono_unlock(){__atomic_store_n(&monoLock,0u,__ATOMIC_RELEASE);}
 static int lastResult;
 static int result(int rc){__atomic_store_n(&lastResult,rc,__ATOMIC_RELEASE);return rc;}
 static bool enter(){
@@ -71,12 +77,26 @@ static int prepare(){
     uint8_t rawb[4]={0,0,0,0};int rrc=elden_rtc_spmi_read(&spmi,0x6148,rawb,sizeof(rawb));
     if(!rrc)raw0=(uint32_t)rawb[0]|((uint32_t)rawb[1]<<8)|((uint32_t)rawb[2]<<16)|((uint32_t)rawb[3]<<24);
     uint32_t bootOffset=0;
+    uint64_t monoSeed=ELDEN_RTC_MIN_VALID_EPOCH_SEC;
     if(!rrc&&(PE_parse_boot_argn("elden-rtc-offset",&bootOffset,sizeof(bootOffset))||
               PE_parse_boot_argn("erto",&bootOffset,sizeof(bootOffset)))&&bootOffset){
         uint64_t seeded=(uint64_t)raw0+(uint64_t)bootOffset;
+        if(seeded>=ELDEN_RTC_MIN_VALID_EPOCH_SEC)monoSeed=seeded;
         int lrc=elden_rtc_core_learn(&rtc,seeded);
         IOLog("ELDEN_RTC offset-seed off=%u raw0=0x%08x unix=%llu lrc=%d\n",
               bootOffset,raw0,(unsigned long long)seeded,lrc);
+    }
+    uint64_t nowTicks=mach_absolute_time();
+    mono_lock();
+    int mrc=elden_rtc_init(&mono,ELDEN_RTC_CNTVCT_HZ_SM8750,monoSeed,nowTicks);
+    uint64_t probeUs=0,probeTicks=0;
+    if(mrc==0)mrc=elden_rtc_get_monotonic_us(&mono,nowTicks,&probeUs,&probeTicks);
+    mono_unlock();
+    if(mrc==0&&!monoRegistered){
+        monoRegistered=1;
+        elden_rtc_register_monotonic_sysctls();
+        IOLog("ELDEN_RTC monotonic-sysctl ok=1 usecs=%llu ticks=%llu rate_us=1000000 write_back_pmic=%u\n",
+              (unsigned long long)probeUs,(unsigned long long)probeTicks,(unsigned)mono.write_back_pmic);
     }
     IOLog("ELDEN_RTC ready apid=0x%x owner=%u ppid=0x061 raw0=0x%08x rrc=%d cmds=%u uncertain=%u\n",
           spmi.apid,spmi.owner,raw0,rrc,spmi.commands,(unsigned)spmi.uncertain);
@@ -92,6 +112,7 @@ static int clockRead(uint64_t *seconds){
 }
 static void clockSet(uint64_t seconds){
     if(!enter())return;int rc=prepare();if(!rc)rc=elden_rtc_core_learn(&rtc,seconds);
+    if(!rc){mono_lock();(void)elden_rtc_set_utc_time(&mono,seconds,0u,mach_absolute_time());mono_unlock();}
     __atomic_store_n(&lastResult,rc,__ATOMIC_RELEASE);leave();
 }
 /* Registration only: no physical access during constructor/default-off. The
@@ -100,6 +121,15 @@ struct Registration {Registration(){armdt_platform_clock_register(clockRead,cloc
 }
 extern "C" int elden_rtc_clock_read(uint64_t *seconds){return clockRead(seconds);}
 extern "C" void elden_rtc_clock_set(uint64_t seconds){clockSet(seconds);}
+extern "C" int elden_rtc_mono_get_us(uint64_t *out_us,uint64_t *out_ticks){
+    mono_lock();int rc=elden_rtc_get_monotonic_us(&mono,mach_absolute_time(),out_us,out_ticks);mono_unlock();return rc;
+}
+extern "C" int64_t elden_rtc_mono_get_offset_us(void){
+    mono_lock();int64_t v=elden_rtc_get_monotonic_offset_us(&mono);mono_unlock();return v;
+}
+extern "C" void elden_rtc_mono_set_offset_us(int64_t offset_us){
+    mono_lock();elden_rtc_set_monotonic_offset_us(&mono,offset_us);mono_unlock();
+}
 extern "C" int elden_rtc_native_result(void){return __atomic_load_n(&lastResult,__ATOMIC_ACQUIRE);}
 extern "C" int elden_rtc_stop_for_reboot(void){
     __atomic_store_n(&stopping,1u,__ATOMIC_RELEASE);

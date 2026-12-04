@@ -152,7 +152,7 @@ extern "C" int elden_touch_wake_request(uint64_t owner,uint64_t epoch,int asleep
             int rc=__atomic_load_n(&c->wake_closed,__ATOMIC_ACQUIRE)?wake_closed_result(c):__atomic_load_n(&c->wake_result,__ATOMIC_ACQUIRE);
             IOLockLock(c->wake_lock);c->wake_busy=0;IOLockUnlock(c->wake_lock);return rc;
         }
-        IOSleep(1);
+        IOSleep(1); /* GUARDRAIL_ALLOW: bounded sleep/wake API handshake, non-hotpath */
     }
     __atomic_store_n(&c->wake_error,-110,__ATOMIC_RELEASE);__atomic_store_n(&c->wake_closed,1u,__ATOMIC_RELEASE);wake_signal(c);
     IOLockLock(c->wake_lock);c->wake_busy=0;IOLockUnlock(c->wake_lock);return -110;

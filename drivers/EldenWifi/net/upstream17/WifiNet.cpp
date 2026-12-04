@@ -528,7 +528,7 @@ void log_busy() {
 // While joined, every 10 s: the address, the packet counts and the kinds of traffic (whoever made the join).
 void trafficLog(void *, wait_result_t) {
   for (unsigned second = 1;; ++second) {
-    IOSleep(1000); nw_wifi_status st; nw_wifi_status_get(&st);
+    IOSleep(1000); /* GUARDRAIL_ALLOW: background 1s status-logging thread, non-hotpath */ nw_wifi_status st; nw_wifi_status_get(&st);
     if (st.state != NW_STA_UP) continue;
     check_input(); if (second % 10 == 0) log_traffic();
   }
@@ -546,7 +546,7 @@ void autoJoin(void *, wait_result_t) {
   const bool hasPsk = psk[0] != 0; const size_t sl = strlen(ssid), pl = strlen(psk);
   log(6, "wifi-net: auto join of a network with a %zu byte name and a %zu byte key", sl, pl);
   for (unsigned round = 0; round < 40; ++round) {
-    IOSleep(3000);
+    IOSleep(3000); /* GUARDRAIL_ALLOW: background 3s auto-join thread, non-hotpath */
     log_busy();
     if (gUserJoin) { log(6, "wifi-net: auto join stops: the wireless daemon took over"); break; }
     nw_wifi_status st; nw_wifi_status_get(&st);

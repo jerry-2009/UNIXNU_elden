@@ -28,7 +28,7 @@ int read(void *,uint32_t lun,uint64_t first,uint32_t blocks,void *dst) {
 }
 void report(const char *text) {for(const char *p=text;*p;++p)elden_usb_log_putc(*p);}
 void worker(void *,wait_result_t) {
-    for(unsigned i=0;i<12000 && (!elden_recovery_armed() || native_owner_data_status!=0 || !elden_init_exec_accepted);++i)IOSleep(10);
+    for(unsigned i=0;i<12000 && (!elden_recovery_armed() || native_owner_data_status!=0 || !elden_init_exec_accepted);++i)IOSleep(10); /* GUARDRAIL_ALLOW: one-shot boot firmware-check worker, non-hotpath */
     if(!elden_recovery_armed() || native_owner_data_status!=0 || !elden_init_exec_accepted) {
         elden_wifi_fw_stats[0]=-1;report("\nELDEN_WIFI_FW refused root/recovery gate\n");thread_terminate(current_thread());return;
     }
@@ -48,7 +48,7 @@ void worker(void *,wait_result_t) {
         for(uint64_t offset=0;!rc && offset<expected.bytes;) {
             size_t n=expected.bytes-offset>65536?65536:(size_t)(expected.bytes-offset);
             rc=elden_wifi_file_read(&file,offset,buffer,n);if(rc)break;
-            SHA256_Update(&hash,buffer,n);offset+=n;IOSleep(1);
+            SHA256_Update(&hash,buffer,n);offset+=n;IOSleep(1); /* GUARDRAIL_ALLOW: one-shot boot firmware-check worker, non-hotpath */
         }
         char hex[65]={};
         if(!rc) {

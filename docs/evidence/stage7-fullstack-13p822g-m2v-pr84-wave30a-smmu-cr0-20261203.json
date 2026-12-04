@@ -8,6 +8,7 @@
     "soc": "SM8750"
   },
   "summary": {
+    "superseded_note": "Historical -16 EBUSY touch DMA regression superseded and fixed in Wave 30c (214129a)",
     "changes": "Integrated AG-24 cross-SKU (12GB/16GB) ARM SMMU-500 sCR0 key-bit mask validator (drivers/EldenSmmu/EldenSmmuCr0Mask.h + TestSmmuCr0Mask.c) into drivers/EldenNvt36536/DmaRoute.c and drivers/EldenSmmu/Select.c, replacing hardcoded CR0==0x00230406u equality checks. Also integrated AG-26 repo guardrails tooling (tools/guardrails/elden_guardrails_scan.py, jetsam_overlay.py, sbreload.mm) with 0 findings across 43 scanned files."
   },
   "build": {

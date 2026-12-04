@@ -14,7 +14,7 @@ static int platform_enter(uint64_t deadline=0){
     for(unsigned n=0;n<1000&&now_us(nullptr)<deadline;n++){
         unsigned expected=0;
         if(__atomic_compare_exchange_n(&platform_io_busy,&expected,1,false,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED))return 0;
-        IOSleep(1);
+        IOSleep(1); /* GUARDRAIL_ALLOW: WCN power-state serialization, non-hotpath */
     }
     return -11;
 }
@@ -104,7 +104,7 @@ static int wlan_shutdown(uint64_t deadline){
             if(c&&(elden_wcn_shared_snapshot(&c->shared,&snap)||snap.held||snap.state[EldenWcnWlan]!=EldenWcnLeaseOff))rc=-71;
             return wlan_api_leave(rc);
         }
-        IOSleep(10);
+        IOSleep(10); /* GUARDRAIL_ALLOW: WCN shutdown quiesce wait, non-hotpath */
     }
     return -110;
 }

@@ -8,6 +8,7 @@
     "soc": "SM8750"
   },
   "summary": {
+    "superseded_note": "Historical -16 EBUSY touch DMA regression superseded and fixed in Wave 30c (214129a)",
     "changes": "Integrated AG-12 8-core SM8750 sched_clutch DF starvation cap (patches/xnu/EldenSchedClutchPolicy.h + TestSchedClutchPolicy.c) into osfmk/kern/sched_clutch.c (XNU unit 106), capping pending ageout bucket_load at 2 * 8 = 16 across both CONFIG_SCHED_EDGE and non-EDGE paths.",
     "verification_scope_note": "2/2 cold boot verified 0 SpringBoard crashes before reboot, 0 Panic/SMMU/SError, and higher boot-window persist throughput (50496/34063 writes). Interactive Settings/Photos UI stress and remaining Wave 30 items (AG-7/24 VFS Seqlock, AG-10 monotonicclock, AG-13 bindfs, AG-3/8 UI/wallpaper) remain to be integrated and functionally verified in Wave 30c."
   },

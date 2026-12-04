@@ -46,7 +46,7 @@ extern StubWorld world;
 
 inline void *IOMallocData(size_t n) {return std::malloc(n);}
 inline void IOFreeData(void *p, size_t) {std::free(p);}
-inline void IOSleep(unsigned) {}
+inline void IOSleep(unsigned) {} /* GUARDRAIL_ALLOW: host unit-test mock */
 inline int copyin(uint64_t from, void *to, size_t n) {std::memcpy(to, reinterpret_cast<const void *>(from), n); return 0;}
 inline int copyout(const void *from, uint64_t to, size_t n) {std::memcpy(reinterpret_cast<void *>(to), from, n); return 0;}
 inline thread_t current_thread() {return nullptr;}

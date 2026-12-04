@@ -39,7 +39,7 @@ static void *current_thread(){return active_thread;}
 static void assert_wait(event_t event,unsigned mode){CHECK(mode==THREAD_UNINT&&event);waits++;last_wait=event;if(wait_hook)wait_hook();}
 static void clear_wait(void *thread,unsigned reason){CHECK(thread==active_thread&&reason==THREAD_AWAKENED);clears++;}
 static void thread_block(unsigned continuation){CHECK(continuation==THREAD_CONTINUE_NULL&&last_wait);blocks++;}
-static void IOSleep(unsigned ms){clock_us+=ms*1000;if(sleep_hook&&!sleep_reenter){sleep_reenter=true;sleep_hook();sleep_reenter=false;}}
+static void IOSleep(unsigned ms){clock_us+=ms*1000;if(sleep_hook&&!sleep_reenter){sleep_reenter=true;sleep_hook();sleep_reenter=false;}} /* GUARDRAIL_ALLOW: host unit-test mock */
 static EldenPenDelivery pen;static EldenPenFrame accepted;
 static int pen_send(void *,const EldenPenFrame *f){if(pen_error)return pen_error;pen_sends++;accepted=*f;return 0;}
 static int elden_pen_native_pause(){return elden_pen_delivery_pause(&pen,clock_us,pen_send,nullptr);}

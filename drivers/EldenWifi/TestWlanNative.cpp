@@ -28,7 +28,7 @@ static int quiesce_result;
 static bool quiesce_late;
 static void (*qmp_hook)();
 static int elden_recovery_armed(){return armed;}
-static void IOSleep(unsigned n){clock_us+=n*1000ull;}
+static void IOSleep(unsigned n){clock_us+=n*1000ull;} /* GUARDRAIL_ALLOW: host unit-test mock */
 static void PE_parse_boot_argn(const char *s,unsigned *v,size_t){
     if(!strcmp(s,"elden-pcie-full-on")){*v=full_on_enable;return;}
     CHECK(!strcmp(s,"elden-wlan-power"));*v=boot_enable;

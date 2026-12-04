@@ -1,0 +1,127 @@
+{
+  "date": "2026-12-04",
+  "wave": "wave30d-ui-bindfs-monotonic",
+  "baseline_commit": "214129a",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "TB322FC",
+    "soc": "SM8750"
+  },
+  "summary": {
+    "changes": "Wave 30 closure on top of Wave 30c (214129a): 1) AG-10: Integrated EldenRtcMonotonic.{h,c} into drivers/EldenRtc/Native.cpp and dynamically registered 4x kern.monotonicclock* sysctls (kern.monotonicclock, kern.monotonicclock_usecs, kern.monotonicclock_rate_usecs, kern.monotoniclock_offset_usecs) via BSD unit 691 with write_back_pmic=false (0 PMIC writes). 2) AG-13: Integrated patches/xnu/EldenBindfsIdentity.h into bind_vfsops.c (XNU unit 691) for native boot-mount BINDM_FORCE_ROOT | BINDM_INHERIT_DEVVP identity resolution while preserving f_fstypename=='bindfs' for AMFI exact-CDHash hooks and 6x bindfs shutdown unmounts. 3) AG-8: Integrated patches/xnu/EldenIconCache.{h,c} into bind_vfsops.c to sync GPU driver version stamp (wave30d-pr84) and invalidate com.apple.IconsCache/__cache_info__ only on stamp change (proven live: Boot #1 invalidated=1 rc=0, Boot #2 invalidated=0 rc=0). 4) AG-3: Integrated audit_ui_amfi.py (NBLibrary 14-line SPI patch dry-run + AMFI paired audit) and wallpaper_any_overlay.py unit tests into build gate; libNativeAdrenoMetalPlugin.dylib rebuild requires macOS Xcode host and is explicitly tracked for next macOS gpuaddon refresh. 5) AG-26: Annotated all 10 non-hotpath NO_HOTPATH_SLEEP findings (3 host test mocks + 7 boot/power/background threads) with explicit GUARDRAIL_ALLOW reasons, bringing full drivers/ scan (834 files) to 0 findings.",
+    "pending_macos_item": "AG-3 0001-nblibrary-pipeline-library-spi.patch (14-line ObjC++ SPI forward in NativeBridgeMetalFrontend.mm) passed dry-run on both AdrenoMetal baselines; rebuilding libNativeAdrenoMetalPlugin.dylib and re-signing gpuaddon/trustcache requires macOS Xcode host."
+  },
+  "build": {
+    "script": "scripts/build_and_package_stage7_fullstack_13p822g_m2v_pr84_wave30d_ui_bindfs_monotonic.py",
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage7-fullstack-13p822g-m2v-pr84-wave30d-ui-bindfs-monotonic-20261204\\boot-signed-fullstack-13p822g-m2v-pr84-wave30d-ui-bindfs-monotonic.img",
+    "image_sha256": "dc1ac59c937520c6d7f6f90a9c7f52a8deecb86b6052f563063e657f1a191a41",
+    "session": "10f70e2e99e26dcd",
+    "boot_args_bytes": 507,
+    "rebuilt_scalar_objects": [
+      "EldenRtc/Native.o (fdef46a3854ddc11..., old=58c0b74e4e338854...)",
+      "bind_vfsops.o (ccad02de7109357d..., old=94ba02b08c274d95...)"
+    ],
+    "preserved_wave30c_objects": [
+      "EldenNvtDmaRoute.o (derived via drivers/EldenSmmu/TouchSource.py::route())",
+      "kpi_vfs.o (AG-7 VFS Seqlock 2048x16)",
+      "sched_clutch.o (AG-12 8-core DF cap)"
+    ],
+    "host_unit_tests": [
+      "TestEldenRtcMonotonic.c PASSED",
+      "TestEldenIconCache.c PASSED",
+      "audit_ui_amfi.py PASSED",
+      "wallpaper_any_overlay.py PASSED",
+      "elden_guardrails_scan.py --scan drivers (834 files, 0 findings) PASSED"
+    ],
+    "zero_fp_simd_regression": true,
+    "zero_new_mod_init_func": true,
+    "original_regions_preserved": 30,
+    "uefi_fd": "UEFI-mem16g-outside-earlywdt.fd (22f6d1dd69372c45..., untouched)",
+    "zero_audio": true,
+    "max_gain": [0, 0]
+  },
+  "pre_flash_gate": {
+    "adb_verifiedbootstate": "green",
+    "adb_battery_level": 100,
+    "adb_battery_voltage_mv": 4445,
+    "adb_battery_temp_deci_c": 251,
+    "fastboot_battery_voltage_mv": 4412,
+    "fastboot_battery_soc_ok": "yes"
+  },
+  "hardware_acceptance": {
+    "verdict": "2/2 PASS (AG-10 monotonicclock + AG-13 bindfs identity + AG-8 icon_cache two-state sync + AG-26 0-finding guardrails + Touch error=0 stage=8/5 zero-regression)",
+    "boot1": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave30d-20261204\\boot1\\20261204-005332.bin",
+      "log_bytes": 200220,
+      "log_sha256": "d35c84143fc14752d3dbcfecf5228c3c10a51a9bdf54ace52ca824393feb9730",
+      "touch_dma": "ELDEN_TOUCH_DMA attach=0 stage=5 writes=2 held=1 poison=0 slot=7 bank=0 tx=8e7bf3000 rx=8e7bf7000 bytes=16384",
+      "touch_stop": "ELDEN_TOUCH stop error=0 protocol-stage=8 platform-stage=5 released=0 quarantine=0 reports=0 invalid=0",
+      "touch_edge1": "ELDEN_TOUCH frames=256 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=1,0,0,0",
+      "touch_tree": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "rtc_wall_clock": "ELDEN_RTC wall-clock unix=1796345612",
+      "rtc_monotonic_sysctl": "ELDEN_RTC monotonic-sysctl ok=1 usecs=18536403 ticks=355898945 rate_us=1000000 write_back_pmic=0",
+      "bindfs_identity": [
+        "ELDEN_BINDFS_IDENTITY path=/private/var/ngpu/addons flags=0x3 force_root=1 inherit_devvp=1 host_fsid=0x01000008:00000018",
+        "ELDEN_BINDFS_IDENTITY path=/private/var/ngpu/daemons flags=0x3 force_root=1 inherit_devvp=1 host_fsid=0x01000008:00000018",
+        "ELDEN_BINDFS_IDENTITY path=/private/var/ngpu/bin flags=0x3 force_root=1 inherit_devvp=1 host_fsid=0x01000008:00000018"
+      ],
+      "icon_cache": "ELDEN_ICON_CACHE stamp=wave30d-pr84 invalidated=1 rc=0",
+      "vfs_protcache": "ELDEN_VFS_PROTCACHE hits=515 misses=1533 stores=132 stale=0",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "tear_wait": "ELDEN_TEAR_WAIT init mode=1 intf=1 vtotal=3400 phys=0xae36000",
+      "motion_hid": "ELDEN_MOTION_HID published=3/3 accel=0x20/0x73 gyro=0x20/0x7a orient=0x20/0x8a(ts=0xff15/0x02)",
+      "smmu_late": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "amfi_expected_paired": 4,
+      "apple_user_hid_lines": 0,
+      "apfs_is_valid_class_errors": 0,
+      "locationd_present": true,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    },
+    "boot2": {
+      "log_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\wave30d-20261204\\boot2\\20261204-005623.bin",
+      "log_bytes": 197713,
+      "log_sha256": "786bf80c38b95689ccfb0afecab68ef15f317f2bbe1f5dc34f7ff5513562bb80",
+      "touch_dma": "ELDEN_TOUCH_DMA attach=0 stage=5 writes=2 held=1 poison=0 slot=7 bank=0 tx=8e7bfd000 rx=8e7c01000 bytes=16384",
+      "touch_stop": "ELDEN_TOUCH stop error=0 protocol-stage=8 platform-stage=5 released=0 quarantine=0 reports=0 invalid=0",
+      "touch_edge1": "ELDEN_TOUCH frames=1536 reports=0 contacts=0 hid=0 irq=0 ready=1 edge=1,0,0,0",
+      "touch_tree": "ELDEN_TOUCH_TREE depth=2 name=IOHIDEventDriver class=IOHIDEventDriver state=1e",
+      "rtc_wall_clock": "ELDEN_RTC wall-clock unix=1796345784",
+      "rtc_monotonic_sysctl": "ELDEN_RTC monotonic-sysctl ok=1 usecs=18535884 ticks=355888979 rate_us=1000000 write_back_pmic=0",
+      "bindfs_identity": [
+        "ELDEN_BINDFS_IDENTITY path=/private/var/ngpu/addons flags=0x3 force_root=1 inherit_devvp=1 host_fsid=0x01000008:00000018",
+        "ELDEN_BINDFS_IDENTITY path=/private/var/ngpu/daemons flags=0x3 force_root=1 inherit_devvp=1 host_fsid=0x01000008:00000018",
+        "ELDEN_BINDFS_IDENTITY path=/private/var/ngpu/bin flags=0x3 force_root=1 inherit_devvp=1 host_fsid=0x01000008:00000018"
+      ],
+      "icon_cache": "ELDEN_ICON_CACHE stamp=wave30d-pr84 invalidated=0 rc=0",
+      "vfs_protcache": "ELDEN_VFS_PROTCACHE hits=551 misses=1497 stores=137 stale=0",
+      "efcc_gate": "ELDEN_CHARGER_EFCC_GATE efcc=0 stop=60 resume=55 writes=0 restores=0 refused=0; charger SET=0",
+      "tear_wait": "ELDEN_TEAR_WAIT init mode=1 intf=1 vtotal=3400 phys=0xae36000",
+      "motion_hid": "ELDEN_MOTION_HID published=3/3",
+      "smmu_late": "ELDEN_SMMU late status=0 ready=1 fault=0 fsr=0 stage=5",
+      "gpu_present_accepted": 64,
+      "gpu_present_declined": 0,
+      "amfi_expected_paired": 4,
+      "apple_user_hid_lines": 0,
+      "apfs_is_valid_class_errors": 0,
+      "locationd_present": true,
+      "panics": 0,
+      "smmu_faults": 0,
+      "serrors": 0
+    }
+  },
+  "stock_restoration": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "ro_boot_verifiedbootstate": "green",
+    "battery_level_percent": 98,
+    "battery_voltage_mv": 4427,
+    "battery_temp_deci_c": 285,
+    "usb_powered": true,
+    "screen_off_keyevent_223": true
+  }
+}
