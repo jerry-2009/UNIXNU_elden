@@ -9,6 +9,7 @@
 #include "EldenStylusPalmBle.c"
 #include "EldenDataExpandGuard.c"
 #include "EldenCameraCciRdi.c"
+#include "EldenHapticsSafetyGate.c"
 #include "Spmi.h"
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOMemoryDescriptor.h>
@@ -49,7 +50,8 @@ static EldenBleBtnDedup bleBtnDedup;
 static EldenPenBatteryFusion penBattFusion;
 static EldenPowerlossFence powerlossFence;
 static EldenRdiRing camRdiRing;
-static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady,ag29Ready,ag20Ready,ag1Ready,ag17Ready,ag23Ready,ag27Ready,ag4Ready;
+static EldenHapticsGate hapticsLockedGate;
+static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady,ag29Ready,ag20Ready,ag1Ready,ag17Ready,ag23Ready,ag27Ready,ag4Ready,ag2Ready;
 
 /* Wave 36b-Cam / AG-4: Pure-scalar zero-MMIO/LDO-write in-memory model for S5KJNS/GC08A8 CCI + VFE4 RDI self-test */
 struct CamCciModel {
@@ -508,6 +510,79 @@ static int prepare(){
               ag4Ok,(unsigned)rear.observed_chip_id,(unsigned)front.observed_chip_id,cm.indirect_6f12_writes,
               rbOk,(unsigned)ELDEN_CAM_SMMU_SID,smmuRej,planFull.wm_index,planLite.wm_index,activeDrainRej,ringOk);
         ag4Ready=ag4Ok;
+    }
+    if(!ag2Ready){
+        /* Wave 36c-Haptics-Prep / AG-2: Pure-Scalar AW86937 48 kHz -30 dB Safety Gate Self-Test (0 actuation, 0 HW writes) */
+        int h0=elden_haptics_gate_init(&hapticsLockedGate,nullptr);
+        int8_t lr[2]={99,-99};
+        int h1=elden_haptics_gate_quantize_sample(&hapticsLockedGate,0x3F800000U /* +1.0f */,lr);
+        unsigned lockedOk=(h0==EldenHapticsOk&&hapticsLockedGate.policy.has_limits==0U&&
+                           hapticsLockedGate.policy.max_gain[0]==0U&&hapticsLockedGate.policy.max_gain[1]==0U&&
+                           !hapticsLockedGate.policy.attended_unlock&&hapticsLockedGate.policy.enforce_minus30db&&
+                           !elden_haptics_gate_is_armed(&hapticsLockedGate)&&
+                           h1==EldenHapticsErrLocked&&lr[0]==0&&lr[1]==0&&
+                           hapticsLockedGate.stats.locked_dropped==1ULL&&hapticsLockedGate.stats.frames_out==0ULL)?1u:0u;
+
+        bool san=false,clip=false;
+        int32_t qPos=elden_haptics_f32bits_to_q15(0x3F800000U /* +1.0f */,&san,&clip);
+        bool d0=(qPos==32767&&!san&&!clip);
+        int32_t qNegHalf=elden_haptics_f32bits_to_q15(0xBF000000U /* -0.5f */,&san,&clip);
+        bool d1=(qNegHalf==-16384&&!san&&!clip);
+        int32_t qNan=elden_haptics_f32bits_to_q15(0x7FC00000U /* qNaN */,&san,&clip);
+        bool d2=(qNan==0&&san&&!clip);
+        int32_t qOver=elden_haptics_f32bits_to_q15(0x40200000U /* +2.5f */,&san,&clip);
+        bool d3=(qOver==32767&&!san&&clip);
+        unsigned decodeOk=(d0&&d1&&d2&&d3)?1u:0u;
+
+        /* Pure in-memory synthetic armed test (zero HW/I2C access, zero actuation) */
+        EldenHapticsGatePolicy sp=elden_haptics_default_locked_policy();
+        sp.has_limits=1U;
+        sp.attended_unlock=true;
+        sp.enforce_minus30db=false; /* MUST be overridden back to true */
+        sp.max_gain[0]=128U;
+        sp.max_gain[1]=128U;
+        sp.max_sum_gain=256U;
+        sp.max_duty_permille=1000U;
+        EldenHapticsGate simGate;
+        int s0=elden_haptics_gate_init(&simGate,&sp);
+        int8_t posLr[2]={0,0},negLr[2]={0,0},antiLr[2]={0,0};
+        int s1=(s0==EldenHapticsOk)?elden_haptics_gate_quantize_sample(&simGate,0x3F800000U /* +1.0f */,posLr):s0;
+        int s2=(s1==EldenHapticsOk)?elden_haptics_gate_quantize_sample(&simGate,0xC1200000U /* -10.0f */,negLr):s1;
+        unsigned clampDbOk=(s2==EldenHapticsOk&&simGate.policy.enforce_minus30db&&
+                            posLr[0]==ELDEN_HAPTICS_MINUS30DB_MAX_ABS&&posLr[1]==ELDEN_HAPTICS_MINUS30DB_MAX_ABS&&
+                            negLr[0]==-ELDEN_HAPTICS_MINUS30DB_MAX_ABS&&negLr[1]==-ELDEN_HAPTICS_MINUS30DB_MAX_ABS&&
+                            simGate.stats.peak_out_abs[0]==ELDEN_HAPTICS_MINUS30DB_MAX_ABS&&
+                            simGate.stats.peak_out_abs[1]==ELDEN_HAPTICS_MINUS30DB_MAX_ABS)?1u:0u;
+
+        sp.phase_mode=EldenHapticsPhaseAntiPhase;
+        EldenHapticsGate antiGate;
+        int a0=elden_haptics_gate_init(&antiGate,&sp);
+        int a1=(a0==EldenHapticsOk)?elden_haptics_gate_quantize_sample(&antiGate,0x3F800000U,antiLr):a0;
+        unsigned antiPhaseOk=(a1==EldenHapticsOk&&antiLr[0]==4&&antiLr[1]==-4)?1u:0u;
+
+        int8_t outL[ELDEN_HAPTICS_RTP_MAX_CHUNK],outR[ELDEN_HAPTICS_RTP_MAX_CHUNK];
+        size_t prod=99U;
+        int u0=elden_haptics_gate_process_chunk(&simGate,nullptr,0U,outL,outR,&prod);
+        int8_t postUr[2]={7,7};
+        int u1=elden_haptics_gate_quantize_sample(&simGate,0x3F800000U,postUr);
+        unsigned underrunStopOk=(u0==EldenHapticsErrUnderrun&&prod==0U&&simGate.stats.stopped_on_fault&&
+                                 simGate.stats.underrun_stops==1ULL&&!elden_haptics_gate_is_armed(&simGate)&&
+                                 u1==EldenHapticsErrLocked&&postUr[0]==0&&postUr[1]==0)?1u:0u;
+
+        elden_haptics_gate_reset_standby(&simGate);
+        int8_t postRst[2]={0,0};
+        int r0=elden_haptics_gate_quantize_sample(&simGate,0x3F800000U,postRst);
+        unsigned standbyResetOk=(elden_haptics_gate_is_armed(&simGate)&&r0==EldenHapticsOk&&
+                                 postRst[0]==4&&postRst[1]==4)?1u:0u;
+
+        unsigned ag2Ok=(lockedOk&&decodeOk&&clampDbOk&&antiPhaseOk&&underrunStopOk&&standbyResetOk)?1u:0u;
+        IOLog("ELDEN_HAPTICS_SAFETY_GATE ok=%u has_limits=%u max_gain=%u/%u attended_unlock=%u starts=0/0 hw_writes=0 clamp_db_minus30=%u underrun_stop=%u locked_ok=%u decode_ok=%u antiphase_ok=%u standby_reset_ok=%u peak_abs=%u/%u\n",
+              ag2Ok,(unsigned)hapticsLockedGate.policy.has_limits,
+              (unsigned)hapticsLockedGate.policy.max_gain[0],(unsigned)hapticsLockedGate.policy.max_gain[1],
+              hapticsLockedGate.policy.attended_unlock?1u:0u,
+              clampDbOk,underrunStopOk,lockedOk,decodeOk,antiPhaseOk,standbyResetOk,
+              (unsigned)simGate.stats.peak_out_abs[0],(unsigned)simGate.stats.peak_out_abs[1]);
+        ag2Ready=ag2Ok;
     }
     IOLog("ELDEN_RTC ready apid=0x%x owner=%u ppid=0x061 raw0=0x%08x rrc=%d cmds=%u uncertain=%u\n",
           spmi.apid,spmi.owner,raw0,rrc,spmi.commands,(unsigned)spmi.uncertain);
