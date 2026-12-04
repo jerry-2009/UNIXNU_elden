@@ -2,6 +2,7 @@
 #include "Core.h"
 #include "EldenRtcMonotonic.c"
 #include "EldenNvramDualSlot.c"
+#include "EldenSleepDtwRtc.c"
 #include "Spmi.h"
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOMemoryDescriptor.h>
@@ -32,7 +33,10 @@ struct Window {
 };
 static Window maps[3];static EldenRtcSpmi spmi;static EldenRtc rtc;static EldenRtcMonotonic mono;
 static EldenNvramDualStore nvramStore;
-static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady;
+static EldenRtcNvramPersist rtcNvramPersist;
+static EldenPmDepGraph pmDepGraph;
+static EldenDtwFilter dtwFilter;
+static uint32_t owned,initialized,attempted,stopping,raw0,firstReadLogged,monoRegistered,nvramReady,ag29Ready;
 static volatile uint32_t monoLock;
 static inline void mono_lock(){while(__atomic_exchange_n(&monoLock,1u,__ATOMIC_ACQUIRE)!=0u){__asm__ volatile("yield");}}
 static inline void mono_unlock(){__atomic_store_n(&monoLock,0u,__ATOMIC_RELEASE);}
@@ -125,6 +129,61 @@ static int prepare(){
         IOLog("ELDEN_NVRAM_DUAL_SLOT ok=%u active_slot=%u seq=%u crc32=0x%08x adler32=0x%08x fallback_ok=%u corrupt_reject=%u write_back_pmic=%u\n",
               nvOk,nvramStore.active_slot,nvramStore.last_seq,as->crc32,as->adler32,fallbackOk,corruptReject,nvramStore.write_back_pmic);
     }
+    if(!ag29Ready){
+        /* Wave 35a / AG-29 Module A: RTC Offset/Alarm Dual-Slot NVRAM Persistence (0 PMIC writes) */
+        elden_rtc_nvram_init(&rtcNvramPersist);
+        int64_t offUs0=(int64_t)bootOffset*1000000LL;
+        uint64_t alm0=monoSeed+3600ULL;
+        uint64_t alm1=monoSeed+7200ULL;
+        int s0=elden_rtc_nvram_save(&rtcNvramPersist,offUs0,alm0);
+        int s1=elden_rtc_nvram_save(&rtcNvramPersist,offUs0+1000000LL,alm1);
+        rtcNvramPersist.slots[1].rtc_offset_us^=0x55AAULL;
+        int64_t fbOff=0LL;uint64_t fbAlm=0ULL;
+        int fbSlot=elden_rtc_nvram_load(&rtcNvramPersist,&fbOff,&fbAlm);
+        unsigned rtcFbOk=(s0==0&&s1==1&&fbSlot==0&&fbOff==offUs0&&fbAlm==alm0&&!rtcNvramPersist.write_back_pmic)?1u:0u;
+        int s2=elden_rtc_nvram_save(&rtcNvramPersist,offUs0,alm1);
+        int64_t ldOff=0LL;uint64_t ldAlm=0ULL;
+        int ldSlot=elden_rtc_nvram_load(&rtcNvramPersist,&ldOff,&ldAlm);
+        unsigned rtcNvOk=(rtcFbOk==1u&&s2==1&&ldSlot==1&&ldOff==offUs0&&ldAlm==alm1&&!rtcNvramPersist.write_back_pmic)?1u:0u;
+        IOLog("ELDEN_RTC_NVRAM_PERSIST ok=%u active_slot=%u seq=%u offset_us=%lld alarm=%llu fallback_ok=%u write_back_pmic=%u\n",
+              rtcNvOk,rtcNvramPersist.active_slot,rtcNvramPersist.last_seq,(long long)ldOff,(unsigned long long)ldAlm,rtcFbOk,rtcNvramPersist.write_back_pmic?1u:0u);
+
+        /* Wave 35a / AG-29 Module B: Unified setPowerState DAG + Charger Bypass Pre-Suspend Gate (self-test only, no STR) */
+        elden_pm_dag_init(&pmDepGraph,6U);
+        bool depsOk=elden_pm_dag_add_dep(&pmDepGraph,0U,1U)&&elden_pm_dag_add_dep(&pmDepGraph,1U,2U)&&
+                    elden_pm_dag_add_dep(&pmDepGraph,3U,2U)&&elden_pm_dag_add_dep(&pmDepGraph,4U,5U)&&
+                    elden_pm_dag_add_dep(&pmDepGraph,5U,2U);
+        uint32_t suspOrd[ELDEN_PM_MAX_NODES];
+        bool planOk=depsOk&&elden_pm_dag_plan_suspend(&pmDepGraph,suspOrd)&&suspOrd[5]==2U;
+        bool sus1=planOk&&elden_pm_dag_suspend_all(&pmDepGraph,true)&&pmDepGraph.charger_bypass_exited;
+        bool res1=sus1&&elden_pm_dag_resume_all(&pmDepGraph,-1);
+        bool sus2=res1&&elden_pm_dag_suspend_all(&pmDepGraph,false);
+        bool rbFail=sus2&&!elden_pm_dag_resume_all(&pmDepGraph,1)&&pmDepGraph.suspended[2]&&pmDepGraph.suspended[1]&&pmDepGraph.suspended[0];
+        bool res2=rbFail&&elden_pm_dag_resume_all(&pmDepGraph,-1);
+        EldenPmDepGraph cyc=pmDepGraph;
+        bool cycRej=elden_pm_dag_add_dep(&cyc,2U,0U)&&!elden_pm_dag_plan_suspend(&cyc,suspOrd);
+        unsigned pmOk=(res2&&cycRej&&pmDepGraph.suspend_cycles==2U&&pmDepGraph.resume_cycles==2U)?1u:0u;
+        IOLog("ELDEN_SLEEP_GRAPH ok=%u nodes=%u suspend_cycles=%u resume_cycles=%u bypass_exit=%u rollback_ok=%u cycle_reject=%u\n",
+              pmOk,pmDepGraph.node_count,pmDepGraph.suspend_cycles,pmDepGraph.resume_cycles,
+              sus1?1u:0u,rbFail?1u:0u,cycRej?1u:0u);
+
+        /* Wave 35a / AG-29 Module C: NT36536 Double-Tap-to-Wake Spatio-Temporal Filter (disabled at rest during screen-on) */
+        elden_dtw_init(&dtwFilter,true);
+        bool t1=!elden_dtw_feed_tap(&dtwFilter,500,1000,100ULL,false);
+        bool t2=t1&&elden_dtw_feed_tap(&dtwFilter,550,1050,250ULL,false)&&dtwFilter.wakes==1U;
+        unsigned fastRej=(!elden_dtw_feed_tap(&dtwFilter,500,1000,500ULL,false)&&!elden_dtw_feed_tap(&dtwFilter,500,1000,520ULL,false))?1u:0u;
+        unsigned distRej=(!elden_dtw_feed_tap(&dtwFilter,500,1000,1000ULL,false)&&!elden_dtw_feed_tap(&dtwFilter,800,1000,1200ULL,false))?1u:0u;
+        unsigned edgeRej=(!elden_dtw_feed_tap(&dtwFilter,20,1000,1500ULL,false)&&!elden_dtw_feed_tap(&dtwFilter,20,1000,1650ULL,false))?1u:0u;
+        unsigned proxRej=(!elden_dtw_feed_tap(&dtwFilter,500,1000,2000ULL,true))?1u:0u;
+        uint32_t wakesCount=dtwFilter.wakes;
+        elden_dtw_init(&dtwFilter,false); /* Keep disabled during normal screen-on touch */
+        unsigned disOk=(!elden_dtw_feed_tap(&dtwFilter,500,1000,3000ULL,false)&&!elden_dtw_feed_tap(&dtwFilter,500,1000,3150ULL,false)&&!dtwFilter.enabled)?1u:0u;
+        unsigned dtwOk=(t2&&fastRej==1u&&distRej==1u&&edgeRej==1u&&proxRej==1u&&disOk==1u)?1u:0u;
+        IOLog("ELDEN_DTW_FILTER ok=%u wakes=%u fast_reject=%u dist_reject=%u edge_reject=%u prox_reject=%u disabled_ok=%u\n",
+              dtwOk,wakesCount,fastRej,distRej,edgeRej,proxRej,disOk);
+
+        ag29Ready=(rtcNvOk&&pmOk&&dtwOk)?1u:0u;
+    }
     IOLog("ELDEN_RTC ready apid=0x%x owner=%u ppid=0x061 raw0=0x%08x rrc=%d cmds=%u uncertain=%u\n",
           spmi.apid,spmi.owner,raw0,rrc,spmi.commands,(unsigned)spmi.uncertain);
     initialized=1;return 0;
@@ -146,6 +205,10 @@ static void clockSet(uint64_t seconds){
             char p[64];
             int n=snprintf(p,sizeof(p),"unix=%llu;pmic=0",(unsigned long long)seconds);
             if(n>0&&n<(int)sizeof(p))(void)elden_nvram_store_write(&nvramStore,(const uint8_t *)p,(uint32_t)n);
+        }
+        if(ag29Ready){
+            int64_t newOffUs=((int64_t)seconds-(int64_t)raw0)*1000000LL;
+            (void)elden_rtc_nvram_save(&rtcNvramPersist,newOffUs,0ULL);
         }
         mono_unlock();
     }
