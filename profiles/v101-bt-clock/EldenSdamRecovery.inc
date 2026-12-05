@@ -1,3 +1,4 @@
+extern "C" int elden_rtc_stop_for_reboot(void) __attribute__((weak));
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Opt-in SDAM reboot reason through the measured HLOS-owned SPMI v7 channel.
 // No ownership changes, no disk writes, no PMIC operation in panic context.
@@ -106,6 +107,10 @@ extern "C" int elden_recovery_rpc_ready(void){
 }
 static void eldenRecoveryShutdown(void){
   __atomic_store_n(&gEldenRpcHoldLogs,0,__ATOMIC_RELEASE);
+  if(elden_rtc_stop_for_reboot){
+    int rtcStop=elden_rtc_stop_for_reboot();
+    eldenSdamLog(rtcStop?"\nELDEN_RTC stop unconfirmed; maps retained to reset\n":"\nELDEN_RTC stopped; maps retained\n");
+  }
   if(elden_wcn_request_stop){
     int stopped=elden_wcn_request_stop();
     eldenSdamLog(stopped?"\nELDEN_WCN RPC stop=1; radio/UART stopped, boot-shared votes retained\n":

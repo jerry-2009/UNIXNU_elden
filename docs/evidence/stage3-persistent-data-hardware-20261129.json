@@ -1,0 +1,69 @@
+{
+  "date": "2026-11-29",
+  "stage": "Stage 3 Persistent Writable APFS Data & Zero-Panic Clean Shutdown",
+  "base_commit": "1e2574ab3ff11360f1766a0f710b288e18a29564",
+  "build_host": "DESKTOP-QXZH WSL Ubuntu-22.04 incremental pipeline (CiscoMac offline)",
+  "full_asset_source_closure": false,
+  "scope_notes": [
+    "2GiB persistent writable APFS Data (sdp=2 edw) verified across 2 consecutive cold reboots with zero panic and durable REBOOT_FENCE closure.",
+    "drivers/EldenWifi/UmacRegisterAccess.inc only verified startup-hold=1 bind/unbind lifecycle in this Stage 3 run; Wi-Fi L3 coexistence remains tracked in Stage 4."
+  ],
+  "changes": [
+    "scripts/driver-patches/EldenSdamRecovery.inc & scripts/patch-elden-data-store.py: force-unmount 4 bindfs overlays + /private/var (disk1s1) while /dev is mounted, invoke elden_data_reboot_fence() before reboot_kernel(RB_QUICK), fixing unmount(0) / VBAD panic",
+    "scripts/driver-patches/EldenDataStore.inc & scripts/driver-patches/EldenDataInspect.inc: persistent 2GiB APFS Data store and persistence summary telemetry",
+    "drivers/EldenKeyStore/SourcePatch.py & patches/xnu/EldenIconCpuStage.inc & patches/xnu/EldenWatchdogPolicy.inc: software keystore/icon/watchdog compatibility for persistent Data boot",
+    "drivers/EldenWifi/UmacRegisterAccess.inc: startup-hold=1 UMAC wake lifecycle (Wi-Fi L3 fix deferred to Stage 4)",
+    "tools/build_stage3_data_objects.py & tools/*boot*.py: WSL Stage 3 incremental object build, boot-args budget (1002 B <= 1023 B), and audit integration"
+  ],
+  "artifact": {
+    "image_path": "edl_work/live-stage3-clean-shutdown-20261129/boot-signed-stage3-resume.img",
+    "image_sha256": "48ea27f47c25cd984332ff60c3b821186ef886f18b103d3e3ef9dbc91e277043",
+    "audit_path": "edl_work/live-stage3-clean-shutdown-20261129/audit-stage3-resume.json",
+    "audit_sha256": "97c936c97416f4b1813c86b38d8f09d218c62062cec1db82bcda965aa9cc8dec",
+    "kernel_sha256": "ea1d810036426582bd1ceafbd5f267287ff4adc6af67f201d782abfe63f45cb7",
+    "session": "2ab6d38ac85b3fd8",
+    "boot_args_bytes": 1002,
+    "floor": [1738713600, 0, 3],
+    "accepted_static": true,
+    "flash_battery_mv": 4429,
+    "flash_full_readback_sha256": "48ea27f47c25cd984332ff60c3b821186ef886f18b103d3e3ef9dbc91e277043"
+  },
+  "runs": {
+    "boot1": {
+      "raw_path": "edl_work/live-stage3-clean-shutdown-20261129/boot1-console/20261129-123526.bin",
+      "raw_sha256": "f7b820cab616e9ab2b5ef0eb7ae16ca82d4231874a1d730b2301bc43b2823bf2",
+      "raw_bytes": 152647,
+      "persist_open": "ELDEN_RAM_PERSIST state=2 header=0 gpt=0/0 first=218624000 pages=524288 present=149440 loaded=17 errors=0",
+      "persist_summary": "present=153057 writes=30039 syncs=4221 errors=0",
+      "icon_cpu": "ELDEN_ICON_CPU stage=ready error=0 overlay-stage=5 library=73856 agent=95856 normal-dependency=1",
+      "bt_runtime": "ELDEN_BT_RUNTIME prepared=1 error=0 mount-stage=5 job-cache-required=1",
+      "bt_discovery": "ext=67",
+      "panics": 0,
+      "clean_shutdown": "5/5 unmounts err=0; ELDEN_DATA REBOOT_FENCE durable=1 closed=1; ELDEN_UFS_IDLE stop=0; ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7"
+    },
+    "boot2": {
+      "raw_path": "edl_work/live-stage3-clean-shutdown-20261129/boot2-console/20261129-123806.bin",
+      "raw_sha256": "dd5ccb75c808998ced1a5e5244ba561bb119cffc82062bb77b7fa440cb958841",
+      "raw_bytes": 172132,
+      "persist_open": "ELDEN_RAM_PERSIST state=2 header=0 gpt=0/0 first=218624000 pages=524288 present=153057 loaded=17 errors=0",
+      "persist_summary": "ELDEN_DATA_PERSIST_SUMMARY state=2 writes=21715 syncs=3803 present=153125 errors=0",
+      "key_events": "ELDEN_KEY_EVENTS metaclass status=0; ELDEN_KEY_OPERATION selector=11 result=0 (calls 14-27, 29-32)",
+      "icon_cpu": "ELDEN_ICON_CPU stage=ready error=0 overlay-stage=5 library=73856 agent=95856 normal-dependency=1",
+      "bt_runtime": "ELDEN_BT_RUNTIME prepared=1 error=0 mount-stage=5 job-cache-required=1",
+      "bt_discovery": "ELDEN_BT_DISCOVERY ext=8 incomplete=0 malformed=0",
+      "umac_lifecycle": "ELDEN_UMAC_REG unbound=1 refs=0 fault=0 startup-hold=1",
+      "panics": 0,
+      "clean_shutdown": "5/5 unmounts err=0 (/System/Library/xpc, /usr/libexec, /usr/sbin, /System/Library/CoreServices, /private/var); ELDEN_DATA REBOOT_FENCE durable=1 closed=1; ELDEN_UFS_IDLE stop=0 phase=4 error=0 active=0; ELDEN_WCN stop=0 uart-close=0 state=0 boot-shared-votes-retained=1; ELDEN_RPC RESET_AFTER_SYNC route=sdam-v7"
+    }
+  },
+  "physical_fastboot_return": true,
+  "stock_restore": {
+    "result_path": "edl_work/live-stage3-clean-shutdown-20261129/restore-stock/result.json",
+    "result_sha256": "8c04166cf65f79a87b7d44d54b01b8837bbbcd087ab40fc918a5481661a8fd42",
+    "battery_mv": 4415,
+    "full_readback_stock_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "verified_boot_state": "green",
+    "adb_battery_level": 100,
+    "adb_battery_mv": 4476
+  }
+}

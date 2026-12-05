@@ -1,0 +1,112 @@
+{
+  "stage": "Stage 5 Window 4 Phase 0 p0-r3 (EldenHaptics Dual AW86937 Zero-Output Probe + W1/W2/W3/Stage3/BLE Coexistence)",
+  "date": "2026-11-30",
+  "device": "HA2A1PT2 (Lenovo Y700 TB322FC)",
+  "status": "hardware_verified_passed",
+  "safety_hard_gates": {
+    "elden_haptics_has_limits": 0,
+    "max_gain": [0, 0],
+    "starts_observed": "0/0",
+    "zero_audio_speaker_plugin_gpu": true,
+    "shared_gcc_vote_mutex": "sm8750_gcc_vote_owner (0x48415036)"
+  },
+  "fixes": [
+    "p0-r2 (drivers/EldenHaptics/Native.cpp): defer SE6/GCC/TLMM/OSMetaClass initialization in worker() until USB CDC enumeration & 5s settle window + thread_terminate(current_thread()), eliminating p0-r1 early-boot hang",
+    "p0-r3 (drivers/EldenHaptics/Platform.c, Platform.h): support SM8750 QUPv3 SE6 DFS-enabled RCG by scanning SE_PERF_DFSR(0..7) for verified 19.2 MHz TCXO level and programming GENI_CLK_SEL without writing CFG_RCGR/UPDATE; accept HW clock-gated AHB CBCRs (CLK_HW_CTL bit 1); mask FIFO counts with 0x1ffffffu; add structured register diagnostics on failure",
+    "p0-r3 (drivers/EldenHaptics/Bus.c): mask TX/RX FIFO status words with 0x1ffffffu in idle()",
+    "tools/link_stage5_w4_kernel.py: strip __DATA,__mod_init_func and globalize __GLOBAL__sub_I_EldenHapticsNative.cpp via llvm-objcopy (0 __mod_init_func); wire elden_haptics_stop_for_reboot() at front of shutdown chain"
+  ],
+  "build": {
+    "native_sha256": "5f6aae29bd1b8d38890bb77e58b0805cc06e861adbb9337f5d50176e06acd4d2",
+    "kernel_sha256": "83f1e7bcf143dd8bbf688f940aa9f79b6c627c81094658b6ec7bfde0fa0a3e88",
+    "original_apple_regions_preserved": 30,
+    "parent_kernel_sha256": "9400e301a3b3476abb487ac19001c97548acc0e7ec17833ca935c96573c72127",
+    "haptics_archive_sha256": "a3f9e3141ca48570492382fed313d4cca1ac1bfef1c79b1f59cdf909d1e877f9",
+    "sheng_ufs_sha256": "9d745c87e95a071eca86fb19fb5256084ec36f9e3e9cf0e19ce8b552e39228cc",
+    "firmware_sha256": "84598d2a5130f7fe6bccba5cfbcafa1341d2d5bfe2f7d1361142cb78783ce79d",
+    "entry_kernel_sha256": "5fe3f1ad8d1e821847b0876e649d06921bfadfd436e08a6624032012ce3e70c4",
+    "zero_audio_speaker_plugin_gpu": true,
+    "full_asset_source_closure": false,
+    "boot_args_bytes": 1020
+  },
+  "static_audit": {
+    "accepted_static": true,
+    "image_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage5-w4-p0-r3-20261130\\boot-signed-stage5-w4-p0-r3.img",
+    "image_sha256": "6a7659c7fecf7aa8f50be764bfc229ef0e11c8c129d6a92f922aacad19af28d7",
+    "audit_json_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\stage5-w4-p0-r3-20261130\\audit-w4-resume.json",
+    "audit_json_sha256": "97acdf726cf6fb2344b386c3842c650c264a00a1ad8bdde907405ff06fd7496b",
+    "session": "f5ea92aa7df61273",
+    "rollback_index": 1738713600,
+    "footer_location": 0,
+    "parent_boot_chain_location": 3
+  },
+  "hardware_acceptance": {
+    "pre_flash_battery_mv": 4415,
+    "pre_flash_battery_soc_ok": "yes",
+    "flash_verified": true,
+    "flash_readback_sha256": "6a7659c7fecf7aa8f50be764bfc229ef0e11c8c129d6a92f922aacad19af28d7",
+    "console_log_bin_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\live-stage5-w4-p0-r3-20261130\\usb\\20261130-005749.bin",
+    "console_log_bin_sha256": "8e5025475f30d1a6102b805298fc45812698580f2b4f5cb9907ec00d44689926",
+    "console_log_bytes": 206740,
+    "console_log_json_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\edl_work\\live-stage5-w4-p0-r3-20261130\\usb\\20261130-005749.json",
+    "console_log_json_sha256": "63153534a910b6ee20645eb11a4eaad16a51b50ad49c55064e0e2cf29d93cafb",
+    "panic_count": 0,
+    "haptics_lines": [
+      "ELDEN_HAPTICS phase0 deferred: awaiting USB CDC ready",
+      "ELDEN_HAPTICS phase0 gate passed usb_budget_ua=100000 recovery=1",
+      "ELDEN_HAPTICS phase0 step=map",
+      "ELDEN_HAPTICS phase0 step=platform_acquire",
+      "ELDEN_HAPTICS phase0 step=bus_acquire",
+      "ELDEN_HAPTICS phase0 step=aw_init m=0 addr=0x5a",
+      "ELDEN_HAPTICS phase0 step=aw_init m=1 addr=0x5b",
+      "ELDEN_HAPTICS phase0 step=broker_init",
+      "L1158: ELDEN_HAPTICS phase0 step=publish",
+      "L1160: ELDEN_HAPTICS phase0 rc=0 ready_mask=0x3 id=0x9370/0x9370 waves=5/5 limits=0 max_gain=0/0 starts=0/0 thermal_ready=0 batt=1 temp=2650 ep=1 cyc=16",
+      "L1162: ELDEN_HAPTICS service ready; raw register/gain access disabled",
+      "L3358: ELDEN_HAPTICS stopped; maps retained"
+    ],
+    "smmu_lines": [
+      "L238: ELDEN_SMMU_SHARED ready=1 groups=7 routes=6 wifi=bank7/slot8/asid1 sensor=bank9/slots10..13/asid3/pa=8d47bd000/iova=40000000 camera=bank8/slot9/asid2/sid=0x1c00/bufs=4/iova=20000000 fault=0/0"
+    ],
+    "rtc_lines": [
+      "L153: ELDEN_RTC ready apid=0x33 owner=4 ppid=0x061 raw0=0x0022fcd2 rrc=0 cmds=1 uncertain=0",
+      "L3365: ELDEN_RTC stop-probe raw0=0x0022fcd2 raw1=0x0022fd8c delta=186 rrc=0 cmds=5 uncertain=0",
+      "L3367: ELDEN_RTC stopped; maps retained"
+    ],
+    "pen_lines": [
+      "L2019: ELDEN_PEN native service started; pressure-max=4095; no SPI writes",
+      "L2020: ELDEN_PEN worker route armed generation=1 provider=EldenNvt36536",
+      "L2027: ELDEN_PEN spi-bypass rx=1 bytes=109 owner=0xfffffff80e79ee20",
+      "L3425: ELDEN_PEN stop released=1 result=0 retire=0 sent=0 failures=0; service retained"
+    ],
+    "motion_lines": [
+      "ELDEN_MOTION summary adsp_stage=13 ssc_up=1 rx=4 accel_suid=0 gyro_suid=0 accel_samples=0 gyro_samples=0 hid=0 orient=1",
+      "L3364: ELDEN_MOTION stopped; maps retained"
+    ],
+    "camera_wake_backlight_lines": [
+      "L3360: ELDEN_WAKE stopped stop_rc=0 retire_rc=0",
+      "L3362: ELDEN_CAMERA stopped session_rc=0 clocks_rc=0 power_rc=0",
+      "L3416: ELDEN_BACKLIGHT release=0 quarantine=0 transfers=62 chip-writes=0",
+      "L3418: ELDEN_BACKLIGHT stop=1 worker-done=1 held=0 restored=1"
+    ],
+    "data_and_ufs_lines": [
+      "L349: ELDEN_RAM_PERSIST state=2 header=0 gpt=0/0 first=218624000 pages=524288 present=236027 loaded=17 errors=0",
+      "L3368: ELDEN_UFS_IDLE stop=0 phase=4 error=0 active=0"
+    ],
+    "bt_discovery_lines": [
+      "L2893: ELDEN_BT_DISCOVERY tx=0/0/0/3/5 replies=0/0/0/3/5 status=ffffffff/ffffffff/ffffffff/0/0 inquiry-events=0 le=0 ext=88 incomplete=0 malformed=0",
+      "L3371: ELDEN_BT_DISCOVERY tx=0/0/0/4/7 replies=0/0/0/4/7 status=ffffffff/ffffffff/ffffffff/0/0 inquiry-events=0 le=0 ext=131 incomplete=0 malformed=0"
+    ]
+  },
+  "stock_restoration": {
+    "stock_boot_path": "D:\\Desktop\\Git\\Patch\\Y700-Elden\\signing\\phase5_resign\\boot_signed.img",
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "ro_boot_verifiedbootstate": "green",
+    "battery_level_percent": 97,
+    "battery_voltage_mv": 4412,
+    "battery_temp_deci_c": 281,
+    "usb_powered": true
+  }
+}

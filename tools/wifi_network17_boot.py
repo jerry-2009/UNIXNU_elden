@@ -293,6 +293,12 @@ def qualify(report_path,entry_path,runtime):
     result['eager_memory_trial']=report.get('eager_memory_trial') is True
     result['portable_scan_trial']=report.get('portable_scan_trial') is True
     result['station_trial']=report.get('station_trial') is True
+    if report.get('expanded_data') is True:
+        result['expanded_data']=True
+        result['expected_data_bytes']=report['expected_data_bytes']
+        result['data_packed_sha256']=report['data_packed_sha256']
+    if report.get('persistent_data_store') is True:
+        result['persistent_data_store']=True
     return result
 
 

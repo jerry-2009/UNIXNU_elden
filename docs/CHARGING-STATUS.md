@@ -2,6 +2,15 @@
 
 ## Stage 2 最新实机诊断与修复（2026-11-29，基于 Wi-Fi r98 基线）
 
+### Stage 2 增量：`pd-r5` 真旁路 `0x31 prop=10` 安全门禁实测与长边 DWC3 900 mA 核查
+
+- **长边 USB 3.x `900000` 门禁核查结论（未伪造写）**：虽然 Stock Android `dumpsys battery` 观测到 `Max charging current: 900000`（5 V），但 UniXNU 实机日志明确显示当前长边 DWC3 CDC 仍以 **USB 2.0 High-Speed（`ELDEN_USB_BUDGET configured=1 dtr=1 link=0 budget=500000 descriptor-ma=500`）** 枚举；按红线严禁在 USB 2.0 下伪造 `SET 0x33 prop=5 val=900000`，待 DWC3 升级至真实 SuperSpeed 后再测。
+- **`BATTMGR_BAT_PROPERTY_SET (0x31) prop=10`（`BATT_CHG_CTRL_LIM`）单步 A/B 状态机落盘与实测（`pd-r5`）**：
+  - 在 `drivers/EldenPmicGlink/PdHighIclSource.py` 新增单步 A/B 序列（`0 → 50000 → 100000 → 13000000 µA`，停机及 GLINK 断链强制写回 `13000000 µA` 保留 `StepChgJeit` 温控，并在 ACK 后刷新 `ELDEN_VOTE fcc_1`）。
+  - 镜像 `edl_work/live-pd-r5-20261129/boot-signed-pd-r5.img`（SHA256 `e253074bbbffd2d9f8f69cfa1504720c6096c59a8a1390e34ca45ade935151f4`）、审计 `audit-pd-r5.json`（SHA256 `9f3ad657...`，`accepted_static=true`，`1738713600/0/3`，session `d3189889db301756`）、实机日志 `live-pd-r5-20261129/usb/20261129-090904.bin`（295,260 B，SHA256 `84fcacee...`）。
+  - 本轮实测时短边 PD 适配器未上线（`WLS-online=0`，仅长边 5 V / 500 mA SDP 在线），`PdBootstrap` 与 `0x31 prop=10` 门禁正确保持未触发、`ELDEN_VOTE fcc_1` 稳定报告 `winner=StepChgJeit value=10000`（`plat=13000`），并实现 `ELDEN_PD_BOOT stop=1` 干净回程 fastboot 与全量回读恢复 Stock。[实录](evidence/charge-fcc-lim-pd-r5-hardware-20261129.json)
+  - **下一步**：接入短边 9V PD（或放开单口独立门控）复跑 `pd-r5` 采集 `0 / 50000 / 100000 / 13000000 µA` 下的 `fcc_1 plat` 与双 FG 净电流对比。
+
 ### Stage 2 收尾：`LinkSource` 合入、`PdBootstrap` 错峰/无掉电/干净停机与 `elden-wcn-power=4 + ep2` 实机（`pd-r3` / `pd-r4`）
 
 在 `42096bd` 基线上完成两轮增量构建、严格静态审计（`1738713600/0/3`）与 `HA2A1PT2` 实机闭环（[实机实录](evidence/charge-pd-link-r3-r4-hardware-20261129.json)）：

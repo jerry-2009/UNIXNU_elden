@@ -22,7 +22,8 @@ elden_watchdog_policy(proc_t p, user_addr_t scratch)
         "<key>com.apple.locationd</key><true/>"
         "<key>com.apple.nehelper</key><true/></dict></plist>\n";
     int unported = 0;
-    PE_parse_boot_argn("elden-disable-unported-services", &unported, sizeof(unported));
+    if (!PE_parse_boot_argn("elden-disable-unported-services", &unported, sizeof(unported)))
+        PE_parse_boot_argn("edus", &unported, sizeof(unported));
     if (unported != 0 && unported != 1) return EINVAL;
     const char *policy = unported ? policy_unported : policy_basic;
     size_t policy_bytes = strlen(policy);
@@ -37,7 +38,15 @@ elden_watchdog_policy(proc_t p, user_addr_t scratch)
     if ((error = copyout(path, scratch, sizeof(path)))) goto done;
     // A fresh RAM seed is required. Never replace a pre-existing policy or follow a link.
     struct open_args op = {.path=scratch, .flags=O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW, .mode=0644};
-    if ((error = open(p, &op, &result))) goto done;
+    if ((error = open(p, &op, &result))) {
+        extern volatile uint32_t native_data_persist_state;
+        if (error == EEXIST && native_data_persist_state == 2) {
+            elden_watchdog_policy_status = 0;
+            printf("ELDEN_BOOT watchdog launch policy reused=1 persist=2 unported-services=%d\n", unported);
+            return 0;
+        }
+        goto done;
+    }
     fd = result;
     if ((error = copyout(policy, scratch+0x200, policy_bytes))) goto done;
     struct write_args wr = {.fd=fd, .cbuf=scratch+0x200, .nbyte=policy_bytes};

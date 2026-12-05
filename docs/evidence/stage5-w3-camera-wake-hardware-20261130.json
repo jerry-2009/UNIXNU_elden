@@ -1,0 +1,126 @@
+{
+  "stage": "Stage 5 Window 3 r5 (EldenCamera + EldenWake + SharedI2c10 + 6-route SMMU + Stage 3 Persistent Data)",
+  "date": "2026-11-30",
+  "device": "HA2A1PT2 (Lenovo Y700 TB322FC)",
+  "status": "hardware_verified_passed",
+  "fixes": [
+    "drivers/EldenCamera/W3CameraProbe.cpp: call elden_camera_native_pins_prepare(gClocks, gOwner, gEpoch) after elden_camera_native_clocks_open -> pins_rc=0, dma_rc=0, session_rc=0",
+    "tools/link_stage5_w3_kernel.py: strip __DATA,__mod_init_func and globalize __GLOBAL__sub_I_BacklightRuntime.cpp / __GLOBAL__sub_I_Service.cpp via llvm-objcopy (strict zero __mod_init_func) -> fixes mode=6 t=35s freeze",
+    "drivers/EldenSmmu/W2SharedBridge.inc: recognize live EldenTouch peer route on SMMU Slot 7 (0x800000a3 / 0) in w2_touch -> ELDEN_CAMERA stopped session_rc=0 clocks_rc=0 power_rc=0",
+    "WSL rebuild over s35-chain/objs2 -> clean bindfs/apfs unmount and 0 panic (MACH Reboot)",
+    "tools/package_stage5_w3.py: pass --keep-packed-data to build_v91_boot.py and audit_v91_boot.py so ADT keep_packed=true and NativeRamBlock attaches UFS persistent Data store (sdp=2 -> ELDEN_DATA_STORE open mode=2 ok=1, REBOOT_FENCE durable=1 closed=1)"
+  ],
+  "build": {
+    "native_sha256": "ee3e3ff91666069f866feb6055f256e17d80952d141303e6c4a5ac245769e555",
+    "kernel_sha256": "9400e301a3b3476abb487ac19001c97548acc0e7ec17833ca935c96573c72127",
+    "original_apple_regions_preserved": 30,
+    "camera_archive_sha256": "72b4d699359c920a4ec95c9b0bf0253586ef2447523d51e2d3b4b48b87bf0692",
+    "wake_archive_sha256": "8d0ecb5dee17d528cf19cc760b69bba665ecb825e1eb17cc18e055a37ef903bb",
+    "smmu_binding_cam_sha256": "bd1c98e0b3a6eb917e67ad158213a5f2e1cfa077c10c86b8411d69982cec473b",
+    "backlight_shared_rt_sha256": "21ea00ebc949b04c62c0a487525144e469911e260418b14ebd48b6b9c74eff20",
+    "entry_kernel_sha256": "23a9f51942b8523cf2c2774996198437609a15ea429e8f62ed3ad8db467affbe",
+    "zero_audio_haptics_gpu": true,
+    "full_asset_source_closure": false,
+    "boot_args_bytes": 1014
+  },
+  "static_audit": {
+    "accepted_static": true,
+    "audit_json_sha256": "9272357307a951792b459b12afffc90c156f77f472dedd0ce918b9dd4f8ea218",
+    "image_sha256": "c24ec9a4067ce31faec3e4168dd357f2f88587504d4247d1f3fa850f421e9048",
+    "session": "20ccc89f33353cc2",
+    "rollback_index": 1738713600,
+    "footer_location": 0,
+    "parent_boot_chain_location": 3
+  },
+  "hardware_acceptance": {
+    "pre_flash_battery_mv": 4399,
+    "pre_flash_battery_soc_ok": "yes",
+    "flash_verified": true,
+    "console_log_bin": "20261129-204759.bin",
+    "console_log_bin_sha256": "3002c80fa1f1ac1f43dafaab6e87f5b97cf58f956753b319d8f0b8a1beb5af3f",
+    "console_log_bytes": 182180,
+    "console_log_json": "20261129-204759.json",
+    "console_log_json_sha256": "ade0356ea114c3e86cc0364c542239e6993678cd4df22cb34d31c54acaaea9df",
+    "panic_count": 0,
+    "smmu_lines": [
+      "L224: ELDEN_SMMU_SHARED begin early=1 groups=wifi+sensor+camera session=3 camera=1",
+      "L226: ELDEN_SMMU_SHARED open rc=0 wifi_actlr=3 sensor_actlr=3",
+      "L230: ELDEN_SMMU_SHARED install-wifi rc=0 bank=7 slot=8 asid=1",
+      "L232: ELDEN_SMMU_SHARED prepare-sensor rc=0 session=3 bank=9 slots=10..13 asid=3",
+      "L234: ELDEN_SMMU_SHARED prepare-camera rc=0 sid=0x1c00 bank=8 slot=9 asid=2",
+      "L236: ELDEN_SMMU_SHARED commit rc=0 routes=6",
+      "L238: ELDEN_SMMU_SHARED ready=1 groups=7 routes=6 wifi=bank7/slot8/asid1 sensor=bank9/slots10..13/asid3/pa=8d47a5000/iova=40000000 camera=bank8/slot9/asid2/sid=0x1c00/bufs=4/iova=20000000 fault=0/0"
+    ],
+    "camera_lines": [
+      "L395: ELDEN_CAMERA w3-worker begin",
+      "L397: ELDEN_CAMERA smmu ready=1 view_rc=0 sid=0x1c00 bank=8 slot=9 asid=2 bufs=4 iova=20000000 fault=0/0",
+      "L409: ELDEN_CAMERA shared-i2c10 open=0 wl2868c_id=0x82(rc=0) en=0x80(rc=0) orig_en=0x80 ready=1",
+      "L411: ELDEN_CAMERA clocks open rc=0 ptr=1 pins_rc=0",
+      "L413: ELDEN_CAMERA capture-session bind dma_rc=0 session_rc=0 owner=fffffff81922c800 epoch=1",
+      "L415: ELDEN_CAMERA w3-worker ready=1",
+      "L2993: ELDEN_CAMERA stopped session_rc=0 clocks_rc=0 power_rc=0"
+    ],
+    "wake_lines": [
+      "L381: ELDEN_WAKE ready=1 bind_rc=0 gen=1 provider=elden-w3-display-pm req_rc=0 sync_self_ack_rc=-16 clear_rc=0 nvt_0x50_13=1 nvt_0x50_11=1 rejected=1",
+      "L2991: ELDEN_WAKE stopped stop_rc=0 retire_rc=0"
+    ],
+    "backlight_lines": [
+      "L632: ELDEN_BACKLIGHT trial-qualified=0 samples=5 level=1597 writes=0",
+      "L634: ELDEN_BACKLIGHT registering class; qualified mode=6",
+      "L636: ELDEN_BACKLIGHT published AppleARMBacklight level=1597 range=0..4095",
+      "L3029: ELDEN_BACKLIGHT release=0 quarantine=0 transfers=62 chip-writes=0",
+      "L3031: ELDEN_BACKLIGHT stop=1 worker-done=1 held=0 restored=1",
+      "L3033: ELDEN_BACKLIGHT RPC stop=1; original brightness confirmed"
+    ],
+    "rtc_lines": [
+      "L153: ELDEN_RTC ready apid=0x33 owner=4 ppid=0x061 raw0=0x0022c263 rrc=0 cmds=1 uncertain=0",
+      "L2996: ELDEN_RTC stop-probe raw0=0x0022c263 raw1=0x0022c2f9 delta=150 rrc=0 cmds=5 uncertain=0",
+      "L2998: ELDEN_RTC stopped; maps retained"
+    ],
+    "pen_lines": [
+      "L1617: ELDEN_PEN native service started; pressure-max=4095; no SPI writes",
+      "L1618: ELDEN_PEN worker route armed generation=1 provider=EldenNvt36536",
+      "L1633: ELDEN_PEN spi-bypass rx=1 bytes=109 owner=0xfffffff732df8000",
+      "L3038: ELDEN_PEN stop released=1 result=0 retire=0 sent=0 failures=0; service retained",
+      "L3039: ELDEN_PEN pose converted=0 missing=0 rejected=0; degrees contract, live mounting unverified"
+    ],
+    "motion_lines": [
+      "L387: ELDEN_MOTION begin smmu_rc=0 groups=7 routes=6 wifi_bank=7 sensor_bank=9 fault=0/0",
+      "L393: ELDEN_MOTION qrtr-port open=1 svc=0x190",
+      "L429: ELDEN_MOTION qrtr-server up svc=0x190 inst=1 node=5 port=21",
+      "L1554: ELDEN_MOTION summary adsp_stage=13 ssc_up=1 rx=4 accel_suid=0 gyro_suid=0 accel_samples=0 gyro_samples=0 hid=0 orient=1",
+      "L2995: ELDEN_MOTION stopped; maps retained"
+    ],
+    "data_lines": [
+      "L348: ELDEN_DATA_STORE open mode=2 ok=1 first=218624000 blocks=524305 why=ok",
+      "L350: ELDEN_DATA preflight target=0 spec=0 device=/dev/disk1s1 bytes=2147483648",
+      "L364: ELDEN_DATA mount returned 0",
+      "L3071: ELDEN_DATA UNMOUNT path=/System/Library/xpc fs=bindfs err=0",
+      "L3073: ELDEN_DATA UNMOUNT path=/usr/libexec fs=bindfs err=0",
+      "L3075: ELDEN_DATA UNMOUNT path=/usr/sbin fs=bindfs err=0",
+      "L3077: ELDEN_DATA UNMOUNT path=/System/Library/CoreServices fs=bindfs err=0",
+      "L3087: ELDEN_DATA UNMOUNT path=/private/var fs=apfs err=0",
+      "L3089: ELDEN_DATA_PERSIST_SUMMARY state=2 writes=23067 syncs=4018 present=227423 errors=0",
+      "L3091: ELDEN_DATA REBOOT_FENCE durable=1 closed=1",
+      "L3097: MACH Reboot"
+    ],
+    "ufs_idle_lines": [
+      "L290: ELDEN_UFS_IDLE enable-only=0 phase=2 active=1",
+      "L2999: ELDEN_UFS_IDLE stop=0 phase=4 error=0 active=0"
+    ],
+    "bt_discovery_lines": [
+      "L2549: ELDEN_BT_DISCOVERY tx=0/0/0/6/11 replies=0/0/0/6/11 status=ffffffff/ffffffff/ffffffff/0/0 inquiry-events=0 le=0 ext=193 incomplete=0 malformed=0",
+      "L3002: ELDEN_BT_DISCOVERY tx=0/0/0/6/11 replies=0/0/0/6/11 status=ffffffff/ffffffff/ffffffff/0/0 inquiry-events=0 le=0 ext=251 incomplete=0 malformed=0"
+    ]
+  },
+  "stock_restoration": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "ro_boot_verifiedbootstate": "green",
+    "battery_level_percent": 98,
+    "battery_voltage_mv": 4415,
+    "battery_temp_deci_c": 265,
+    "usb_powered": true
+  }
+}

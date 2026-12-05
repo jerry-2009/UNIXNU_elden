@@ -2,6 +2,8 @@
 
 **当前已固化基线（r98）**：源码 `d6f8bda`（`drivers/EldenWifi/portable/station/StationOemEapolCritical.py`），镜像 `D:\Desktop\Git\Patch\Y700-Elden\edl_work\live-station-r98-20261129\boot-signed-r98.img`（SHA256 `8058d2edffb617f513cb23a4790918f982dba88504f1e64801cd4e73f2966d6d`，session `df7ebf17fc46d426`），严格静态审计 `audit-r98.json`（SHA256 `4de820b42961165321152511c8a83284dec76415d31a91dd75066798dacfa7ac`，`accepted_static=true`，`1738713600/0/3`，WSL `Ubuntu-22.04` 增量重建，非从零完整闭环）。真机 EDL 首次冷启一次通过：`port=1 keys=2 RX=112 TX=71 EAPOL=4/2 done=42 ack=14`，完整 DHCP DORA 获取 `192.168.68.50` 及 ARP/IGMPv3/mDNS/SSDP 双向收发（日志 `D:\Desktop\Git\Patch\Y700-Elden\edl_work\live-r98-20261129-run1\usb\20261129-015233.bin`）。[r98 实录](evidence/wifi-station-r98-hardware-20261129.json)
 
+**Stage 4 PCIe RC ASPM 三联补丁实测（2026-11-29）**：合入 `drivers/EldenPcie/Root.c` 清除 RC ASPM L0s/L1、`UmacRegisterAccess.inc` `need_wake`/`rewake=1` 与 `StationOemEapolCritical.py` `CEPWR_TX`（镜像 `30bb1224...`，审计 `7f2e995c...`，`1738713600/0/3`，`boot-args=1002 B`），连续 2 次冷重启彻底消除 `CEPWR_SCAN wake=00000000 / win=40000000`（`0` 次），BLE 扩展扫描（Boot #1 `ext=100`、Boot #2 `ext=54`，HCI 0 丢包）与 Stage 3 持久 Data（`REBOOT_FENCE durable=1 closed=1`、0 panic）全通；但 Boot #1 在提交 `EAPOL_TX` M2（`TCL HP=TP=8`）后仍出现 `WBM=0` 且 WMI `events=851` 冻结（无 DHCP），新增 `CEPWR_TX` 抓得 `scratch=00000002 wake=00000001 win=4000003c ee=00000002 err=cafecace`，证明芯片仍在 Mission Mode 且 PCIe/UMAC 未休眠；Boot #2（`TX=0`）WMI 持续增长至 `events=1247` 不冻结，下一步聚焦并发 BLE 扫描下的 BTCOEX/BTC 或 TX 路径冻结根因。[ASPM 实录](evidence/stage4-aspm-wifi-bt-coex-hardware-20261129.json)
+
 以下保留 2026-11-23 之前逐轮排查记录供溯源：
 
 `dc553008` 的实机记录确认 56 字节配置再次跑完第二轮扫描（32 BSS、104 管理帧）并关联。

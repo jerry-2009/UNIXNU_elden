@@ -2,6 +2,11 @@
 // Fixed Data pool inside ipados; preserves the root and future stage/log slots.
 // Included after StoreGeometry/storeMode in the existing UFS translation unit.
 static bool eldenDataArg(const char *name){unsigned value=0;return PE_parse_boot_argn(name,&value,sizeof(value))&&value==1;}
+static bool eldenDataArgAlias(const char *full,const char *alias){return eldenDataArg(full)||eldenDataArg(alias);}
+extern "C" volatile uint32_t native_data_persist_state;
+extern "C" volatile uint64_t native_data_persist_writes,native_data_persist_syncs,native_data_persist_errors,native_data_persist_present;
+extern "C" void elden_usb_log_putc(char);
+static void eldenDataLog(const char *s){while(*s)elden_usb_log_putc(*s++);}
 static bool eldenDataValidate(void){
     if(!gHost.ready||gHost.poisoned||gRootLun!=0||strcmp(UFS_ROOT_PARTITION,"ipados")||
        !gStoreGeometry.valid||gLuns[0].blockBytes!=4096)return false;
@@ -32,7 +37,7 @@ static int eldenDataStoreOpen(uint64_t blocks,uint64_t *first,const char **why){
     else if(gStoreRegionBlocks)reason="already open";
     else if(!eldenDataValidate())reason="GPT pair/root header/layout refused";
     else if(!blocks||blocks>gEldenDataLayout.data.blocks)reason="Data pool capacity";
-    else if(mode==2&&!eldenDataArg("elden-data-write-reviewed"))reason="write qualification not reviewed";
+    else if(mode==2&&!eldenDataArgAlias("elden-data-write-reviewed","edw"))reason="write qualification not reviewed";
     else{
         EldenDataRange requested={gEldenDataLayout.data.first,blocks};
         if(mode==2){
@@ -48,6 +53,12 @@ static int eldenDataStoreOpen(uint64_t blocks,uint64_t *first,const char **why){
             elden_data_fence_poison(&gEldenDataCommand.fence);
             if(gEldenDataVerify){IOFree(gEldenDataVerify,kDataMax);gEldenDataVerify=nullptr;}
         }
+    }
+    {
+        char line[200];
+        snprintf(line,sizeof(line),"\nELDEN_DATA_STORE open mode=%u ok=%u first=%llu blocks=%llu why=%s\n",
+            mode,*reason?0u:1u,(unsigned long long)gStoreRegionFirst,(unsigned long long)blocks,*reason?reason:"ok");
+        eldenDataLog(line);
     }
     if(why)*why=reason;return *reason?0:1;
 }
@@ -84,8 +95,10 @@ static int eldenDataStoreSync(void){
     bool ok=hostSyncCache()==kIOReturnSuccess;elden_data_command_end(&gEldenDataCommand,ok);return ok;
 }
 extern "C" int native_ufs_store_initialize_allowed(void){
-    return gEldenDataValidated&&storeMode()==2&&eldenDataArg("elden-data-initialize")&&
-        eldenDataArg("elden-data-backup-reviewed")&&!gEldenDataCommand.fence.poisoned;
+    return gEldenDataValidated&&storeMode()==2&&
+        eldenDataArgAlias("elden-data-initialize","edi")&&
+        eldenDataArgAlias("elden-data-backup-reviewed","edb")&&
+        !gEldenDataCommand.fence.poisoned;
 }
 extern "C" int elden_data_panic_reset_ready(void){
     // Panic context: no allocation, lock or new command. Existing durable
@@ -95,10 +108,19 @@ extern "C" int elden_data_panic_reset_ready(void){
 extern "C" int elden_data_recovery_close(void){
     if(storeMode()<2)return 1;
     if(!elden_data_fence_close(&gEldenDataCommand.fence))return 0;
-    return eldenDataStoreSync()&&elden_data_fence_reset_ready(&gEldenDataCommand.fence);
+    int ok=eldenDataStoreSync()&&elden_data_fence_reset_ready(&gEldenDataCommand.fence);
+    char line[220];
+    snprintf(line,sizeof(line),"\nELDEN_DATA_PERSIST_SUMMARY state=%u writes=%llu syncs=%llu present=%llu errors=%llu\n",
+        (unsigned)native_data_persist_state,(unsigned long long)native_data_persist_writes,
+        (unsigned long long)native_data_persist_syncs,(unsigned long long)native_data_persist_present,
+        (unsigned long long)native_data_persist_errors);
+    eldenDataLog(line);
+    return ok;
 }
 extern "C" int elden_data_rpc_ready(void){
-    return storeMode()==2&&gEldenDataValidated&&gEldenDataCommand.fence.mode==2&&
+    unsigned mode=storeMode();
+    if(mode==1)return gEldenDataValidated&&!__atomic_load_n(&gEldenDataCommand.fence.poisoned,__ATOMIC_ACQUIRE);
+    return mode==2&&gEldenDataValidated&&gEldenDataCommand.fence.mode==2&&
         !__atomic_load_n(&gEldenDataCommand.fence.closed,__ATOMIC_ACQUIRE)&&
         !__atomic_load_n(&gEldenDataCommand.fence.poisoned,__ATOMIC_ACQUIRE);
 }

@@ -69,7 +69,9 @@ def client():
 
     text = wifi_client().decode("utf-8")
     old_var = "static unsigned usbIclSends;"
-    new_var = "static unsigned usbIclSends;\nstatic uint32_t pdHighIclSeen;"
+    new_var = ("static unsigned usbIclSends;\n"
+               "static uint32_t pdHighIclSeen,fccLimNextCycle;\n"
+               "static unsigned fccLimStep,fccLimDirty,fccLimPending,fccLimSentVal;\nstatic uint64_t fccLimDeadline;")
     text = replace(text, old_var, new_var)
 
     old_pdos = """    unsigned pdos=0;PE_parse_boot_argn("elden-ucsi-pdos",&pdos,sizeof(pdos));
@@ -83,9 +85,61 @@ def client():
     }"""
     text = replace(text, old_pdos, new_pdos)
 
+    old_link = "if(iclEnable==1){elden_usb_icl_link(&icl,false);elden_usb_icl_link(&icl,nowUp);}"
+    new_link = ("if(iclEnable==1){elden_usb_icl_link(&icl,false);elden_usb_icl_link(&icl,nowUp);}\n"
+                "            fccLimPending=0;fccLimDeadline=0;if(fccLimDirty){fccLimStep=3;fccLimNextCycle=0;}")
+    text = replace(text, old_link, new_link)
+
+    old_rx33 = """                if(result) {
+                    iclDeadline=0;
+                    report("\\nELDEN_USB_ICL ack=%d requested=%u applied=%u ret=%x bytes=%u; verify next GET\\n",
+                        result,icl.requested,icl.applied,icl.ret_code,message.size);
+                }
+                continue;
+            }"""
+    new_rx33 = old_rx33 + """
+            if(bootMode==2 && fccLimPending && message.size>=24 && messageOwner(message.bytes)==ELDEN_CHARGE_OWNER &&
+               messageOwner(message.bytes+8)==0x31 && messageOwner(message.bytes+12)==10) {
+                uint32_t ret=messageOwner(message.bytes+20);
+                fccLimPending=0;fccLimDeadline=0;
+                if(!ret)fccLimDirty=(fccLimSentVal!=13000000u)?1u:0u;
+                report("\\nELDEN_FCC_LIM ack=1 step=%u req=%u ret=%x dirty=%u cycle=%u wls-uv=%u wls-ua=%u batt-ua=%d; verify ELDEN_VOTE fcc_1\\n",
+                    fccLimStep,fccLimSentVal,ret,fccLimDirty,poll.committed.cycle,
+                    poll.committed.value[EldenChargeWlsVoltage].raw,poll.committed.value[EldenChargeWlsCurrent].raw,
+                    (int32_t)poll.committed.value[EldenChargeCurrent].raw);
+                if(chargeVotes.ready){votesRefresh=0;elden_charge_votes_refresh(&chargeVotes);}
+                continue;
+            }"""
+    text = replace(text, old_rx33, new_rx33)
+
     old_high = "bool high=ucsiFresh&&!elden_pd_contract(pd.source_pdos,pd.pdo_count,pd.rdo,&contract)&&contract.type==0&&contract.exact_voltage&&"
     new_high = "bool high=ucsiFresh&&!elden_pd_contract(pd.source_pdos,pd.pdo_count,pd.rdo,&contract)&&(contract.type==0||contract.type==3)&&contract.exact_voltage&&"
     text = replace(text, old_high, new_high)
+
+    old_stop = "__atomic_store_n(&bootstrapStopped,(unsigned)(input.stop&&action.stop_ready),__ATOMIC_RELEASE);"
+    new_stop = """                if(fccLimPending&&fccLimDeadline&&now>=fccLimDeadline){fccLimPending=0;fccLimDeadline=0;}
+                if(bootMode==2&&poll.up&&bootstrap.phase==EldenPdBootDone&&bootstrap.restored&&notify.registered&&!notify.quarantined&&!fccLimPending&&!icl.pending){
+                    bool wantSend=false;uint32_t wantVal=13000000u;unsigned nextStep=fccLimStep;
+                    if(input.stop&&fccLimDirty){wantSend=true;wantVal=13000000u;nextStep=4;}
+                    else if(!input.stop){
+                        if(fccLimStep==0&&poll.committed.cycle>=31){wantSend=true;wantVal=0u;nextStep=1;}
+                        else if(fccLimStep==1&&poll.committed.cycle>=fccLimNextCycle){wantSend=true;wantVal=50000u;nextStep=2;}
+                        else if(fccLimStep==2&&poll.committed.cycle>=fccLimNextCycle){wantSend=true;wantVal=100000u;nextStep=3;}
+                        else if(fccLimStep==3&&poll.committed.cycle>=fccLimNextCycle){wantSend=true;wantVal=13000000u;nextStep=4;}
+                    }
+                    if(wantSend){
+                        uint8_t fccReq[24];memset(fccReq,0,sizeof(fccReq));
+                        uint32_t words[6]={ELDEN_CHARGE_OWNER,1u,0x31u,0u,10u,wantVal};
+                        memcpy(fccReq,words,sizeof(fccReq));
+                        if(!sheng_adsp_send_epoch(channel,seen,fccReq,sizeof(fccReq))){
+                            fccLimPending=1;fccLimSentVal=wantVal;fccLimStep=nextStep;fccLimNextCycle=poll.committed.cycle+5;
+                            clock_interval_to_deadline(1000,kMillisecondScale,&fccLimDeadline);
+                            report("\\nELDEN_FCC_LIM send=1 step=%u val=%u cycle=%u\\n",fccLimStep,wantVal,poll.committed.cycle);
+                        }
+                    }
+                }
+                __atomic_store_n(&bootstrapStopped,(unsigned)(input.stop&&action.stop_ready&&(!fccLimDirty||!poll.up)&&!fccLimPending),__ATOMIC_RELEASE);"""
+    text = replace(text, old_stop, new_stop)
 
     old_call = """            bool writeFresh=fresh&&(!icl.sdp_only||(ucsiCommittedExpiry&&now<ucsiCommittedExpiry&&
                 ucsi.phase!=EldenUcsiFailed&&ucsi.events_ready&&!ucsi.active_connector));

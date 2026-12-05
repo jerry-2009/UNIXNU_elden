@@ -1,0 +1,124 @@
+{
+  "date": "2026-11-30",
+  "stage": "Stage 5 Window 2 (Shared Early SMMU 0x1401 + ADSP Compute Session 3 + EldenMotion)",
+  "device": {
+    "serial": "HA2A1PT2",
+    "model": "TB322FC",
+    "soc": "SM8750"
+  },
+  "build": {
+    "host": "WSL Ubuntu-22.04 (/opt/unixnu-linux)",
+    "parent_kernel_dir": "/root/elden-r86-work/stage5-w1-chain/r7/kernel",
+    "prelinked_kernel_sha256": "23bc664fa97c636f59b27a5d0842c75c60d081703b92b2de04ce7def41d560ad",
+    "entry_kernel_sha256": "69570ddbda9d2c504ce8ea13bc35cb4760df4fc8899daf52e62c53ba0f65ca2f",
+    "original_apple_regions_preserved": 30,
+    "camera_slot_empty": true,
+    "full_asset_source_closure": false,
+    "boot_flags": "--w1-rtc-pen --w2-motion --persist-mode resume --wifi-bluetooth --require-wifi-station --portable-fat",
+    "opt_in_boot_args": [
+      "ert=1",
+      "epn=1",
+      "emo=1"
+    ],
+    "boot_args_bytes": 1020
+  },
+  "static_audit": {
+    "accepted_static": true,
+    "audit_json_sha256": "3deb88f7d7fc4b6cebfb505accda441552f39b975863554647751b3d8fc166db",
+    "image_sha256": "4088a0fcb035b0b7d75b0ca9909e6ce2bbe66aa56cd44ea56be0ce73742728e9",
+    "session": "5b42b3e02a62ea2c",
+    "rollback_index": 1738713600,
+    "footer_location": 0,
+    "parent_boot_chain_location": 3,
+    "w1_rtc_pen": true,
+    "w2_motion": true,
+    "persist_mode": "resume",
+    "wifi_bluetooth": true
+  },
+  "hardware_acceptance": {
+    "pre_flash_battery_mv": 4316,
+    "pre_flash_battery_soc_ok": "yes",
+    "flash_verified": true,
+    "console_log_bin": "20261129-181343.bin",
+    "console_log_bin_sha256": "7c523aebccb629a9b0f19cae09a1e528af6d077e0df902d9634750bf60a65c71",
+    "console_log_bytes": 206894,
+    "console_log_json": "20261129-181343.json",
+    "console_log_json_sha256": "4bb649654e3d4fbbbca9daab377a5e9f582d85751f32cd0f741a2a8c6e73afc0",
+    "panic_count": 0,
+    "iterations_fixed_in_wave12": [
+      "r1->r2: W2SharedBridge.inc sensor memory size 256KiB -> 2MiB+4KiB (0x201000) and process=1u to satisfy sensor_memory_create; W2MotionProbe.cpp QRTR rx_intent_size 1024 -> 2048 (>= QCOM_QRTR_HEADER+1024).",
+      "r2->r3: W2MotionProbe.cpp fixed elden_motion_discovery_report()==1 check and handled SM8750 fresh-ADSP SSC raw_client=0 response/indication mapping."
+    ],
+    "smmu_shared_lines": [
+      "L227: ELDEN_SMMU_SHARED begin early=1 groups=wifi+sensor session=3 camera=0",
+      "L229: ELDEN_SMMU_SHARED open rc=0 wifi_actlr=3 sensor_actlr=3",
+      "L235: ELDEN_SMMU_SHARED install-wifi rc=0 bank=7 slot=8 asid=1",
+      "L237: ELDEN_SMMU_SHARED prepare-sensor rc=0 session=3 bank=8 slots=9..12 asid=2",
+      "L239: ELDEN_SMMU_SHARED commit rc=0 routes=5",
+      "L241: ELDEN_SMMU_SHARED ready=1 groups=5 routes=5 wifi=bank7/slot8/asid1 sensor=bank8/slots9..12/asid2/pa=8d4772000/iova=40000000 fault=0/0"
+    ],
+    "motion_lines": [
+      "L388: ELDEN_MOTION qrtr-prepare rc=0",
+      "L410: ELDEN_MOTION hid accel=Elden Accelerometer(60B) gyro=Elden Gyroscope(60B) tick=791117036",
+      "L412: ELDEN_MOTION orientation init_rc=0 state=0 ready=1",
+      "L414: ELDEN_MOTION qrtr-port open=1 svc=0x190",
+      "L716: ELDEN_MOTION qrtr-server up svc=0x190 inst=1 node=5 port=21",
+      "L754: ELDEN_MOTION disco-tx accel=58/0 gyro=57/0",
+      "L756: ELDEN_MOTION ssc-client txn=1 raw_client=0 mapped=1",
+      "L758: ELDEN_MOTION ssc-client txn=2 raw_client=0 mapped=1",
+      "L760: ELDEN_MOTION qrtr-rx n=3 bytes=68 from=5:21 rc1=-13 rc2=-13 hex=04010021003d000108000000000000000000022f002d000a",
+      "L762: ELDEN_MOTION qrtr-rx n=4 bytes=67 from=5:21 rc1=-13 rc2=-13 hex=04020021003c000108000000000000000000022e002c000a",
+      "L2502: ELDEN_MOTION summary adsp_stage=13 ssc_up=1 rx=4 accel_suid=0 gyro_suid=0 accel_samples=0 gyro_samples=0 hid=0 orient=1",
+      "L3691: ELDEN_MOTION stopped; maps retained"
+    ],
+    "ssc_handshake_boundary": "ADSP reached stage=13 and exposed QRTR SSC service 0x190 (inst=1, node=5, port=21). Both accel/gyro SUID discovery requests received valid 32B SNS_CLIENT_RESP_V01 (result=0, error=0, raw_client=0) and valid SNS_CLIENT_REPORT_IND_V01 (msg=0x0021, 68B/45B protobuf for 'accel' and 67B/44B protobuf for 'gyro', exact 1B type-name delta) carrying 0 registered SUIDs because ADSP sensor registry JSON/config provisioning from Android persist/sensors/registry is not yet loaded in UniXNU.",
+    "rtc_lines": [
+      "L153: ELDEN_RTC ready apid=0x33 owner=4 ppid=0x061 raw0=0x00229e6e rrc=0 cmds=1 uncertain=0",
+      "L3692: ELDEN_RTC stop-probe raw0=0x00229e6e raw1=0x00229ed7 delta=105 rrc=0 cmds=5 uncertain=0",
+      "L3694: ELDEN_RTC stopped; maps retained"
+    ],
+    "ufs_idle_lines": [
+      "L299: ELDEN_UFS_IDLE enable-only=0 phase=2 active=1",
+      "L3695: ELDEN_UFS_IDLE stop=0 phase=4 error=0 active=0"
+    ],
+    "pen_lines": [
+      "L819: ELDEN_PEN native service started; pressure-max=4095; no SPI writes",
+      "L820: ELDEN_PEN worker route armed generation=1 provider=EldenNvt36536",
+      "L825: ELDEN_PEN spi-bypass rx=1 bytes=109 owner=0xfffffff58f4c9e20",
+      "L3849: ELDEN_PEN stop released=1 result=0 retire=0 sent=0 failures=0; service retained",
+      "L3850: ELDEN_PEN pose converted=0 missing=0 rejected=0; degrees contract, live mounting unverified"
+    ],
+    "touch_lines": [
+      "L3848: ELDEN_TOUCH stopping frames=3397 reports=0",
+      "L3852: ELDEN_TOUCH_DMA detach=0 stage=8 writes=3 poison=0",
+      "L3856: ELDEN_TOUCH stop error=0 protocol-stage=8 platform-stage=5 released=0 quarantine=0 reports=0 invalid=0",
+      "L3858: ELDEN_TOUCH RPC stop=1; SPI/route/memory released"
+    ],
+    "data_lines": [
+      "L357: ELDEN_DATA_STORE open mode=2 ok=1 first=218624000 blocks=524305 why=ok",
+      "L359: ELDEN_DATA preflight target=0 spec=0 device=/dev/disk1s1 bytes=2147483648",
+      "L373: ELDEN_DATA mount returned 0",
+      "L3864: ELDEN_DATA UNMOUNT path=/System/Library/xpc fs=bindfs err=0",
+      "L3866: ELDEN_DATA UNMOUNT path=/usr/libexec fs=bindfs err=0",
+      "L3868: ELDEN_DATA UNMOUNT path=/usr/sbin fs=bindfs err=0",
+      "L3870: ELDEN_DATA UNMOUNT path=/System/Library/CoreServices fs=bindfs err=0",
+      "L3880: ELDEN_DATA UNMOUNT path=/private/var fs=apfs err=0",
+      "L3882: ELDEN_DATA_PERSIST_SUMMARY state=2 writes=38695 syncs=5035 present=227123 errors=0",
+      "L3884: ELDEN_DATA REBOOT_FENCE durable=1 closed=1"
+    ],
+    "bt_discovery_lines": [
+      "L3245: ELDEN_BT_DISCOVERY tx=0/0/0/4/7 replies=0/0/0/4/7 status=ffffffff/ffffffff/ffffffff/0/0 inquiry-events=0 le=0 ext=32 incomplete=0 malformed=0",
+      "L3704: ELDEN_BT_DISCOVERY tx=0/0/0/5/9 replies=0/0/0/5/9 status=ffffffff/ffffffff/ffffffff/0/0 inquiry-events=0 le=0 ext=76 incomplete=0 malformed=0"
+    ]
+  },
+  "stock_restoration": {
+    "stock_boot_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+    "readback_verified": true,
+    "sys_boot_completed": "1",
+    "ro_boot_verifiedbootstate": "green",
+    "battery_level_percent": 91,
+    "battery_voltage_mv": 4309,
+    "battery_temp_deci_c": 271,
+    "usb_powered": true
+  }
+}

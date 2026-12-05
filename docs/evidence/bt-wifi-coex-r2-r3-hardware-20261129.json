@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-29",
+  "stage": "Stage 4 Wi-Fi + Bluetooth Shared-WCN Coexistence (bt-r2 / bt-r3)",
+  "base_commit": "8154cdb2e9c121f40596c09ae177a345e7a26f2b",
+  "build_host": "DESKTOP-QXZH WSL Ubuntu-22.04 incremental pipeline (CiscoMac offline)",
+  "full_asset_source_closure": false,
+  "changes": [
+    "drivers/EldenWifi/portable/station/StationOemEapolCritical.py: added 350 ms post-txReady/vdevUp settle window and 900 ms M1 retry window while dp.st.txCompletions==0",
+    "tools/build_wifi_station_kernel.py: added --ubc-subr-object and --pmic-archive incremental replacement, index-based -o/-filelist rewrite, Linux path remap, and PMIC/Linux tool digest refresh",
+    "tools/wifi_station.py: added Linux consumed_ok/source_pin_ok filters, os.path.normpath VFS overlay path handling, and allow_pmic_update propagation in qualify_components"
+  ],
+  "rounds": {
+    "bt_r2": {
+      "image_sha256": "88d98d4b026760d0f166ad5337059e7f74cae11eb1e2e3053d5ba299c1a4a612",
+      "audit_sha256": "f49423ccd8120d96f94a236b3ef56402334ee6e3db0726988044df6537c4363a",
+      "session": "910fe650d7495f49",
+      "floor": [1738713600, 0, 3],
+      "accepted_static": true,
+      "ble_discovery": "ext=226 verified on shared WCN",
+      "wifi_observed": "stage=714 auth=1 assoc=1 EAPOL=2/1 done=0 ack=0"
+    },
+    "bt_r3": {
+      "kernel_sha256": "d1f3b2ef614357396b3fbfb5ce1560c32878e6a36d36c7c7e3fba1931bf9eb08",
+      "image_path": "edl_work/live-bt-r3-20261129/boot-signed-bt-r3.img",
+      "image_sha256": "ac5625effb894df332a97b8b83cbbf12b51db834869a09f9062b13e7e8d3f97a",
+      "audit_path": "edl_work/live-bt-r3-20261129/audit-bt-r3.json",
+      "audit_sha256": "41b22e76f4914ac6a6572ae74285adaad6e0d1650eac916f3b1a4566cec455aa",
+      "session": "a29808ef87b00657",
+      "boot_nonce": "82ca2956940bed99",
+      "floor": [1738713600, 0, 3],
+      "accepted_static": true,
+      "flash_full_readback_sha256": "ac5625effb894df332a97b8b83cbbf12b51db834869a09f9062b13e7e8d3f97a",
+      "raw_path": "edl_work/live-bt-r3-20261129/usb/20261129-084346.bin",
+      "raw_sha256": "b5d7a9a43fbe3dfce260a5527becccc0d352565891748c152c151f5a0063af69",
+      "raw_bytes": 191626,
+      "hardware_tested": true,
+      "ble_discovery": "ELDEN_BT_HOST live client=1 ready=1; ELDEN_BT_DISCOVERY ext=151 incomplete=0 malformed=0; ELDEN_BT_HOST withdrawn guard=1 out=75 up=226 dropped=0",
+      "wifi_observed": "ELDEN_PORTABLE EAPOL_M1_SKIP fired once during settle, then EAPOL_RX (0x63 B) + EAPOL_TX M2 (0x79 B); ELDEN_STATION stage=714 start=1 auth=1 assoc=1 port=0 keys=0 RX=2 TX=1 EAPOL=2/1 done=0 ack=0 (no DHCP 192.168.68.50 in this warm-reboot window)",
+      "clean_shutdown": "ELDEN_BT_UART release=0 tx=319472 rx=25366 dropped-on-stop=0 quarantine=0; ELDEN_WCN stop=0 uart-close=0 boot-shared-votes-retained=1; ELDEN_STATION HIF wake-release=1; ELDEN_WCN RPC stop=1; Quick reboot -> fastboot"
+    }
+  },
+  "physical_fastboot_return": true,
+  "full_readback_stock_sha256": "8b8e72dad85a65d3bf6fc2c6b2a88064d0487e4696ae578e9fd4c46a33565890",
+  "stock_android_restored": {
+    "boot_completed": 1
+  }
+}

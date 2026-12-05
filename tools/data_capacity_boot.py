@@ -78,7 +78,7 @@ def enable_ui_replay(q):
     return dict(q,data_ui_replay=True)
 
 def keep_packed(q):
-    if not q or q.get('profile') not in ('data-capacity-2g','data-capacity-2g-key') or q.get('expected_data_bytes')!=2147483648:raise ValueError('Packed handoff requires the explicit2GiB profile')
+    if not q or q.get('profile') not in ('data-capacity-2g','data-capacity-2g-key','wifi-network-17') or q.get('expected_data_bytes')!=2147483648:raise ValueError('Packed handoff requires the explicit2GiB profile')
     return dict(q,keep_packed_data=True)
 
 def packed_adt(base,q):

@@ -189,6 +189,9 @@ def menu(qualification=None):
     return text
 def adt(base,qualification=None):
     if qualification and qualification.get('profile')=='wifi-network-17':
+        if qualification.get('keep_packed_data'):
+            from data_capacity_boot import packed_adt
+            return packed_adt(base,qualification)
         qualification=dict(qualification,profile='ufs-idle-trial')
     if qualification and qualification.get('profile') in ('data-capacity-2g','data-capacity-2g-key'):
         if qualification.get('keep_packed_data'):
